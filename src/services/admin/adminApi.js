@@ -81,6 +81,9 @@ const PATHS = {
 
   userActivity:
     process.env.REACT_APP_API_ADMIN_USER_ACTIVITY_PATH,
+
+  userSessions:
+    process.env.REACT_APP_API_ADMIN_USER_SESSIONS_PATH,
 };
 
 const missing = (key) =>
@@ -179,6 +182,13 @@ export const adminApi = {
     apiRequest(
       buildPath(key, { id })
     ),
+
+  deleteUser: (id, { reason, idempotency_key }) => apiRequest(buildPath('users', { id }), {
+    method: 'DELETE',
+    body: { confirmation: 'DELETE', reason, idempotency_key },
+    expectedStatus: 202,
+    requireSuccess: true,
+  }),
 
   getUserPart: (key, userId) =>
     apiRequest(

@@ -26,6 +26,9 @@ import { AdminBrainPage, AdminBellbeeChannelsPage, AdminSupportInboxPage, AdminA
 
 import AdminDeletionRequestsPage from "../Pages/admin/AdminDeletionRequestsPage";
 
+import AdminSuggestionsPage from "../Pages/admin/AdminSuggestionsPage";
+import AdminSupportTicketsPage from "../Pages/admin/AdminSupportTicketsPage";
+
 const routeNames = {
   businesses: "businesses",
 
@@ -45,7 +48,6 @@ const routeNames = {
 
   campaigns: "campaigns",
   templates: "templates",
-  support: "support",
 
   analytics: "analytics",
   referrals: "referrals",
@@ -93,6 +95,9 @@ export default function AdminRoutes() {
         <Route path="ai-usage" element={<AdminAiUsagePage />} />
         <Route path="profile" element={<AdminProfilePage />} />
         <Route path="deletion-requests" element={<AdminDeletionRequestsPage />} />
+
+        <Route path="suggestions" element={<AdminSuggestionsPage />} />
+        <Route path="support" element={<AdminSupportTicketsPage />} />
 
         {Object.entries(
           routeNames

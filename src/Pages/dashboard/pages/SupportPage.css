@@ -1041,3 +1041,4 @@
 .sp-page .sp-inbox { min-width:0; border-radius:22px; }
 .sp-page .sp-ticket-sidebar { min-width:0; }
 @media(max-width:760px){ .sp-page .sp-inbox { max-width:100%; overflow-x:hidden; } }
+.sp-thread .bss-reply{flex-shrink:0}.sp-ticket-sidebar .bss-filter{margin:0 12px 8px}.sp-ticket-sidebar .bss-pager{padding:0 8px}.sp-thread .bss-files{margin:8px 0}

@@ -1,7 +1,7 @@
 
 .bbat-stack {
   position: fixed;
-  z-index: 10000;
+  z-index: 2147483000;
 
   right: 24px;
   top: 90px;

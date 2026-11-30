@@ -192,8 +192,9 @@ export function AuthProvider({ children }) {
             ...currentUser,
 
             avatar_url:
-              currentUser.avatar_url ||
-              googleProfile?.avatarUrl,
+              Object.prototype.hasOwnProperty.call(currentUser, "avatar_url")
+              ? currentUser.avatar_url
+              : googleProfile?.avatarUrl,
 
             is_onboarded: isOnboarded,
           };
@@ -258,6 +259,21 @@ export function AuthProvider({ children }) {
     },
     []
   );
+
+  const syncUser = useCallback(async () => {
+    const fresh = await getCurrentUser();
+    if (!fresh?.id || fresh.is_verified !== true || !getStoredToken("access")) {
+      await refreshUser(true);
+      throw new Error("The updated account could not be verified.");
+    }
+    setSession(current => {
+      if (current.user?.id !== fresh.id || !getStoredToken("access")) return current;
+      const updated = { ...current.user, ...fresh };
+      window.localStorage.setItem("bellbee_user", JSON.stringify(updated));
+      return { ...current, user: updated, accessToken: getStoredToken("access") };
+    });
+    return fresh;
+  }, [refreshUser]);
 
   // Synchronize login, logout and rotated tokens.
   useEffect(() => {
@@ -417,6 +433,7 @@ export function AuthProvider({ children }) {
         needsOnboarding,
 
         refreshUser,
+        syncUser,
 
         saveSession,
 

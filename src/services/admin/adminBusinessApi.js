@@ -17,8 +17,8 @@ const paths = {
   conversations: process.env.REACT_APP_API_ADMIN_SUPPORT_INBOX_PATH,
   automation: process.env.REACT_APP_API_ADMIN_SUPPORT_AUTOMATION_PATH,
   usage: process.env.REACT_APP_API_ADMIN_BELLBEE_USAGE_PATH,
-  avatar: process.env.REACT_APP_API_ADMIN_PROFILE_AVATAR_PATH,
-  devices: process.env.REACT_APP_API_ADMIN_PROFILE_DEVICES_PATH,
+  avatar: process.env.REACT_APP_API_PROFILE_AVATAR_PATH,
+  devices: process.env.REACT_APP_API_DEVICES_PATH,
   deletionRequests: process.env.REACT_APP_API_ADMIN_DELETION_REQUESTS_PATH,
 };
 const base = key => String(paths[key] || '').trim().replace(/\/+$/, '');
@@ -38,6 +38,6 @@ export const adminBusinessApi = {
     }).join('/');
     const params = new URLSearchParams(Object.entries(query || {}).filter(([,v]) => v != null && v !== ''));
     const path = base(key) + (suffix ? `/${suffix}` : '') + (params.size ? `?${params}` : '');
-    return apiRequest(path, { method, body, signal });
+    return apiRequest(path, { method, body, signal, ...(key === 'deletionRequests' ? { requireSuccess: true } : {}) });
   },
 };

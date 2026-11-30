@@ -1,8 +1,10 @@
 
 import { suggestionsApi } from '../../../services/dashboard/suggestions.api.js';
 import './SuggestionsPage.css';
+import { Filter, Pager, FieldErrors, useDebounce, IMPLEMENTATION, PAGE_SIZE } from '../../../components/shared/SupportSuggestionUI';
+import { recordsOf, totalOf } from '../../../services/supportSuggestionClient';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 
@@ -38,31 +40,6 @@ const initialForm = {
   title: '',
   description: '',
 };
-
-function unwrap(response) {
-  if (response?.data !== undefined) {
-    return response.data;
-  }
-
-  return response;
-}
-
-function suggestionRecords(response) {
-  const data = unwrap(response);
-
-  if (Array.isArray(data)) {
-    return data;
-  }
-
-  const records =
-    data?.suggestions ||
-    data?.items ||
-    data?.results ||
-    data?.data ||
-    [];
-
-  return Array.isArray(records) ? records : [];
-}
 
 function suggestionId(suggestion) {
   return String(
@@ -117,6 +94,14 @@ export default function SuggestionsPage() {
   const activeTab =
     searchParams.get('tab') === 'mine' ? 'mine' : 'all';
 
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState('');
+  const [implementation, setImplementation] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(null);
+  const [formError, setFormError] = useState(null);
+  const debounced = useDebounce(search);
   const [suggestions, setSuggestions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -128,6 +113,8 @@ export default function SuggestionsPage() {
 
   const [form, setForm] = useState(initialForm);
   const [votingId, setVotingId] = useState('');
+  const submitLock = useRef(false);
+  const voteLock = useRef(false);
 
   const { showNotice, Notice } = useNotice();
 
@@ -138,6 +125,7 @@ export default function SuggestionsPage() {
   /* Load suggestions from the existing API */
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
 
     async function load() {
       setIsLoading(true);
@@ -157,14 +145,16 @@ export default function SuggestionsPage() {
 
       try {
         const response = await suggestionsApi.request({
+          signal: controller.signal,
           query: {
-            mine: activeTab === 'mine',
+            mine: activeTab === 'mine', search: debounced, type, implementation_status: implementation, sort, page, page_size: PAGE_SIZE,
           },
         });
 
         if (cancelled) return;
 
-        setSuggestions(suggestionRecords(response));
+        setSuggestions(recordsOf(response, 'suggestions'));
+        setTotal(totalOf(response));
       } catch (error) {
         if (cancelled) return;
 
@@ -183,8 +173,9 @@ export default function SuggestionsPage() {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [activeTab, refreshKey]);
+  }, [activeTab, refreshKey, debounced, type, implementation, sort, page]);
 
   /* Close modal with Escape and lock body scrolling */
   useEffect(() => {
@@ -213,6 +204,7 @@ export default function SuggestionsPage() {
   }, [isOpen, isSubmitting, categoryOpen]);
 
   function changeTab(value) {
+    setPage(1);
     const params = new URLSearchParams(searchParams);
 
     if (value === 'all') {
@@ -225,6 +217,7 @@ export default function SuggestionsPage() {
   }
 
   function openModal() {
+    setFormError(null);
     setForm(initialForm);
     setCategoryOpen(false);
     setIsOpen(true);
@@ -251,9 +244,11 @@ export default function SuggestionsPage() {
     const title = form.title.trim();
     const description = form.description.trim();
 
-    if (!title || !description || isSubmitting) return;
+    if (!title || !description || submitLock.current) return;
+    submitLock.current = true;
 
     setIsSubmitting(true);
+    setFormError(null);
 
     try {
       await suggestionsApi.request({
@@ -269,14 +264,15 @@ export default function SuggestionsPage() {
       setIsOpen(false);
       setCategoryOpen(false);
 
-      showNotice('Your suggestion has been submitted.');
+      showNotice('Your suggestion has been submitted.', 'success');
+      setPage(1);
 
       refreshSuggestions();
     } catch (error) {
-      showNotice(
-        error.message || 'Could not submit your suggestion.'
-      );
+      setFormError(error);
+      showNotice(error.message || 'Could not submit your suggestion.', 'error');
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   }
@@ -285,7 +281,8 @@ export default function SuggestionsPage() {
   async function toggleVote(suggestion) {
     const id = suggestionId(suggestion);
 
-    if (!id || votingId) return;
+    if (!id || voteLock.current || suggestion.moderation_status !== 'approved') return;
+    voteLock.current = true;
 
     const previouslyVoted = hasVoted(suggestion);
     const nextVote = !previouslyVoted;
@@ -293,7 +290,7 @@ export default function SuggestionsPage() {
     setVotingId(id);
 
     try {
-      const response = await suggestionsApi.request({
+      await suggestionsApi.request({
         method: 'PATCH',
         id,
         body: {
@@ -301,52 +298,14 @@ export default function SuggestionsPage() {
         },
       });
 
-      const payload = unwrap(response);
-
-      const updated =
-        payload?.suggestion ||
-        payload?.item ||
-        payload ||
-        {};
-
-      setSuggestions((current) =>
-        current.map((item) => {
-          if (suggestionId(item) !== id) {
-            return item;
-          }
-
-          const existingCount = getVoteCount(item);
-
-          const returnedCount = getVoteCount(updated);
-
-          const nextCount =
-            returnedCount !== null
-              ? returnedCount
-              : existingCount !== null
-                ? Math.max(
-                    0,
-                    existingCount + (nextVote ? 1 : -1)
-                  )
-                : null;
-
-          return {
-            ...item,
-            ...updated,
-            has_voted:
-              updated.has_voted ??
-              updated.voted_by_me ??
-              nextVote,
-            ...(nextCount !== null
-              ? { vote_count: nextCount }
-              : {}),
-          };
-        })
-      );
+      showNotice(nextVote ? 'Vote added.' : 'Vote removed.', 'success');
+      refreshSuggestions();
     } catch (error) {
       showNotice(
-        error.message || 'Could not update your vote.'
+        error.message || 'Could not update your vote.', 'error'
       );
     } finally {
+      voteLock.current = false;
       setVotingId('');
     }
   }
@@ -395,7 +354,7 @@ export default function SuggestionsPage() {
           className="dp-inline-notice dp-api-error"
           role="status"
         >
-          {loadError}
+          {loadError} <button type="button" onClick={refreshSuggestions}>Retry</button>
         </div>
       )}
 
@@ -421,6 +380,12 @@ export default function SuggestionsPage() {
         ))}
       </div>
 
+      <div className="bss-filters">
+        <input aria-label="Search suggestions" placeholder="Search suggestions…" value={search} onChange={e => {setSearch(e.target.value);setPage(1);}} />
+        <Filter title="Type" value={type} options={categories} onChange={v => {setType(v);setPage(1);}} />
+        <Filter title="Implementation" value={implementation} options={IMPLEMENTATION} onChange={v => {setImplementation(v);setPage(1);}} />
+        <Filter title="Sort" value={sort} options={['newest','most_voted']} all={false} onChange={v => {setSort(v);setPage(1);}} />
+      </div>
       {/* Content */}
       <section className="dp-suggestions-content">
         {isLoading ? (
@@ -450,7 +415,7 @@ export default function SuggestionsPage() {
                       voted ? 'voted' : ''
                     }`}
                     onClick={() => toggleVote(suggestion)}
-                    disabled={!id || votingId === id}
+                    disabled={!id || Boolean(votingId) || suggestion.moderation_status !== 'approved'}
                     aria-pressed={voted}
                     aria-label={`${
                       voted ? 'Remove upvote' : 'Upvote'
@@ -458,9 +423,13 @@ export default function SuggestionsPage() {
                   >
                     <ChevronUp size={17} />
 
-                    <strong>
-                      {voteCount === null ? '—' : voteCount}
-                    </strong>
+                    <span className="dp-suggestion-vote-label">
+                      {suggestion.moderation_status !== 'approved'
+                        ? 'Voting closed'
+                        : voted ? 'Voted' : 'Vote'}
+                    </span>
+                    <strong>{voteCount === null ? '—' : voteCount} votes</strong>
+                    {voted && <span className="dp-suggestion-vote-hint">Remove vote</span>}
                   </button>
 
                   <div className="dp-suggestion-card-content">
@@ -478,6 +447,10 @@ export default function SuggestionsPage() {
                     <p>
                       {suggestion.description || ''}
                     </p>
+                    {suggestion.moderation_status && <span className="bss-status">{formatCategory(suggestion.moderation_status)}</span>}
+                    {suggestion.implementation_status && <span className="bss-status">{formatCategory(suggestion.implementation_status)}</span>}
+                    {suggestion.admin_response && <p><strong>Admin response: </strong>{suggestion.admin_response}</p>}
+                    {activeTab === 'mine' && suggestion.rejection_reason && <p><strong>Rejection reason: </strong>{suggestion.rejection_reason}</p>}
                   </div>
                 </article>
               );
@@ -509,6 +482,7 @@ export default function SuggestionsPage() {
         )}
       </section>
 
+      <Pager page={page} setPage={setPage} total={total} count={suggestions.length} disabled={isLoading || Boolean(loadError)} />
       {/* Submit Suggestion Modal */}
       {isOpen &&
         createPortal(
@@ -547,6 +521,7 @@ export default function SuggestionsPage() {
                   id="dp-suggestion-submit-form"
                   onSubmit={submitSuggestion}
                 >
+                  <FieldErrors error={formError} />
                   <div className="dp-suggestion-form-top">
                     {/* Custom Category Dropdown */}
                     <div className="dp-suggestion-field">
@@ -584,6 +559,7 @@ export default function SuggestionsPage() {
                       </div>
                     </div>
 
+                    <FieldErrors error={formError} field="category" />
                     {/* Title */}
                     <div className="dp-suggestion-field">
                       <label htmlFor="suggestion-title">
@@ -604,6 +580,7 @@ export default function SuggestionsPage() {
                         required
                         maxLength={120}
                       />
+                      <FieldErrors error={formError} field="title" />
                     </div>
                   </div>
 
@@ -627,6 +604,7 @@ export default function SuggestionsPage() {
                       maxLength={2000}
                       required
                     />
+                    <FieldErrors error={formError} field="description" />
                   </div>
                 </form>
               </div>

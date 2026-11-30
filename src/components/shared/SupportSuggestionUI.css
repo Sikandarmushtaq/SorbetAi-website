@@ -1,0 +1,16 @@
+.bss-filters,.bss-pager,.bss-files{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}.bss-filter,.bss-reply label{display:grid;gap:5px;font-size:13px;color:#10372a;min-width:0}.bss-filters input,.bss-filter select,.bss-reply textarea,.bss-reply input{border:1px solid #d9d2c5;border-radius:10px;background:#fffaf0;color:#10372a;padding:10px;font:inherit;max-width:100%;box-sizing:border-box}.bss-filters input{flex:1;min-width:150px}.bss-pager{justify-content:center}.bss-pager button,.bss-files button,.bss-error button{border:1px solid #d9d2c5;border-radius:8px;padding:7px 10px;background:#fffaf0;color:#10372a;font:inherit;cursor:pointer;overflow-wrap:anywhere;max-width:100%}.bss-primary{border:0;border-radius:9px;background:#10372a;color:#fffaf0;padding:10px 16px;font:inherit;cursor:pointer}.bss-primary:disabled,.bss-pager button:disabled,.bss-files button:disabled{opacity:.5;cursor:not-allowed}.bss-error{display:block;color:#a42828;font-size:13px;margin:6px 0;overflow-wrap:anywhere}.bss-error button{margin-left:8px}.bss-reply{display:grid;gap:8px;padding:12px;border-top:1px solid #ddd5c8;min-width:0}.bss-reply textarea{width:100%;resize:vertical}.bss-muted{color:#64766e;font-size:13px}.bss-status{display:inline-block;background:#e8e0d2;padding:4px 8px;border-radius:20px;margin:4px 5px 4px 0;text-transform:capitalize;font-size:12px}.bss-message{white-space:pre-wrap;overflow-wrap:anywhere}.bss-thread{display:grid;gap:10px;max-height:48vh;overflow:auto}.bss-thread article{padding:12px;border-radius:12px;background:#f3ede1}.bss-thread article p{white-space:pre-wrap;overflow-wrap:anywhere}.bss-filters button:focus-visible,.bss-primary:focus-visible,.bss-filter select:focus-visible{outline:2px solid #ff7a59;outline-offset:2px}@media(max-width:600px){.bss-filters>*{flex:1 1 100%}.bss-pager{font-size:12px}.bss-reply{padding:8px}}
+
+.bss-attachment-picker { display: grid; gap: 7px; font-size: 13px; color: #10372a; }
+.bss-attachment-picker input[hidden] { display: none !important; }
+.bss-attach-button, .bss-selected-file button {
+  justify-self: start; padding: 9px 13px; border: 1px solid #d9d2c5;
+  background: #fffaf0; color: #10372a; border-radius: 9px; font: inherit; cursor: pointer;
+}
+.bss-attach-button:disabled, .bss-selected-file button:disabled { opacity: .5; cursor: not-allowed; }
+.bss-selected-files { display: grid; gap: 6px; }
+.bss-selected-file { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #d9d2c5; border-radius: 10px; background: #f3ede1; color: #10372a; font-size: 13px; }
+.bss-selected-file span { min-width: 0; overflow-wrap: anywhere; }
+.bss-selected-file small { display: block; color: #64766e; margin-top: 3px; }
+.bss-selected-file button { flex-shrink: 0; }
+.bss-reply-hint { margin: 0; padding: 10px; border-radius: 9px; background: #f8edcb; color: #10372a; font-size: 13px; line-height: 1.5; }
+.bss-attach-button:focus-visible, .bss-selected-file button:focus-visible { outline: 2px solid #ff7a59; outline-offset: 2px; }

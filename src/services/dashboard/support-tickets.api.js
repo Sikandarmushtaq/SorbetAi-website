@@ -1,4 +1,2 @@
-import { createResourceApi } from '../apiClient';
-
-// API requests for the supportTickets dashboard feature.
-export const supportTicketsApi = createResourceApi('supportTickets');
+import { makeModuleApi } from '../supportSuggestionClient';
+export const supportTicketsApi = makeModuleApi(process.env.REACT_APP_API_SUPPORT_TICKETS_PATH);

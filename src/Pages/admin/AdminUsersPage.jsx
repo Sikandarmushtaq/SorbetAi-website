@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import AdminDirectDeleteButton from '../../components/admin/AdminDirectDeleteButton';
+import { useCallback, useEffect, useState } from "react";
 
 import {
   Link,
@@ -49,53 +50,37 @@ export default function AdminUsersPage() {
     useSearchParams();
 
   const [status, setStatus] = useState("all");
+  const [provider, setProvider] = useState("all");
+  const [page, setPage] = useState(1);
 
   const [previewChanges, setPreviewChanges] =
     useState({});
 
   const q = searchParams.get("q") ?? "";
+  const [debounced, setDebounced] = useState(q);
+  useEffect(() => { const timer = setTimeout(() => { setDebounced(q); setPage(1); }, 300); return () => clearTimeout(timer); }, [q]);
 
   const {
     rows,
+    data,
     loading,
     error,
     reload,
-  } = useAdminResource("users");
+  } = useAdminResource("users", { query: { search: debounced, status: status === 'all' ? undefined : status, provider: provider === 'all' ? undefined : provider, page, page_size: 25 } });
+  const total = Number.isInteger(data?.total) ? data.total : null;
+  const pages = total == null ? null : Math.max(1, Math.ceil(total / 25));
 
   const getStatus = useCallback(
     (row) =>
       previewChanges[row.id ?? row.user_id] ||
+      row.deletion_status ||
       row.status ||
       row.account_status ||
-      (row.is_active === false
-        ? "inactive"
-        : "active"),
+      (row.is_active === false ? "inactive" : row.is_active === true ? "active" : "—"),
     [previewChanges]
   );
 
-  const matching = useMemo(
-    () =>
-      rows.filter((row) => {
-        const text = [
-          getName(row),
-          row?.email,
-          row?.phone,
-          row?.id,
-          row?.plan?.name,
-          row?.subscription?.plan?.name,
-        ]
-          .join(" ")
-          .toLowerCase();
-
-        return (
-          text.includes(q.trim().toLowerCase()) &&
-          (status === "all" ||
-            String(getStatus(row)).toLowerCase() ===
-              status)
-        );
-      }),
-    [rows, q, status, getStatus]
-  );
+  const matching = rows;
 
   function changePreviewStatus(id, next) {
     setPreviewChanges((current) => ({
@@ -141,7 +126,7 @@ export default function AdminUsersPage() {
             <h2>
               All registered users
               <small>
-                {loading ? "…" : matching.length}
+                {loading ? "…" : total ?? matching.length}
               </small>
             </h2>
           </div>
@@ -171,7 +156,7 @@ export default function AdminUsersPage() {
             aria-label="Filter account status"
             value={status}
             onChange={(event) =>
-              setStatus(event.target.value)
+              { setStatus(event.target.value); setPage(1); }
             }
             className="bb-admin-select"
           >
@@ -195,6 +180,7 @@ export default function AdminUsersPage() {
               Pending
             </option>
           </select>
+          <select aria-label="Authentication provider" className="bb-admin-select" value={provider} onChange={e => { setProvider(e.target.value); setPage(1); }}><option value="all">All providers</option><option value="password">Email/password</option><option value="google">Google</option></select>
         </div>
 
         <AdminFeedback
@@ -223,6 +209,7 @@ export default function AdminUsersPage() {
                   <tr>
                     <th>User</th>
                     <th>Phone</th>
+                    <th>Login method</th>
                     <th>Businesses</th>
                     <th>Plan</th>
                     <th>Status</th>
@@ -278,6 +265,7 @@ export default function AdminUsersPage() {
                           {person.phone || "—"}
                         </td>
 
+                        <td>{person.auth_provider || "—"}</td>
                         <td>
                           {getBusinessCount(person)}
                         </td>
@@ -335,13 +323,13 @@ export default function AdminUsersPage() {
                               No ID
                             </span>
                           ) : (
-                            <Link
+                            <div className="bb-admin-user-actions"><Link
                               className="bb-admin-view"
                               to={`/admin/users/${encodeURIComponent(id)}`}
                             >
                               View Details
                               <ArrowUpRight size={14} />
-                            </Link>
+                            </Link><AdminDirectDeleteButton target={person} onRefresh={refresh}/></div>
                           )}
                         </td>
                       </tr>
@@ -352,6 +340,7 @@ export default function AdminUsersPage() {
             </div>
           )}
 
+        {!isAdminPreviewEnabled && <div className="bb-admin-toolbar"><button type="button" className="bb-admin-btn bb-admin-btn-light" disabled={page === 1 || loading} onClick={() => setPage(p => p-1)}>Previous</button><span>Page {page}{pages ? ` of ${pages}` : ''}</span><button type="button" className="bb-admin-btn bb-admin-btn-light" disabled={loading || (pages ? page >= pages : rows.length < 25)} onClick={() => setPage(p => p+1)}>Next</button></div>}
         {isAdminPreviewEnabled && (
           <div className="bb-admin-demo-hint">
             <Sparkles size={14} />

@@ -736,3 +736,8 @@
     transition: none;
   }
 }
+
+/* Square avatar crop in header, menu, sidebar and profile. */
+.bb-admin-premium .bb-own-avatar { position:relative; box-sizing:border-box; aspect-ratio:1; flex-shrink:0; overflow:hidden; border-radius:50%; }
+.bb-admin-premium .bb-own-avatar img { position:absolute; inset:0; width:100%; height:100%; max-width:none; max-height:none; object-fit:cover; object-position:center; border-radius:50%; }
+.bb-admin-premium .bb-own-sidebar-profile .bb-own-avatar { border-radius:50%; }

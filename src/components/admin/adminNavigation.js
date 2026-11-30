@@ -29,6 +29,7 @@ export const adminNavGroups = [
     item("contact-messages", "Contact Messages", Mail),
     item("website-conversations", "Website Chats", MessageSquare),
     item("support", "Support Tickets", LifeBuoy),
+    item("suggestions", "Suggestion Box", MessageSquare),
   ]},
   { title: "Monitoring & security", items: [
     item("ai-monitoring", "AI Monitoring", Bot),

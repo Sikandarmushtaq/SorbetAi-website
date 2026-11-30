@@ -1,0 +1,146 @@
+.bss-admin-page .bss-admin-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+}
+.bss-admin-page .bb-own-metric small {
+  text-transform: capitalize;
+}
+.bss-admin-detail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bss-admin-person {
+  background: #f3ede1;
+  color: #10372a;
+  border-radius: 12px;
+  padding: 12px;
+}
+.bss-admin-person p {
+  margin: 4px 0;
+}
+.bss-admin-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  border: 1px solid #d9d2c5;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+}
+.bss-admin-fields label {
+  display: grid;
+  gap: 6px;
+  color: #10372a;
+  font-size: 13px;
+  min-width: 0;
+}
+.bss-admin-fields label:has(textarea) {
+  grid-column: 1/-1;
+}
+.bss-admin-fields textarea {
+  font: inherit;
+  resize: vertical;
+  width: 100%;
+  border: 1px solid #d9d2c5;
+  background: #fffaf0;
+  color: #10372a;
+  border-radius: 10px;
+  padding: 10px;
+  box-sizing: border-box;
+}
+.bss-admin-detail .bss-thread small {
+  display: block;
+  color: #64766e;
+}
+.bss-admin-detail .bss-thread p {
+  margin: 8px 0;
+}
+.bss-admin-page .bb-own-table {
+  overflow-x: auto;
+}
+.bss-admin-page th,
+.bss-admin-page td {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .bss-admin-fields {
+    grid-template-columns: 1fr;
+  }
+  .bss-admin-detail .bss-thread {
+    max-height: 38vh;
+  }
+}
+
+/* Wide, scoped detail dialogs for both admin modules; unrelated modals unchanged. */
+.dp-modal-backdrop.bb-dashboard-modal-portal:has(.bss-admin-detail) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dp-modal-backdrop.bb-dashboard-modal-portal .dp-modal:has(.bss-admin-detail) {
+  width: min(100%, 920px) !important;
+  max-width: 100%;
+  max-height: min(90dvh, 900px) !important;
+  justify-self: center;
+}
+.dp-modal-backdrop.bb-dashboard-modal-portal
+  .dp-modal:has(.bss-admin-detail)
+  .dp-modal-body {
+  padding: 24px !important;
+}
+.bss-admin-detail {
+  gap: 18px;
+  line-height: 1.55;
+}
+.bss-admin-detail > p,
+.bss-admin-detail > h3 {
+  margin: 0;
+}
+.bss-admin-person {
+  padding: 18px;
+}
+.bss-admin-person h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.bss-admin-fields {
+  gap: 16px;
+  padding: 18px;
+  margin: 0;
+}
+.bss-admin-fields legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.bss-admin-fields .bss-filter select {
+  width: 100%;
+  min-height: 44px;
+}
+.bss-admin-fields .bss-error {
+  grid-column: 1 / -1;
+}
+.bss-admin-fields textarea {
+  min-height: 104px;
+}
+.bss-admin-detail .bss-thread {
+  max-height: 40dvh;
+}
+@media (max-width: 760px) {
+  .dp-modal-backdrop.bb-dashboard-modal-portal
+    .dp-modal:has(.bss-admin-detail) {
+    width: 100% !important;
+    max-height: 88dvh !important;
+  }
+  .dp-modal-backdrop.bb-dashboard-modal-portal
+    .dp-modal:has(.bss-admin-detail)
+    .dp-modal-body {
+    padding: 14px !important;
+  }
+  .bss-admin-fields {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .bss-admin-person {
+    padding: 12px;
+  }
+}

@@ -459,6 +459,7 @@ export const MODULES = {
           r.resource,
       ],
       ["Status", (r) => r.status, true],
+      ["Deletion reason", (r) => (r.action || r.event) === 'admin_direct_user_deletion' ? (typeof r.reason === 'string' ? r.reason : typeof r.metadata?.reason === 'string' ? r.metadata.reason : '—') : '—'],
       [
         "When",
         (r) =>

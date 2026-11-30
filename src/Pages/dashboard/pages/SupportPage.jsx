@@ -1,10 +1,9 @@
 
 import './SupportPage.css';
+import { useModuleList, useModuleDetail, useDebounce, Pager, Filter, FieldErrors, ErrorBox, Attachments, ReplyComposer, CATEGORIES, PAGE_SIZE } from '../../../components/shared/SupportSuggestionUI';
 
 import {
-  useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -50,6 +49,7 @@ const statuses = [
   'Open',
   'In progress',
   'Resolved',
+  'Closed',
 ];
 
 const MAX_FILES = 5;
@@ -59,27 +59,12 @@ const MAX_FILE_SIZE = 3 * 1024 * 1024;
    HELPERS
 ========================================= */
 
-function ticketList(response) {
-  if (Array.isArray(response)) return response;
-
-  const value = response?.data || response || {};
-
-  if (Array.isArray(value)) return value;
-
-  return (
-    value.items ||
-    value.results ||
-    value.tickets ||
-    []
-  );
-}
-
-function ticketId(ticket, index) {
+function ticketId(ticket) {
   return String(
     ticket.id ??
     ticket.ticket_id ??
     ticket.uuid ??
-    `row-${index}`
+    ''
   );
 }
 
@@ -134,13 +119,15 @@ function validFile(file) {
 export default function SupportPage() {
   const { showNotice, Notice } = useNotice();
 
-  const [tickets, setTickets] = useState([]);
+  const [page, setPage] = useState(1);
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [formError, setFormError] = useState(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('All statuses');
 
   const [selectedId, setSelectedId] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+
 
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(initialForm);
@@ -150,6 +137,7 @@ export default function SupportPage() {
   const [dragging, setDragging] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const submitLock = useRef(false);
   const fileInputRef = useRef(null);
   const subjectRef = useRef(null);
   const categoryRef = useRef(null);
@@ -160,105 +148,18 @@ export default function SupportPage() {
      LOAD TICKETS FROM BACKEND
   ========================================= */
 
-  const loadTickets = useCallback(async (silent = false) => {
-    if (!supportTicketsApi.isConfigured()) {
-      setLoadError(
-        'Support tickets API is not configured yet.'
-      );
-      setIsLoading(false);
-      return;
-    }
-
-    if (!silent) setIsLoading(true);
-
-    try {
-      const response = await supportTicketsApi.request();
-
-      const records = ticketList(response);
-
-      setTickets(
-        Array.isArray(records) ? records : []
-      );
-
-      setLoadError('');
-    } catch (error) {
-      if (!silent) {
-        setLoadError(
-          error?.message ||
-          'Unable to load support tickets.'
-        );
-      }
-    } finally {
-      if (!silent) setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadTickets();
-
-    if (!configured) return undefined;
-
-    // Periodic refresh; does not pretend to be a
-    // websocket or live push connection.
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        loadTickets(true);
-      }
-    }, 30000);
-
-    const onFocus = () => loadTickets(true);
-
-    window.addEventListener('focus', onFocus);
-
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [loadTickets, configured]);
-
-  /* =========================================
-     FILTER TICKETS
-  ========================================= */
-
-  const visibleTickets = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    return tickets.filter((ticket) => {
-      const matchesStatus =
-        status === 'All statuses' ||
-        normalizedStatus(ticket.status) ===
-          normalizedStatus(status);
-
-      const searchable = [
-        ticket.subject,
-        ticket.category,
-        ticket.status,
-        ticket.ticket_number,
-        ticket.id,
-        ticket.ticket_id,
-        ticket.message,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-
-      const matchesSearch =
-        !query || searchable.includes(query);
-
-      return matchesStatus && matchesSearch;
-    });
-  }, [tickets, search, status]);
-
-  const selectedTicket = tickets.find(
-    (ticket, index) =>
-      ticketId(ticket, index) === selectedId
-  ) || null;
+  const debounced = useDebounce(search);
+  const { rows: tickets, total, loading: isLoading, error: loadError } = useModuleList(supportTicketsApi, 'tickets', {search: debounced, status: status === 'All statuses' ? '' : normalizedStatus(status).replace(/ /g, '_'), category: categoryFilter, page, page_size: PAGE_SIZE}, revision, true);
+  const {detail: selectedTicket, loading: detailLoading, error: detailError} = useModuleDetail(supportTicketsApi, 'ticket', selectedId, revision, true);
+  const visibleTickets = tickets;
+  const loadTickets = () => setRevision(v => v + 1);
 
   /* =========================================
      MODAL CONTROLS
   ========================================= */
 
   const openModal = () => {
+    setFormError(null);
     setForm(initialForm);
     setFiles([]);
     setDragging(false);
@@ -396,7 +297,7 @@ export default function SupportPage() {
   const submitTicket = async (event) => {
     event.preventDefault();
 
-    if (isSaving) return;
+    if (submitLock.current) return;
 
     const subject = form.subject.trim();
     const message = form.message.trim();
@@ -415,7 +316,9 @@ export default function SupportPage() {
       return;
     }
 
+    submitLock.current = true;
     setIsSaving(true);
+    setFormError(null);
 
     try {
       const payload = new FormData();
@@ -458,16 +361,16 @@ export default function SupportPage() {
       setCategoryOpen(false);
 
       showNotice(
-        'Support ticket submitted successfully.'
+        'Support ticket submitted successfully.', 'success'
       );
+      setPage(1);
 
-      await loadTickets(true);
+      loadTickets();
     } catch (error) {
-      showNotice(
-        error?.message ||
-        'Unable to submit support ticket.'
-      );
+      setFormError(error);
+      showNotice(error?.message || 'Unable to submit support ticket.', 'error');
     } finally {
+      submitLock.current = false;
       setIsSaving(false);
     }
   };
@@ -530,7 +433,7 @@ export default function SupportPage() {
                 placeholder="Search tickets..."
                 value={search}
                 onChange={(event) =>
-                  setSearch(event.target.value)
+                  { setSearch(event.target.value); setPage(1); }
                 }
                 aria-label="Search support tickets"
               />
@@ -540,7 +443,7 @@ export default function SupportPage() {
               <select
                 value={status}
                 onChange={(event) =>
-                  setStatus(event.target.value)
+                  { setStatus(event.target.value); setPage(1); }
                 }
                 aria-label="Filter ticket status"
               >
@@ -558,6 +461,7 @@ export default function SupportPage() {
             </div>
           </div>
 
+          <Filter title="Category" value={categoryFilter} options={CATEGORIES} onChange={v => {setCategoryFilter(v);setPage(1);}} />
           {/* TICKET LIST */}
 
           <div className="sp-ticket-list">
@@ -570,14 +474,14 @@ export default function SupportPage() {
                 <span>Loading tickets...</span>
               </div>
             ) : visibleTickets.length ? (
-              visibleTickets.map((ticket) => {
-                const index = tickets.indexOf(ticket);
-                const id = ticketId(ticket, index);
+              visibleTickets.map((ticket, index) => {
+                const id = ticketId(ticket);
                 const active = selectedId === id;
 
                 return (
                   <button
-                    key={id}
+                    key={id || index}
+                    disabled={!id}
                     type="button"
                     className={
                       `sp-ticket-item ${
@@ -631,12 +535,13 @@ export default function SupportPage() {
               </div>
             )}
           </div>
+          <Pager page={page} setPage={setPage} total={total} count={tickets.length} disabled={isLoading || Boolean(loadError)} />
         </aside>
 
         {/* RIGHT DETAILS AREA */}
 
         <main className="sp-ticket-content">
-          {selectedTicket ? (
+          {detailLoading ? <p role="status">Loading ticket details…</p> : detailError ? <ErrorBox error={detailError} retry={loadTickets} /> : selectedTicket ? (
             <div className="sp-thread">
               <div className="sp-thread-header">
                 <div>
@@ -657,9 +562,7 @@ export default function SupportPage() {
 
                 <span
                   className={
-                    `sp-ticket-status ${
-                      normalizedStatus(selectedTicket.status)
-                    }`.replace(/\s+/g, '-')
+                    `sp-ticket-status sp-ticket-status-${normalizedStatus(selectedTicket.status).replace(/\s+/g, '-')}`
                   }
                 >
                   {prettyStatus(selectedTicket.status)}
@@ -683,6 +586,7 @@ export default function SupportPage() {
                       selectedTicket.description ||
                       'No message provided.'}
                   </p>
+                  <Attachments api={supportTicketsApi} ticketId={selectedId} attachments={selectedTicket.attachments} notify={showNotice} />
                 </article>
 
                 {(
@@ -693,7 +597,7 @@ export default function SupportPage() {
                       : []
                 ).map((reply, index) => (
                   <article
-                    className="sp-message"
+                    className={`sp-message ${['user','owner','customer'].includes(reply.author_type ?? reply.sender_type) ? 'sp-message-user' : ''}`}
                     key={
                       reply.id ||
                       reply.created_at ||
@@ -703,8 +607,7 @@ export default function SupportPage() {
                     <div className="sp-message-title">
                       <strong>
                         {reply.author_name ||
-                          reply.author ||
-                          'Support'}
+                          reply.author?.full_name || reply.author?.name || (typeof reply.author === 'string' ? reply.author : null) || (reply.author_type === 'user' || reply.sender_type === 'user' ? 'Business user' : 'Support')}
                       </strong>
 
                       <small>
@@ -719,9 +622,11 @@ export default function SupportPage() {
                         reply.body ||
                         ''}
                     </p>
+                    <Attachments api={supportTicketsApi} ticketId={selectedId} attachments={reply.attachments} notify={showNotice} />
                   </article>
                 ))}
               </div>
+              <ReplyComposer key={selectedId} api={supportTicketsApi} ticketId={selectedId} status={selectedTicket.status} notify={showNotice} refresh={loadTickets} />
             </div>
           ) : (
             <div className="sp-empty-preview">
@@ -783,6 +688,7 @@ export default function SupportPage() {
               onSubmit={submitTicket}
             >
               <div className="sp-modal-body">
+                <FieldErrors error={formError} />
                 {/* SUBJECT */}
 
                 <div className="sp-form-group">
@@ -910,6 +816,8 @@ export default function SupportPage() {
                   </div>
                 </div>
 
+                <FieldErrors error={formError} field="subject" />
+                <FieldErrors error={formError} field="category" />
                 {/* MESSAGE */}
 
                 <div className="sp-form-group">
@@ -934,7 +842,9 @@ export default function SupportPage() {
                   />
                 </div>
 
+                <FieldErrors error={formError} field="message" />
                 {/* ATTACHMENTS */}
+                <FieldErrors error={formError} field="attachments" />
 
                 <div className="sp-attachments">
                   <input

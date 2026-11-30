@@ -1,4 +1,2 @@
-import { createResourceApi } from '../apiClient';
-
-// API requests for the suggestions dashboard feature.
-export const suggestionsApi = createResourceApi('suggestions');
+import { makeModuleApi } from '../supportSuggestionClient';
+export const suggestionsApi = makeModuleApi(process.env.REACT_APP_API_SUGGESTIONS_PATH);

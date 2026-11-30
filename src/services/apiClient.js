@@ -272,9 +272,13 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
     );
   }
 
+  if (response.status === 401 && payload?.code === 'AUTH_401_REAUTH_REQUIRED') {
+    throw new DashboardApiError(payload.message || 'Please sign in again before continuing.', payload.code, 401, endpoint, payload.errors);
+  }
+
   // A revoked backend session cannot be fixed by refreshing. Avoid accidental
   // reuse of rotated refresh tokens (which the backend treats as suspicious).
-  const revoked = payload?.code === 'AUTH_401_SESSION_REVOKED';
+  const revoked = response.status === 401 && !isPublicAuthEndpoint(endpoint) && ['AUTH_401_SESSION_REVOKED', 'SESSION_REVOKED', 'AUTH_401_INVALID'].includes(payload?.code);
   if (revoked && !options.preserveSessionOnFailure) clearStoredSession();
   if (response.status === 401 && !revoked && !options.preserveSessionOnFailure &&
       !isPublicAuthEndpoint(endpoint) && !usesCustomAuthorization) {

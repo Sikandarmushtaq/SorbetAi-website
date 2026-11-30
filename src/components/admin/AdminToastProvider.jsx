@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import {
   AlertCircle,
@@ -277,6 +278,7 @@ export function AdminToastProvider({
     <ToastContext.Provider value={toast}>
       {children}
 
+      {createPortal(
       <div
         className="bbat-stack"
         aria-label="Admin notifications"
@@ -342,7 +344,7 @@ export function AdminToastProvider({
             </div>
           );
         })}
-      </div>
+      </div>, document.body)}
     </ToastContext.Provider>
   );
 }

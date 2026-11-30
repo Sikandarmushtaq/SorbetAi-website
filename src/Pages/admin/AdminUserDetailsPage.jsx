@@ -1,4 +1,6 @@
+import AdminDirectDeleteButton from '../../components/admin/AdminDirectDeleteButton';
 import { useState } from "react";
+import { AdminAvatar } from "./AdminBusinessPages";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -101,6 +103,7 @@ export default function AdminUserDetailsPage() {
     "AI usage": "userUsage",
     Channels: "userChannels",
     Activity: "userActivity",
+    Security: "userSessions",
   };
   const currentKey = separate[tab];
   const part = useAdminResource(currentKey || "users", {
@@ -163,7 +166,7 @@ export default function AdminUserDetailsPage() {
         description={
           isAdminPreviewEnabled
             ? "UI-only example profile, billing, AI usage and security data. This is not a real account."
-            : "A read-only, permission-aware view of a registered account, its business relationships and billing activity."
+            : "A permission-aware view of a registered account, its business relationships and billing activity."
         }
       >
         <button
@@ -173,6 +176,7 @@ export default function AdminUserDetailsPage() {
         >
           <RefreshCw size={15} /> Refresh profile
         </button>
+        {!profile.loading && !profile.error && user && <AdminDirectDeleteButton target={user} onRefresh={profile.reload}/>}
       </AdminPageHeader>
       <AdminFeedback
         loading={profile.loading}
@@ -185,9 +189,7 @@ export default function AdminUserDetailsPage() {
       {!profile.loading && !profile.error && user && (
         <>
           <section className="bb-admin-profile-hero">
-            <span className="bb-admin-profile-avatar">
-              {getName(user).slice(0, 1).toUpperCase()}
-            </span>
+            <AdminAvatar user={user}/>
             <div className="bb-admin-profile-heading">
               <span className="dp-eyebrow">REGISTERED BELLBEE ACCOUNT</span>
               <h2>{getName(user)}</h2>
@@ -207,7 +209,7 @@ export default function AdminUserDetailsPage() {
                 value={
                   user.status ||
                   user.account_status ||
-                  (user.is_active === false ? "inactive" : "active")
+                  (user.is_active === false ? "inactive" : user.is_active === true ? "active" : "—")
                 }
               />
               <small>User ID: {valueOrDash(user.id || user.user_id)}</small>
@@ -242,9 +244,12 @@ export default function AdminUserDetailsPage() {
                       ["Email", user.email],
                       [
                         "Email verified",
-                        user.is_email_verified ?? user.email_verified,
+                        user.is_verified ?? user.is_email_verified ?? user.email_verified,
                       ],
                       ["Phone", user.phone],
+                      ["Phone verified", user.phone_verified],
+                      ["Login method", user.auth_provider],
+                      ["Can change password", user.can_change_password],
                       ["Country", user.country],
                       ["Created", formatDate(user.created_at)],
                       ["Last login", formatDate(user.last_login_at)],
@@ -363,7 +368,7 @@ export default function AdminUserDetailsPage() {
                     ],
                     [
                       "Total paid (minor units)",
-                      details?.total_paid_minor != null
+                      details?.total_paid_minor != null && details?.currency
                         ? formatMinorMoney(
                             details.total_paid_minor,
                             details.currency || "USD",
@@ -394,10 +399,10 @@ export default function AdminUserDetailsPage() {
                     {
                       title: "Amount",
                       render: (r) =>
-                        r.amount_minor != null
+                        r.amount_minor != null && r.currency
                           ? formatMinorMoney(
                               r.amount_minor,
-                              r.currency || "USD",
+                              r.currency,
                             )
                           : valueOrDash(r.display_amount),
                     },
@@ -530,7 +535,7 @@ export default function AdminUserDetailsPage() {
                   entries={[
                     [
                       "Email verified",
-                      user.is_email_verified ?? user.email_verified,
+                      user.is_verified ?? user.is_email_verified ?? user.email_verified,
                     ],
                     ["Onboarding completed", user.is_onboarded],
                     ["2FA enabled", user.two_factor_enabled],
@@ -538,6 +543,10 @@ export default function AdminUserDetailsPage() {
                     ["Failed login attempts", user.failed_login_attempts],
                   ]}
                 />
+              </Section>
+              <Section title="Active sessions">
+                <AdminFeedback loading={part.loading} error={part.error} onRetry={part.reload}/>
+                {!part.loading && !part.error && <NestedRows rows={normalizeRows(part.data, 'sessions')} emptyText="No active sessions returned." labels={[{title:'Device',render:r=>valueOrDash(r.device_name)},{title:'Browser',render:r=>valueOrDash(r.browser)},{title:'OS',render:r=>valueOrDash(r.os)},{title:'IP address',render:r=>valueOrDash(r.ip_address)},{title:'Current',render:r=>r.is_current === true ? 'Yes' : r.is_current === false ? 'No' : '—'}]}/>}
               </Section>
               <section className="bb-admin-safety">
                 <ShieldCheck size={27} />

@@ -13,4 +13,17 @@
 @media(max-width:980px){.bb-deletion-page .bb-deletion-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:480px){.bb-deletion-page .bb-deletion-metrics,.bb-deletion-detail dl{grid-template-columns:1fr;}}
 .bb-deletion-avatar{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;background:#cdbdff;color:#10372a;overflow:hidden;}
-.bb-deletion-avatar img{width:100%;height:100%;object-fit:cover;}
+.bb-deletion-avatar img{width:100%;height:100%;object-fit:cover;}/* Scope the larger portal only to deletion request details. */
+.bb-dashboard-modal-portal .dp-modal:has(.bb-deletion-detail){width:min(900px,calc(100vw - 32px));max-width:none;max-height:90dvh;}
+.bb-deletion-detail dd,.bb-deletion-reason{overflow-wrap:anywhere;white-space:pre-wrap;}
+.bb-deletion-page .bb-own-actions{flex-wrap:wrap;align-items:center;}
+
+.bb-deletion-person-card { display:grid; gap:6px; padding:18px; background:#f3ede1; border-radius:14px; overflow-wrap:anywhere; }
+.bb-deletion-person-card small { color:#61786c; }
+.bb-deletion-info { background:#f3ede1; border-radius:12px; padding:12px; margin:0; line-height:1.6; }
+.bb-dashboard-modal-portal.bb-user-premium .dp-modal:has(.bb-deletion-detail), .bb-dashboard-modal-portal.bb-user-premium .dp-modal:has(.bb-direct-delete) { width:min(760px,calc(100vw - 32px)); max-width:none; max-height:90dvh; display:flex; flex-direction:column; }
+.bb-dashboard-modal-portal .dp-modal:has(.bb-deletion-detail) .dp-modal-body, .bb-dashboard-modal-portal .dp-modal:has(.bb-direct-delete) .dp-modal-body { min-height:0; overflow:auto; }
+.bb-direct-delete { display:grid; gap:14px; color:#10372a; overflow-wrap:anywhere; }
+.bb-direct-delete textarea { width:100%; min-height:110px; resize:vertical; font:inherit; padding:12px; border:1px solid rgba(16,55,42,.22); border-radius:12px; background:#fffaf0; }
+.bb-admin-user-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.bb-direct-delete-action { color:#9e3b2f !important; border:1px solid rgba(158,59,47,.28) !important; }

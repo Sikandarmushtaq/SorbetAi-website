@@ -1,12 +1,8 @@
 
-import { businessProfileApi } from '../../../services/dashboard/business-profile.api.js';
-import { deleteAccountApi } from '../../../services/dashboard/delete-account.api.js';
-import { devicesApi } from '../../../services/dashboard/devices.api.js';
-import { profileNotificationsApi } from '../../../services/dashboard/profile-notifications.api.js';
-
-import { getCurrentUser, getCurrentWorkspace } from '../../../services/dashboardApi';
-import { authApi } from '../../../services/auth.api';
+import { getCurrentUser, getCurrentWorkspace, clearStoredSession } from '../../../services/apiClient';
+import { identityApi, canChangePassword, errorText } from '../../../services/profileIdentity.api';
 import { useAuth } from '../../../context/AuthContext';
+import DeletionReauthNotice from '../../../components/shared/DeletionReauthNotice';
 
 import {
   PageHeader,
@@ -19,7 +15,6 @@ import { ImagePlus, Laptop } from 'lucide-react';
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -34,10 +29,10 @@ const initialBusiness = {
   city: '',
   state: '',
   postalCode: '',
-  country: 'Pakistan',
-  timezone: 'Asia/Karachi',
-  billingCurrency: 'PKR',
-  storefrontCurrency: 'PKR',
+  country: '',
+  timezone: '',
+  billingCurrency: '',
+  storefrontCurrency: '',
 };
 
 function splitName(person) {
@@ -59,7 +54,7 @@ function splitName(person) {
 }
 
 function normaliseBusiness(value, workspace) {
-  const source = value?.business || value?.profile || value || {};
+  const source = value?.business_profile || value?.business || value?.profile || value || {};
 
   return {
     businessName:
@@ -73,134 +68,27 @@ function normaliseBusiness(value, workspace) {
     city: source.city || '',
     state: source.state || '',
     postalCode: source.postal_code || source.postalCode || '',
-    country: source.country || 'Pakistan',
-    timezone: source.timezone || 'Asia/Karachi',
+    country: source.country || workspace?.country || '',
+    timezone: source.timezone || '',
     billingCurrency:
-      source.billing_currency || source.currency || 'PKR',
-    storefrontCurrency: source.storefront_currency || 'PKR',
+      source.billing_currency || '',
+    storefrontCurrency: source.storefront_currency || '',
   };
 }
 
-// The same key is used in Header.jsx.
-function avatarStorageKey(person) {
-  const owner =
-    person?.id ??
-    person?.user_id ??
-    person?.email;
-
-  return owner
-    ? `bellbee:profile-avatar:${String(owner).trim().toLowerCase()}`
-    : '';
+function optionList(value, type) {
+  if (!Array.isArray(value)) return [];
+  return value.map(item => {
+    if (typeof item === 'string') return { value: item, label: item };
+    const code = type === 'countries' ? item?.code ?? item?.iso2 ?? item?.iso_code ?? item?.country_code ?? item?.value : item?.value ?? item?.code ?? item?.id ?? item?.timezone ?? item?.name;
+    return { value: code, label: item?.label ?? item?.name ?? code, dial: item?.dial_code ?? item?.calling_code };
+  }).filter(item => typeof item.value === 'string' && item.value);
+}
+function Options({ items, current }) {
+  return <><option value="">Select…</option>{current && !items.some(item => item.value === current) && <option value={current}>{current}</option>}{items.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</>;
 }
 
-function currentBrowserName() {
-  const agent = window.navigator.userAgent;
-
-  const browser = /Edg\//.test(agent)
-    ? 'Microsoft Edge'
-    : /Chrome\//.test(agent)
-      ? 'Chrome'
-      : /Firefox\//.test(agent)
-        ? 'Firefox'
-        : /Safari\//.test(agent)
-          ? 'Safari'
-          : 'Browser';
-
-  const os = /Windows/.test(agent)
-    ? 'Windows'
-    : /Mac OS/.test(agent)
-      ? 'macOS'
-      : /Android/.test(agent)
-        ? 'Android'
-        : /iPhone|iPad/.test(agent)
-          ? 'iOS'
-          : /Linux/.test(agent)
-            ? 'Linux'
-            : 'Device';
-
-  return `${browser} on ${os}`;
-}
-
-// Resize uploaded image for safe, compact browser storage.
-function prepareAvatar(file) {
-  return new Promise((resolve, reject) => {
-    const allowed = [
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-    ];
-
-    if (!allowed.includes(file.type)) {
-      reject(
-        new Error('Please choose a JPG, PNG or WEBP image.')
-      );
-      return;
-    }
-
-    if (file.size > 3 * 1024 * 1024) {
-      reject(
-        new Error('Profile picture must be smaller than 3 MB.')
-      );
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    const picture = new Image();
-
-    picture.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        const size = 240;
-
-        canvas.width = size;
-        canvas.height = size;
-
-        const context = canvas.getContext('2d');
-
-        if (!context) {
-          throw new Error('Image processing is not supported.');
-        }
-
-        const side = Math.min(
-          picture.naturalWidth,
-          picture.naturalHeight
-        );
-
-        const x = (picture.naturalWidth - side) / 2;
-        const y = (picture.naturalHeight - side) / 2;
-
-        context.drawImage(
-          picture,
-          x,
-          y,
-          side,
-          side,
-          0,
-          0,
-          size,
-          size
-        );
-
-        resolve(canvas.toDataURL('image/jpeg', 0.85));
-      } catch (error) {
-        reject(error);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    };
-
-    picture.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(
-        new Error('Could not read this image. Try another photo.')
-      );
-    };
-
-    picture.src = url;
-  });
-}
-
-function Field({ label, hint, children, full = false }) {
+function Field({ label, hint, error, children, full = false }) {
   return (
     <label className={`dp-profile-field ${full ? 'full' : ''}`}>
       <span className="dp-profile-field-label">
@@ -210,12 +98,13 @@ function Field({ label, hint, children, full = false }) {
       {children}
 
       {hint && <small>{hint}</small>}
+      {error && <small className="dp-modal-error" role="alert">{error}</small>}
     </label>
   );
 }
 
 export default function ProfilePage() {
-  const { user, refreshUser } = useAuth();
+  const { user, syncUser } = useAuth();
   const { showNotice, Notice } = useNotice();
 
   const photoInputRef = useRef(null);
@@ -229,6 +118,36 @@ export default function ProfilePage() {
 
   const [business, setBusiness] = useState(initialBusiness);
   const [avatar, setAvatar] = useState('');
+  const [options, setOptions] = useState({});
+  const [workspaceRole, setWorkspaceRole] = useState(null);
+  const [ready, setReady] = useState({ account:false, business:false, notifications:false, devices:false });
+  const [profileFields, setProfileFields] = useState({});
+  const [passwordFields, setPasswordFields] = useState({});
+  const actionLocks = useRef(new Set());
+  const [deletion, setDeletion] = useState(null);
+  const [deletionLoaded, setDeletionLoaded] = useState(false);
+  const [deletionReauth, setDeletionReauth] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [dial, setDial] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [challenge, setChallenge] = useState(null);
+  const [otp, setOtp] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [cooldown, setCooldown] = useState(0);
+  const [actionError, setActionError] = useState({});
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('verification_token')) {
+      url.searchParams.delete('verification_token'); url.searchParams.delete('request_id');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+  }, []);
+  const eligiblePassword = canChangePassword(user);
+  const countries = optionList(options.countries, 'countries');
+  const activeDeletion = deletion && !['rejected', 'failed'].includes(deletion.status);
+  const isBusinessEditor = ['owner','admin'].includes(workspaceRole || user?.role);
+  const accountId = user?.id;
+
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -264,128 +183,47 @@ export default function ProfilePage() {
   const [deleteError, setDeleteError] = useState('');
   const deletionLock = useRef(false);
 
-  // Load existing backend data.
   const loadProfile = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError('');
-
-    try {
-      const results = await Promise.allSettled([
-        getCurrentUser(),
-        getCurrentWorkspace(),
-
-        businessProfileApi.isConfigured()
-          ? businessProfileApi.request()
-          : Promise.resolve(null),
-
-        devicesApi.isConfigured()
-          ? devicesApi.request()
-          : Promise.resolve(null),
-
-        profileNotificationsApi.isConfigured()
-          ? profileNotificationsApi.request()
-          : Promise.resolve(null),
-      ]);
-
-      const [u, w, b, d, n] = results;
-
-      const person =
-        u.status === 'fulfilled' ? u.value : user;
-
-      const workspace =
-        w.status === 'fulfilled' ? w.value : null;
-
-      if (person) {
-        const names = splitName(person);
-
-        setAccount({
-          ...names,
-          email: person.email || '',
-          mobile:
-            person.mobile_number ||
-            person.phone_number ||
-            person.phone ||
-            '',
-        });
-      } else if (u.status === 'rejected') {
-        setLoadError(
-          u.reason?.message || 'Could not load account details.'
-        );
-      }
-
-      if (b.status === 'fulfilled' && b.value) {
-        setBusiness(normaliseBusiness(b.value, workspace));
-      } else {
-        setBusiness((old) => ({
-          ...old,
-          businessName:
-            workspace?.name || old.businessName,
-        }));
-      }
-
-      if (d.status === 'fulfilled' && d.value) {
-        const value = d.value;
-
-        const rows = Array.isArray(value)
-          ? value
-          : value?.devices || value?.items || [];
-
-        setDevices(Array.isArray(rows) ? rows : []);
-      }
-
-      if (n.status === 'fulfilled' && n.value) {
-        const value = n.value?.preferences || n.value;
-
-        setNotifications({
-          orders: Boolean(
-            value.orders ??
-            value.order_alerts ??
-            value.enabled ??
-            false
-          ),
-          bookings: Boolean(
-            value.bookings ??
-            value.booking_alerts ??
-            value.enabled ??
-            false
-          ),
-          messages: Boolean(
-            value.messages ??
-            value.message_alerts ??
-            value.enabled ??
-            false
-          ),
-        });
-      }
-    } finally {
-      setIsLoading(false);
+    setIsLoading(true); setLoadError('');
+    const results = await Promise.allSettled([getCurrentUser(), getCurrentWorkspace(), identityApi.getBusiness(), identityApi.getSessions(), identityApi.getPreferences(), identityApi.getOptions(), identityApi.getDeletion()]);
+    const [u,w,b,d,n,o,del] = results;
+    const failures = results.map((r,i) => r.status === 'rejected' ? `${['Account','Workspace','Business','Devices','Notifications','Options','Deletion status'][i]}: ${errorText(r.reason)}` : '').filter(Boolean);
+    if (u.status === 'fulfilled' && u.value) {
+      const person = u.value;
+      setAccount({ ...splitName(person), email: person.email || '', mobile: person.phone || '' });
+      setAvatar(person.avatar_url || '');
     }
-  }, [user]);
-
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
-
-  // Load avatar from browser storage or the account's existing URL.
-  useEffect(() => {
-    const key = avatarStorageKey(user);
-    let saved = '';
-
-    if (key) {
-      try {
-        saved = localStorage.getItem(key) || '';
-      } catch {
-        saved = '';
-      }
+    if (w.status === 'fulfilled') setWorkspaceRole(w.value?.my_role || w.value?.workspace?.my_role || null);
+    if (b.status === 'fulfilled' && b.value) setBusiness(normaliseBusiness(b.value, w.status === 'fulfilled' ? w.value : null));
+    if (d.status === 'fulfilled') {
+      const value = d.value; const rows = Array.isArray(value) ? value : value?.sessions ?? value?.devices ?? value?.items;
+      if (Array.isArray(rows)) setDevices(rows); else failures.push('Unexpected sessions response.');
     }
-
-    setAvatar(
-      saved ||
-      user?.avatar_url ||
-      user?.picture ||
-      ''
-    );
-  }, [user]);
+    if (n.status === 'fulfilled') {
+      const value = n.value?.preferences ?? n.value;
+      if (['orders','bookings','messages'].every(key => typeof value?.[key] === 'boolean')) setNotifications({ orders:value.orders, bookings:value.bookings, messages:value.messages });
+      else failures.push('Unexpected notification preferences response.');
+    }
+    if (o.status === 'fulfilled') setOptions(o.value?.options ?? o.value ?? {});
+    setReady({ account: u.status === 'fulfilled' && Boolean(u.value?.id), business: b.status === 'fulfilled' && Boolean(b.value), notifications: n.status === 'fulfilled' && ['orders','bookings','messages'].every(k => typeof (n.value?.preferences ?? n.value)?.[k] === 'boolean'), devices: d.status === 'fulfilled' && Array.isArray(Array.isArray(d.value) ? d.value : d.value?.sessions ?? d.value?.devices ?? d.value?.items) });
+    if (del.status === 'fulfilled') { setDeletion(del.value?.request ?? del.value); setDeletionLoaded(true); }
+    setLoadError(failures.join(' ')); setIsLoading(false);
+  }, []);
+  useEffect(() => { if (accountId) loadProfile(); }, [accountId, loadProfile]);
+  useEffect(() => { setAvatar(user?.avatar_url || ''); }, [user?.avatar_url]);
+  useEffect(() => {
+    if (!phoneOpen || cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown(v => Math.max(0, v - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [phoneOpen, cooldown]);
+  useEffect(() => {
+    if (!activeDeletion || !['pending_verification','pending_review','approved','processing'].includes(deletion?.status)) return;
+    const timer = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
+      try { const value = await identityApi.getDeletion(); setDeletion(value?.request ?? value); } catch (error) { setActionError(old => ({ ...old, deletion: errorText(error) })); }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [activeDeletion, deletion?.status]);
 
   const updateAccount = (key, value) => {
     setAccount((old) => ({
@@ -408,256 +246,68 @@ export default function ProfilePage() {
     }));
   };
 
-  // New: Upload profile picture and update Header instantly.
-  const uploadPhoto = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    const key = avatarStorageKey(user);
-
-    if (!key) {
-      showNotice('Your signed-in account could not be identified.');
-      event.target.value = '';
-      return;
-    }
-
-    try {
-      const image = await prepareAvatar(file);
-
-      localStorage.setItem(key, image);
-      setAvatar(image);
-
-      window.dispatchEvent(
-        new CustomEvent('bellbee:profile-avatar-changed', {
-          detail: { key },
-        })
-      );
-
-      showNotice('Profile picture updated on this browser.');
-    } catch (error) {
-      showNotice(
-        error.message || 'Photo could not be saved.'
-      );
-    } finally {
-      event.target.value = '';
-    }
+  const run = async (key, work) => {
+    if (actionLocks.current.has(key)) return;
+    actionLocks.current.add(key);
+    setSaving(old => ({ ...old, [key]: true }));
+    setActionError(old => ({ ...old, [key]: '' }));
+    try { await work(); }
+    catch (error) { const message = errorText(error); const fields = Object.fromEntries((Array.isArray(error.errors) ? error.errors : []).map(e => [e.field,e.message])); if (key === 'profile') setProfileFields(fields); if (key === 'password') setPasswordFields(fields); setActionError(old => ({ ...old, [key]: message })); showNotice(message, 'error'); }
+    finally { actionLocks.current.delete(key); setSaving(old => ({ ...old, [key]: false })); }
   };
-
+  const uploadPhoto = event => {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+    run('avatar', async () => { await identityApi.uploadAvatar(file); const fresh = await syncUser(); setAvatar(fresh.avatar_url || ''); showNotice('Profile picture saved.', 'success'); });
+  };
   const removePhoto = () => {
-    const key = avatarStorageKey(user);
-    if (!key) return;
-
-    try {
-      localStorage.removeItem(key);
-
-      setAvatar(
-        user?.avatar_url ||
-        user?.picture ||
-        ''
-      );
-
-      window.dispatchEvent(
-        new CustomEvent('bellbee:profile-avatar-changed', {
-          detail: { key },
-        })
-      );
-
-      showNotice('Local profile picture removed.');
-    } catch (error) {
-      showNotice(
-        error.message || 'Could not remove the photo.'
-      );
-    }
+    if (!window.confirm('Remove your custom profile picture?')) return;
+    run('avatar', async () => { await identityApi.removeAvatar(); const fresh = await syncUser(); setAvatar(fresh.avatar_url || ''); showNotice('Custom profile picture removed.', 'success'); });
   };
-
-  // Keep the existing account and business backend APIs.
-  const saveProfile = async (event) => {
+  const saveProfile = event => {
     event.preventDefault();
-
-    setSaving((old) => ({
-      ...old,
-      profile: true,
-    }));
-
-    let accountSaved = false;
-
-    try {
-      await authApi.updateProfile({
-        first_name: account.firstName.trim(),
-        last_name: account.lastName.trim(),
-        phone: account.mobile.trim(),
-      });
-
-      accountSaved = true;
-
-      if (businessProfileApi.isConfigured()) {
-        await businessProfileApi.request({
-          method: 'PATCH',
-
-          body: {
-            business_name: business.businessName.trim(),
-            business_type: business.businessType,
-            address_line_1: business.address1.trim(),
-            address_line_2: business.address2.trim(),
-            city: business.city.trim(),
-            state: business.state.trim(),
-            postal_code: business.postalCode.trim(),
-            country: business.country,
-            timezone: business.timezone,
-            billing_currency: business.billingCurrency,
-            storefront_currency: business.storefrontCurrency,
-          },
-        });
-
-        showNotice('Account and business changes saved.');
-      } else {
-        showNotice(
-          'Account saved. Business details need the business-profile API to be configured.'
-        );
+    setProfileFields({});
+    if (!ready.account) return;
+    run('profile', async () => {
+      await identityApi.saveName(account.firstName.trim(), account.lastName.trim());
+      await syncUser();
+      if (isBusinessEditor && ready.business) {
+        try { await identityApi.saveBusiness({ business_name: business.businessName.trim(), business_type: business.businessType, address_line_1: business.address1.trim(), address_line_2: business.address2.trim(), city: business.city.trim(), state: business.state.trim(), postal_code: business.postalCode.trim(), country: business.country, timezone: business.timezone, storefront_currency: business.storefrontCurrency }); }
+        catch (error) { const wrapped = new Error(`Account name saved; business update failed: ${errorText(error)}`); wrapped.errors = error.errors; throw wrapped; }
       }
-
-      if (typeof refreshUser === 'function') {
-        await refreshUser();
-      }
-    } catch (error) {
-      showNotice(
-        `${
-          accountSaved
-            ? 'Account saved, but business details failed: '
-            : ''
-        }${error.message || 'Unable to save changes.'}`
-      );
-    } finally {
-      setSaving((old) => ({
-        ...old,
-        profile: false,
-      }));
-    }
+      showNotice(isBusinessEditor && ready.business ? 'Account and business changes saved.' : 'Account name saved.', 'success');
+      await loadProfile();
+    });
   };
-
-  const changePassword = async (event) => {
-    event.preventDefault();
-
-    if (password.next.length < 8) {
-      return showNotice(
-        'Use at least 8 characters for your new password.'
-      );
-    }
-
-    if (password.next !== password.confirm) {
-      return showNotice('The new passwords do not match.');
-    }
-
-    setSaving((old) => ({
-      ...old,
-      password: true,
-    }));
-
-    try {
-      await authApi.changePassword(
-        password.current,
-        password.next
-      );
-
-      setPassword({
-        current: '',
-        next: '',
-        confirm: '',
-      });
-
-      setPasswordOpen(false);
-      showNotice('Your password has been changed.');
-    } catch (error) {
-      showNotice(error.message, 'error');
-    } finally {
-      setSaving((old) => ({
-        ...old,
-        password: false,
-      }));
-    }
+  const changePassword = event => {
+    event.preventDefault(); if (!eligiblePassword) return; setPasswordFields({});
+    if (password.next.length < 8 || password.next !== password.confirm) { setActionError(old => ({ ...old, password: 'Use at least 8 characters and match the confirmation.' })); return; }
+    if (!window.confirm('Change password and sign out all devices?')) return;
+    run('password', async () => { await identityApi.changePassword(password.current, password.next); showNotice('Password changed. Sign in again.', 'success'); clearStoredSession(); });
   };
-
-  const signOutDevices = async () => {
-    if (!devicesApi.isConfigured()) {
-      return showNotice(
-        'Device-session management API is not configured yet.'
-      );
-    }
-
-    setSaving((old) => ({
-      ...old,
-      devices: true,
-    }));
-
-    try {
-      await devicesApi.request({
-        method: 'DELETE',
-        action: 'revoke-all',
-      });
-
-      setDevices([]);
-
-      showNotice(
-        'Sign-out request completed. You may need to sign in again.'
-      );
-    } catch (error) {
-      showNotice(error.message, 'error');
-    } finally {
-      setSaving((old) => ({
-        ...old,
-        devices: false,
-      }));
-    }
+  const signOutDevices = () => {
+    if (!window.confirm('Sign out every device, including this one?')) return;
+    run('devices', async () => { await identityApi.revokeAll(); showNotice('All sessions revoked.', 'success'); clearStoredSession(); });
   };
-
-  const notificationsEnabled =
-    notifications.orders &&
-    notifications.bookings &&
-    notifications.messages;
-
-  const toggleNotifications = async () => {
-    if (!profileNotificationsApi.isConfigured()) {
-      return showNotice(
-        'Notification preferences API is not configured yet.'
-      );
-    }
-
-    const enabled = !notificationsEnabled;
-
-    const next = {
-      orders: enabled,
-      bookings: enabled,
-      messages: enabled,
-    };
-
-    setSaving((old) => ({
-      ...old,
-      notifications: true,
-    }));
-
-    try {
-      await profileNotificationsApi.request({
-        method: 'PATCH',
-        body: next,
-      });
-
-      setNotifications(next);
-
-      showNotice(
-        enabled
-          ? 'Notifications enabled.'
-          : 'Notifications disabled.'
-      );
-    } catch (error) {
-      showNotice(error.message, 'error');
-    } finally {
-      setSaving((old) => ({
-        ...old,
-        notifications: false,
-      }));
-    }
+  const toggleNotifications = key => {
+    if (!ready.notifications) return;
+    const next = { orders:notifications.orders, bookings:notifications.bookings, messages:notifications.messages, [key]: !notifications[key] };
+    run('notifications', async () => { await identityApi.savePreferences(next); const result = await identityApi.getPreferences(); const value = result?.preferences ?? result; if (!['orders','bookings','messages'].every(k => typeof value?.[k] === 'boolean')) throw new Error('Unexpected preference response.'); setNotifications({ orders:value.orders, bookings:value.bookings, messages:value.messages }); showNotice('Notification preferences saved.', 'success'); });
   };
-
+  const sendPhoneOtp = () => {
+    const local = newPhone.trim().replace(/[\s()-]/g, '');
+    const phone = countries.some(c => c.dial) ? `${dial}${local}` : local;
+    if (!/^\+[1-9]\d{6,14}$/.test(phone)) { setPhoneError('Enter a valid international phone number, including the country code.'); return; }
+    setPhoneError(''); run('phone', async () => {
+      const value = await identityApi.requestPhone(phone);
+      const id = value?.challenge_id ?? value?.challenge?.id;
+      if (!id) throw new Error('The server did not return a challenge ID.');
+      setChallenge({ id, phone }); setOtp(''); setCooldown(60); showNotice('Verification code requested.', 'success');
+    });
+  };
+  const verifyPhoneOtp = () => {
+    if (!challenge || !/^\d{6}$/.test(otp)) { setPhoneError('Enter the six-digit verification code.'); return; }
+    setPhoneError(''); run('phone', async () => { await identityApi.verifyPhone(challenge.id, otp); const fresh = await syncUser(); setAccount(old => ({ ...old, mobile: fresh.phone || '' })); setPhoneOpen(false); setChallenge(null); setOtp(''); showNotice('Phone number verified.', 'success'); });
+  };
   // Both fields are mandatory; the confirmation dialog is a separate step.
   const validateDeletion = () => {
     const email = deleteEmail.trim().toLowerCase();
@@ -670,8 +320,8 @@ export default function ProfilePage() {
       setDeleteError('Enter a deletion reason (1–1500 characters).');
       return false;
     }
-    if (!deleteAccountApi.isConfigured()) {
-      setDeleteError('Account deletion API is not configured yet.');
+    if (!deletionLoaded || activeDeletion) {
+      setDeleteError('Check the current deletion request before submitting another.');
       return false;
     }
     setDeleteError('');
@@ -680,7 +330,7 @@ export default function ProfilePage() {
 
   const requestDeletion = (event) => {
     event.preventDefault();
-    if (!deletionLock.current && validateDeletion()) setDeleteConfirmOpen(true);
+    if (!deletionLock.current && validateDeletion()) { setDeletionReauth(false); setDeleteConfirmOpen(true); }
   };
 
   const confirmDeletion = async () => {
@@ -688,56 +338,41 @@ export default function ProfilePage() {
     deletionLock.current = true;
     setSaving((old) => ({ ...old, deletion: true }));
     try {
-      const result = await deleteAccountApi.request({
-        method: 'POST',
-        body: {
+      const result = await identityApi.requestDeletion({
           confirmation: 'DELETE',
           email: deleteEmail.trim().toLowerCase(),
           reason: deleteReason.trim(),
-        },
       });
-      const request = result?.request ?? result;
-      if (!(request?.id || request?.request_id) ||
-          !['pending', 'pending_verification', 'pending_review'].includes(request?.status)) {
-        throw new Error('The server did not confirm a pending deletion request.');
+      const accepted = result?.request ?? result;
+      if (!accepted?.id || accepted.status !== 'pending_review') {
+        // The backend may still be running the old contract. Never claim review eligibility.
+        setDeletionLoaded(false);
+        const current = await identityApi.getDeletion().catch(() => undefined);
+        if (current !== undefined) { setDeletion(current?.request ?? current); setDeletionLoaded(true); }
+        else if (accepted?.id) { setDeletion(accepted); setDeletionLoaded(true); }
+        throw new Error('The server did not return the new pending-review response. Check the request status before trying again.');
       }
-      setDeleteConfirmOpen(false);
-      setDeleteOpen(false);
-      setDeleteEmail('');
-      setDeleteReason('');
-      showNotice('Deletion request submitted for identity verification and review.', 'success');
+      setDeletion(accepted); setDeletionLoaded(true);
+      setDeleteConfirmOpen(false); setDeleteOpen(false); setDeleteEmail(''); setDeleteReason(''); setDeletionReauth(false);
+      showNotice('Deletion request submitted for admin review.', 'success');
     } catch (error) {
-      setDeleteError(error.message || 'Unable to submit the deletion request.');
-      showNotice(error.message, 'error');
+      setDeletionReauth(error.code === 'AUTH_401_REAUTH_REQUIRED');
+      setDeleteError(errorText(error));
+      if (error.code === 'DELETION_409_DUPLICATE') {
+        setDeletionLoaded(false);
+        try { const current = await identityApi.getDeletion(); setDeletion(current?.request ?? current); setDeletionLoaded(true); setDeleteConfirmOpen(false); setDeleteOpen(false); } catch (_) { /* keep submission blocked until refreshed */ }
+      }
+      showNotice(errorText(error), 'error');
     } finally {
       deletionLock.current = false;
       setSaving((old) => ({ ...old, deletion: false }));
     }
   };
 
-  const currentDevice = useMemo(
-    () => currentBrowserName(),
-    []
-  );
-
-  const sortedDevices = [...devices].sort(
-    (a, b) =>
-      Number(Boolean(b.is_current || b.current)) -
-      Number(Boolean(a.is_current || a.current))
-  );
-
-  const currentSession =
-    sortedDevices.find(
-      (device) => device.is_current || device.current
-    ) || {
-      device_name: currentDevice,
-      location: '',
-      status: 'Active now',
-    };
-
-  const otherDevices = sortedDevices.filter(
-    (device) => device !== currentSession
-  );
+  const sortedDevices = [...devices].sort((a,b) => Number(Boolean(b.is_current)) - Number(Boolean(a.is_current)));
+  const currentSession = sortedDevices.find(device => device.is_current);
+  const otherDevices = sortedDevices.filter(device => device !== currentSession);
+  const errorFor = key => actionError[key] && <p className="dp-modal-error" role="alert">{actionError[key]}</p>;
 
   const initials = (
     account.firstName ||
@@ -760,7 +395,7 @@ export default function ProfilePage() {
           className="dp-inline-notice dp-api-error"
           role="status"
         >
-          {loadError}
+          {loadError} <button type="button" className="dp-profile-text-action" onClick={loadProfile}>Retry loading</button>
         </div>
       )}
 
@@ -781,7 +416,7 @@ export default function ProfilePage() {
           </h2>
 
           <div className="dp-profile-fields">
-            <Field label="First Name">
+            <Field label="First Name" error={profileFields.first_name}>
               <input
                 value={account.firstName}
                 onChange={(event) =>
@@ -792,7 +427,7 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field label="Last Name">
+            <Field label="Last Name" error={profileFields.last_name}>
               <input
                 value={account.lastName}
                 onChange={(event) =>
@@ -824,15 +459,14 @@ export default function ProfilePage() {
               <input
                 type="tel"
                 value={account.mobile}
-                onChange={(event) =>
-                  updateAccount('mobile', event.target.value)
-                }
+                readOnly
                 autoComplete="tel"
                 placeholder="+923001234567"
               />
             </Field>
 
-            {/* NEW PROFILE PICTURE FIELD */}
+            <div className="dp-profile-photo-field"><button type="button" className="dp-secondary-button" onClick={() => { setPhoneOpen(true); setChallenge(null); setOtp(''); setNewPhone(''); setPhoneError(''); }}>Change phone number</button>{user?.phone_verified === true && <small> Verified phone</small>}</div>
+            {/* PROFILE PICTURE FIELD */}
             <div className="dp-profile-photo-field">
               <span className="dp-profile-field-label">
                 Profile picture
@@ -865,6 +499,7 @@ export default function ProfilePage() {
                     <button
                       type="button"
                       className="dp-secondary-button"
+                      disabled={saving.avatar}
                       onClick={() =>
                         photoInputRef.current?.click()
                       }
@@ -875,11 +510,11 @@ export default function ProfilePage() {
                         : 'Add profile picture'}
                     </button>
 
-                    {avatar && (
+                    {user?.avatar_source === 'custom' && (
                       <button
                         type="button"
                         className="dp-profile-text-action"
-                        onClick={removePhoto}
+                        onClick={removePhoto} disabled={saving.avatar}
                       >
                         Remove
                       </button>
@@ -888,19 +523,20 @@ export default function ProfilePage() {
 
                   <small>
                     JPG, PNG or WEBP · Max 3 MB.
-                    Saved on this browser.
+                    Saved securely to your account.
                   </small>
                 </div>
               </div>
             </div>
           </div>
 
+          {errorFor('avatar')}
           <h2 className="dp-profile-section-title dp-profile-business-title">
             Business
           </h2>
 
-          <div className="dp-profile-fields">
-            <Field full label="Business Name">
+          <fieldset disabled={!isBusinessEditor || !ready.business} className="bb-profile-business-fields"><div className="dp-profile-fields">
+            <Field full label="Business Name" error={profileFields.business_name}>
               <input
                 value={business.businessName}
                 onChange={(event) =>
@@ -913,7 +549,7 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field full label="Business Type">
+            <Field full label="Business Type" error={profileFields.business_type}>
               <select
                 value={business.businessType}
                 onChange={(event) =>
@@ -923,13 +559,11 @@ export default function ProfilePage() {
                   )
                 }
               >
-                <option value="product">Product</option>
-                <option value="service">Service</option>
-                <option value="hybrid">Hybrid (Both)</option>
+                <Options items={optionList(options.business_types, 'business_types')} current={business.businessType} />
               </select>
             </Field>
 
-            <Field full label="Address Line 1">
+            <Field full label="Address Line 1" error={profileFields.address_line_1}>
               <input
                 value={business.address1}
                 onChange={(event) =>
@@ -939,7 +573,7 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field full label="Address Line 2">
+            <Field full label="Address Line 2" error={profileFields.address_line_2}>
               <input
                 value={business.address2}
                 onChange={(event) =>
@@ -949,7 +583,7 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field label="City">
+            <Field label="City" error={profileFields.city}>
               <input
                 value={business.city}
                 onChange={(event) =>
@@ -959,7 +593,7 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field label="State">
+            <Field label="State" error={profileFields.state}>
               <input
                 value={business.state}
                 onChange={(event) =>
@@ -969,7 +603,7 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field label="Postal Code">
+            <Field label="Postal Code" error={profileFields.postal_code}>
               <input
                 value={business.postalCode}
                 onChange={(event) =>
@@ -982,57 +616,25 @@ export default function ProfilePage() {
               />
             </Field>
 
-            <Field label="Country">
+            <Field label="Country" error={profileFields.country}>
               <select
                 value={business.country}
                 onChange={(event) =>
                   updateBusiness('country', event.target.value)
                 }
               >
-                {![
-                  'Pakistan',
-                  'United Kingdom',
-                  'United States',
-                  'United Arab Emirates',
-                  'Other',
-                ].includes(business.country) && (
-                  <option value={business.country}>
-                    {business.country}
-                  </option>
-                )}
-
-                <option>Pakistan</option>
-                <option>United Kingdom</option>
-                <option>United States</option>
-                <option>United Arab Emirates</option>
-                <option>Other</option>
+                <Options items={countries} current={business.country} />
               </select>
             </Field>
 
-            <Field label="Timezone">
+            <Field label="Timezone" error={profileFields.timezone}>
               <select
                 value={business.timezone}
                 onChange={(event) =>
                   updateBusiness('timezone', event.target.value)
                 }
               >
-                {![
-                  'Asia/Karachi',
-                  'Europe/London',
-                  'Asia/Dubai',
-                  'America/New_York',
-                  'UTC',
-                ].includes(business.timezone) && (
-                  <option value={business.timezone}>
-                    {business.timezone}
-                  </option>
-                )}
-
-                <option value="Asia/Karachi">Karachi</option>
-                <option value="Europe/London">London</option>
-                <option value="Asia/Dubai">Dubai</option>
-                <option value="America/New_York">New York</option>
-                <option value="UTC">UTC</option>
+                <Options items={optionList(options.timezones, 'timezones')} current={business.timezone} />
               </select>
             </Field>
 
@@ -1046,7 +648,7 @@ export default function ProfilePage() {
 
             <Field
               full
-              label="Storefront Currency"
+              label="Storefront Currency" error={profileFields.storefront_currency}
               hint="What your AI shows your own customers for prices and orders. It's separate from your billing currency above."
             >
               <select
@@ -1058,35 +660,24 @@ export default function ProfilePage() {
                   )
                 }
               >
-                {[
-                  'PKR',
-                  'GBP',
-                  'USD',
-                  'AED',
-                  'EUR',
-                ].map((currency) => (
-                  <option
-                    key={currency}
-                    value={currency}
-                  >
-                    {currency}
-                  </option>
-                ))}
+                <Options items={optionList(options.currencies, 'currencies')} current={business.storefrontCurrency} />
               </select>
             </Field>
           </div>
 
+          </fieldset>
+          {errorFor('profile')}
           <button
             type="submit"
             className="dp-primary-button dp-profile-save-button"
-            disabled={saving.profile || isLoading}
+            disabled={saving.profile || isLoading || !ready.account}
           >
             {saving.profile ? 'Saving…' : 'Save Changes'}
           </button>
         </form>
 
         {/* PASSWORD */}
-        <section className="dp-profile-card dp-profile-compact-card">
+        {eligiblePassword && <section className="dp-profile-card dp-profile-compact-card">
           <div className="dp-profile-heading-row">
             <h2>Password</h2>
 
@@ -1110,7 +701,7 @@ export default function ProfilePage() {
               className="dp-profile-password-form"
               onSubmit={changePassword}
             >
-              <Field full label="Current password">
+              <Field full label="Current password" error={passwordFields.current_password}>
                 <input
                   type="password"
                   autoComplete="current-password"
@@ -1125,7 +716,7 @@ export default function ProfilePage() {
                 />
               </Field>
 
-              <Field full label="New password">
+              <Field full label="New password" error={passwordFields.new_password}>
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -1141,7 +732,7 @@ export default function ProfilePage() {
                 />
               </Field>
 
-              <Field full label="Confirm new password">
+              <Field full label="Confirm new password" error={passwordFields.confirm_password}>
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -1157,6 +748,7 @@ export default function ProfilePage() {
                 />
               </Field>
 
+              {errorFor('password')}
               <button
                 type="submit"
                 className="dp-primary-button"
@@ -1170,35 +762,15 @@ export default function ProfilePage() {
           )}
         </section>
 
+        }
         {/* DEVICES */}
         <section className="dp-profile-card dp-profile-compact-card">
           <div className="dp-profile-heading-row">
             <h2>Your devices</h2>
           </div>
 
-          <div className="dp-profile-device-row">
-            <Laptop size={18} />
-
-            <div>
-              <strong>
-                {currentSession.device_name ||
-                  currentSession.browser ||
-                  currentDevice}
-              </strong>
-
-              <span className="dp-profile-current-device">
-                This device
-              </span>
-
-              <small>
-                {[
-                  currentSession.location || business.country,
-                  currentSession.status || 'Active now',
-                ].filter(Boolean).join(' · ')}
-              </small>
-            </div>
-          </div>
-
+          {currentSession && <div className="dp-profile-device-row"><Laptop size={18}/><div><strong>{currentSession.device_name || '—'}</strong><span className="dp-profile-current-device">This device</span><small>{[currentSession.browser, currentSession.os, currentSession.ip_address].filter(Boolean).join(' · ')}</small></div></div>}
+          {!devices.length && <p className="dp-profile-muted">No active sessions returned.</p>}
           {otherDevices.map((device, index) => (
             <div
               className="dp-profile-device-row"
@@ -1215,19 +787,20 @@ export default function ProfilePage() {
 
                 <small>
                   {[
-                    device.location,
-                    device.last_active || device.status,
+                    device.browser, device.os, device.ip_address,
+                    device.last_active_at || device.last_active || device.status,
                   ].filter(Boolean).join(' · ')}
                 </small>
               </div>
             </div>
           ))}
 
+          {errorFor('devices')}
           <div className="dp-profile-device-footer">
             <button
               type="button"
               className="dp-profile-text-action"
-              disabled={saving.devices}
+              disabled={saving.devices || !ready.devices}
               onClick={signOutDevices}
             >
               {saving.devices
@@ -1249,26 +822,8 @@ export default function ProfilePage() {
             <h2>Notifications</h2>
           </div>
 
-          <div className="dp-profile-notifications-row">
-            <span className="dp-profile-muted">
-              Get instant alerts for orders, bookings,
-              and messages.
-            </span>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(notificationsEnabled)}
-              aria-label="Enable notifications"
-              disabled={saving.notifications}
-              className={`dp-profile-switch ${
-                notificationsEnabled ? 'on' : ''
-              }`}
-              onClick={toggleNotifications}
-            >
-              <span />
-            </button>
-          </div>
+          {['orders','bookings','messages'].map(key => <div key={key} className="dp-profile-notifications-row"><span className="dp-profile-muted">{key[0].toUpperCase() + key.slice(1)}</span><button type="button" role="switch" aria-checked={notifications[key]} aria-label={`Enable ${key} notifications`} disabled={saving.notifications || isLoading || !ready.notifications} className={`dp-profile-switch ${notifications[key] ? 'on' : ''}`} onClick={() => toggleNotifications(key)}><span/></button></div>)}
+          {errorFor('notifications')}
         </section>
 
         {/* DELETE ACCOUNT */}
@@ -1276,7 +831,7 @@ export default function ProfilePage() {
           <div className="dp-profile-heading-row">
             <h2>Delete account</h2>
 
-            {!deleteOpen && (
+            {!deleteOpen && deletionLoaded && !activeDeletion && (
               <button
                 type="button"
                 className="dp-profile-text-action dp-profile-delete-link"
@@ -1287,60 +842,21 @@ export default function ProfilePage() {
             )}
           </div>
 
-          <p className="dp-profile-muted">
-            Ask us to delete your account and everything
-            in it. We check the request is really from
-            you, then delete the account and email you.
-          </p>
-
+          <p className="dp-profile-muted">Request account deletion for admin review. Your account remains active until deletion is completed. Shared workspace ownership may need to be transferred first.</p>
+          {deletion && <div className="bb-profile-deletion-status">
+            {deletion.status === 'pending_verification' ? (
+              <><strong>Deletion request unavailable</strong><p>An older request is blocking a new submission. Contact Bellbee Support to resolve it before submitting again.</p></>
+            ) : (
+              <><strong>Status: {String(deletion.status || 'Unknown').replaceAll('_',' ')}</strong>{deletion.status === 'rejected' && deletion.rejection_reason && <p>{deletion.rejection_reason}</p>}</>
+            )}
+          </div>}
+          {errorFor('deletion')}
           {deleteOpen && (
             <form
               onSubmit={requestDeletion}
               className="dp-profile-delete-form"
             >
-              <div className="dp-profile-delete-columns">
-                <div>
-                  <strong>We delete</strong>
-
-                  <ul>
-                    <li>
-                      Your account and the way you sign in
-                    </li>
-                    <li>
-                      Your business details, AI knowledge,
-                      services and products
-                    </li>
-                    <li>
-                      Your customers, their chats and
-                      the files they sent
-                    </li>
-                    <li>
-                      Orders, appointments, campaigns and leads
-                    </li>
-                    <li>
-                      Your WhatsApp, Facebook, Instagram
-                      and website chat connections
-                    </li>
-                  </ul>
-                </div>
-
-                <div>
-                  <strong>We keep</strong>
-
-                  <ul>
-                    <li>
-                      Payment and invoice records, kept for
-                      6 years for tax and accounting
-                    </li>
-                    <li>
-                      Security and technical logs, kept
-                      for security, fraud prevention
-                      and legal compliance
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
+              <p className="dp-profile-muted">Your request will be sent directly for admin review. Approval is not immediate deletion.</p>
               <Field full label="Your account email (required)">
                 <input
                   type="email"
@@ -1402,18 +918,24 @@ export default function ProfilePage() {
           )}
         </section>
       </div>
+      {phoneOpen && <Modal title="Change phone number" onClose={() => { if (!saving.phone) setPhoneOpen(false); }} error={phoneError || actionError.phone} footer={<><button type="button" className="dp-secondary-button" disabled={saving.phone} onClick={() => setPhoneOpen(false)}>Cancel</button><button type="button" className="dp-primary-button" disabled={saving.phone || (!challenge && cooldown > 0)} onClick={challenge ? verifyPhoneOtp : sendPhoneOtp}>{saving.phone ? 'Please wait…' : challenge ? 'Verify number' : 'Send OTP'}</button></>}>
+        <Field full label="Country code"><select value={dial} disabled={Boolean(challenge) || saving.phone} onChange={e => setDial(e.target.value)}><option value="">Select country code</option>{countries.filter(c => c.dial).map(c => <option key={c.value} value={String(c.dial).startsWith('+') ? c.dial : `+${c.dial}`}>{c.label} ({c.dial})</option>)}</select></Field>
+        <Field full label="Mobile number" hint="Enter local number without the country code or domestic trunk prefix (for example, 3001234567 for +92). If country options are unavailable, enter your full number with +country code."><input type="tel" value={newPhone} disabled={Boolean(challenge) || saving.phone} onChange={e => setNewPhone(e.target.value)}/></Field>
+        {challenge && <><Field full label="Verification code"><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}/></Field><button type="button" className="dp-profile-text-action" disabled={saving.phone || cooldown > 0} onClick={sendPhoneOtp}>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}</button><button type="button" className="dp-profile-text-action" disabled={saving.phone} onClick={() => {setChallenge(null); setOtp('');}}>Change number</button></>}
+      </Modal>}
       {deleteConfirmOpen && (
         <Modal
-          title="Are you sure?"
-          description="Confirm that you want to submit an account deletion request."
+          title="Confirm deletion request"
+          description="Are you sure you want to send the account deletion request?"
           onClose={() => { if (!deletionLock.current) setDeleteConfirmOpen(false); }}
           error={deleteError}
           footer={<>
             <button type="button" className="dp-profile-text-action" disabled={saving.deletion} onClick={() => setDeleteConfirmOpen(false)}>Cancel</button>
-            <button type="button" className="dp-danger-button" disabled={saving.deletion} onClick={confirmDeletion}>{saving.deletion ? 'Sending…' : 'OK'}</button>
+            <button type="button" className="dp-danger-button" disabled={saving.deletion || deletionReauth || !deletionLoaded || Boolean(activeDeletion)} onClick={confirmDeletion}>{saving.deletion ? 'Sending…' : 'Confirm'}</button>
           </>}
         >
-          <p>Your account will not be deleted immediately. Your request will be verified and reviewed by Bellbee.</p>
+          <p>Your account will not be deleted immediately. Your request will be reviewed by Bellbee.</p>
+          {deletionReauth && <DeletionReauthNotice/>}
           <p><strong>Email:</strong> {deleteEmail.trim()}</p>
           <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}><strong>Reason:</strong> {deleteReason.trim()}</p>
         </Modal>
