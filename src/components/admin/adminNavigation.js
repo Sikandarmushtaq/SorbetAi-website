@@ -1,141 +1,42 @@
-
 import {
-  LayoutDashboard,
-  Building2,
-  Users,
-  MessageSquare,
-  UserRoundPlus,
-  CreditCard,
-  Bot,
-  Radio,
-  LifeBuoy,
-  BarChart3,
-  Activity,
-  ScrollText,
-  ShoppingBag,
-  CalendarDays,
-  Megaphone,
-  Gift,
-  FileText,
-  Mail,
+  LayoutDashboard, Building2, Users, MessageSquare, UserRoundPlus, CreditCard,
+  Bot, Radio, LifeBuoy, BarChart3, Activity, ScrollText, ShoppingBag, CalendarDays,
+  Megaphone, Gift, FileText, Mail, Brain, Workflow, UserRound, UserRoundX,
 } from "lucide-react";
 
+const item = (id, label, icon) => ({ id, label, icon });
 export const adminNavGroups = [
-  {
-    title: "Platform",
-    items: [
-      {
-        id: "businesses",
-        label: "Businesses",
-        icon: Building2,
-      },
-      {
-        id: "users",
-        label: "Users Management",
-        icon: Users,
-      },
-      {
-        id: "billing",
-        label: "Plans & Billing",
-        icon: CreditCard,
-      },
-    ],
-  },
-  {
-    title: "Website",
-    items: [
-      {
-        id: "website-leads",
-        label: "Website Leads",
-        icon: UserRoundPlus,
-      },
-      {
-        id: "contact-messages",
-        label: "Contact Messages",
-        icon: Mail,
-      },
-      {
-        id: "website-conversations",
-        label: "Website Chats",
-        icon: MessageSquare,
-      },
-    ],
-  },
-  {
-    title: "Operations",
-    items: [
-      {
-        id: "ai-monitoring",
-        label: "AI Monitoring",
-        icon: Bot,
-      },
-      {
-        id: "channels",
-        label: "Channel Health",
-        icon: Radio,
-      },
-      {
-        id: "orders",
-        label: "Order Overview",
-        icon: ShoppingBag,
-      },
-      {
-        id: "appointments",
-        label: "Appointments",
-        icon: CalendarDays,
-      },
-      {
-        id: "campaigns",
-        label: "Campaigns",
-        icon: Megaphone,
-      },
-      {
-        id: "templates",
-        label: "Templates",
-        icon: FileText,
-      },
-      {
-        id: "support",
-        label: "Support Tickets",
-        icon: LifeBuoy,
-      },
-    ],
-  },
-  {
-    title: "Insights & Security",
-    items: [
-      {
-        id: "analytics",
-        label: "Platform Analytics",
-        icon: BarChart3,
-      },
-      {
-        id: "referrals",
-        label: "Referrals",
-        icon: Gift,
-      },
-      {
-        id: "system",
-        label: "System Health",
-        icon: Activity,
-      },
-      {
-        id: "audit",
-        label: "Audit Logs",
-        icon: ScrollText,
-      },
-    ],
-  },
+  { title: "Platform management", items: [
+    item("businesses", "Businesses", Building2),
+    item("users", "Users Management", Users),
+    item("deletion-requests", "Account Deletion Requests", UserRoundX),
+    item("billing", "Plans & Billing", CreditCard),
+    item("orders", "Order Overview", ShoppingBag),
+    item("appointments", "Appointments", CalendarDays),
+    item("campaigns", "Campaigns", Megaphone),
+    item("templates", "Templates", FileText),
+    item("referrals", "Referrals", Gift),
+  ]},
+  { title: "Bellbee Business AI", items: [
+    item("brain", "Bellbee AI Brain", Brain),
+    item("bellbee-channels", "Bellbee Channels", Radio),
+    item("support-inbox", "Support Inbox", MessageSquare),
+    item("automation", "Support Automation", Workflow),
+    item("ai-usage", "AI Usage & Reports", BarChart3),
+  ]},
+  { title: "Customer support", items: [
+    item("website-leads", "Website Leads", UserRoundPlus),
+    item("contact-messages", "Contact Messages", Mail),
+    item("website-conversations", "Website Chats", MessageSquare),
+    item("support", "Support Tickets", LifeBuoy),
+  ]},
+  { title: "Monitoring & security", items: [
+    item("ai-monitoring", "AI Monitoring", Bot),
+    item("channels", "Channel Health", Radio),
+    item("analytics", "Platform Analytics", BarChart3),
+    item("system", "System Health", Activity),
+    item("audit", "Audit Logs", ScrollText),
+  ]},
+  { title: "Account", items: [item("profile", "My Profile", UserRound)] },
 ];
-
-export const adminNavItems = [
-  {
-    id: "",
-    label: "Dashboard",
-    icon: LayoutDashboard,
-  },
-
-  ...adminNavGroups.flatMap(
-    (group) => group.items
-  ),
-];
+export const adminNavItems = [item("", "Dashboard", LayoutDashboard), ...adminNavGroups.flatMap(group => group.items)];

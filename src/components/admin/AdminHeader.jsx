@@ -13,7 +13,6 @@ import {
 import {
   Bell,
   ChevronDown,
-  CircleHelp,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -23,6 +22,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { AdminAvatar, useAdminIdentity } from "../../Pages/admin/AdminBusinessPages";
 import { useAuth } from "../../context/AuthContext";
 import { useAdminToast } from "./AdminToastProvider";
 
@@ -31,6 +31,13 @@ import {
 } from "../../services/admin/adminPreviewData";
 
 const LABELS = {
+  brain: "Bellbee AI Brain",
+  "bellbee-channels": "Bellbee Channels",
+  "support-inbox": "Support Inbox",
+  automation: "Support Automation",
+  "ai-usage": "AI Usage & Reports",
+  profile: "My Profile",
+  "contact-messages": "Contact Messages",
   users: "Users Management",
   businesses: "Businesses",
   billing: "Plans & Billing",
@@ -50,7 +57,8 @@ const LABELS = {
 };
 
 export default function AdminHeader({ onOpenMenu }) {
-  const { user, signOut } = useAuth();
+  const { signOut } = useAuth();
+  const { user } = useAdminIdentity();
   const toast = useAdminToast();
   const navigate = useNavigate();
 
@@ -62,11 +70,11 @@ export default function AdminHeader({ onOpenMenu }) {
   const anchorRef = useRef(null);
 
   const name =
-    user?.full_name ||
-    user?.name ||
     [user?.first_name, user?.last_name]
       .filter(Boolean)
       .join(" ") ||
+    user?.full_name ||
+    user?.name ||
     "Platform Admin";
 
   const email =
@@ -74,13 +82,6 @@ export default function AdminHeader({ onOpenMenu }) {
     (isAdminPreviewEnabled
       ? "Local design preview"
       : "Admin account");
-
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase())
-    .join("");
 
   const segment = pathname.split("/")[2];
 
@@ -245,9 +246,7 @@ export default function AdminHeader({ onOpenMenu }) {
             aria-expanded={profileOpen}
             aria-haspopup="menu"
           >
-            <span className="bb-admin-profile-avatar">
-              {initials || <UserRound size={17} />}
-            </span>
+            <AdminAvatar user={user} />
 
             <span className="bb-admin-profile-trigger-label">
               <strong>{name}</strong>
@@ -266,11 +265,7 @@ export default function AdminHeader({ onOpenMenu }) {
               role="menu"
             >
               <div className="bb-admin-profile-intro">
-                <span className="bb-admin-profile-avatar large">
-                  {initials || (
-                    <UserRound size={19} />
-                  )}
-                </span>
+                <AdminAvatar user={user} className="large" />
 
                 <div>
                   <strong>{name}</strong>
@@ -300,23 +295,8 @@ export default function AdminHeader({ onOpenMenu }) {
                 Users management
               </button>
 
-              <button
-                role="menuitem"
-                type="button"
-                onClick={() => {
-                  setProfileOpen(false);
-
-                  toast.info(
-                    "Admin settings",
-                    "Dedicated admin settings will be available in a future update."
-                  );
-                }}
-              >
-                <CircleHelp size={17} />
-                Help & settings
-                <span className="bb-admin-menu-soon">
-                  Soon
-                </span>
+              <button role="menuitem" type="button" onClick={() => go("/admin/profile")}>
+                <UserRound size={17} /> My Profile
               </button>
 
               <div className="bb-admin-profile-menu-divider" />

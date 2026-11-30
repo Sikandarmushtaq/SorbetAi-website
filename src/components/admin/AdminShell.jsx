@@ -21,6 +21,7 @@ import {
 
 import AdminSidebar from "./AdminSidebar";
 import AdminHeader from "./AdminHeader";
+import { AdminIdentityProvider } from "../../Pages/admin/AdminBusinessPages";
 
 import {
   AdminToastProvider,
@@ -230,7 +231,7 @@ function AdminShellContent() {
 export default function AdminShell() {
   return (
     <AdminToastProvider>
-      <AdminShellContent />
+      <AdminIdentityProvider><AdminShellContent /></AdminIdentityProvider>
     </AdminToastProvider>
   );
 }

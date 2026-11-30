@@ -7,6 +7,7 @@ import {
 import {
   NavLink,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 
 import {
@@ -15,9 +16,10 @@ import {
   PinOff,
   X,
   LayoutDashboard,
-  ShieldCheck,
+  ChevronDown,
 } from "lucide-react";
 
+import { AdminAvatar, useAdminIdentity } from "../../Pages/admin/AdminBusinessPages";
 import {
   adminNavGroups,
 } from "./adminNavigation";
@@ -36,6 +38,10 @@ export default function AdminSidebar({
     useRef(false);
 
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { user } = useAdminIdentity();
+  const [groups, setGroups] = useState({ "Bellbee Business AI": true });
+  const isOpen = group => groups[group.title] ?? (group.items.some(item => pathname === `/admin/${item.id}` || pathname.startsWith(`/admin/${item.id}/`)) || group.title === "Account");
 
   const expanded =
     mobileOpen || isPinned || isHovered;
@@ -180,11 +186,11 @@ export default function AdminSidebar({
             className="db-nav-group"
             key={group.title}
           >
-            <p className="db-nav-group-title">
-              {group.title}
-            </p>
+            <button type="button" className="bb-own-group-toggle" aria-expanded={isOpen(group)} onClick={() => setGroups(old => ({ ...old, [group.title]: !isOpen(group) }))}>
+              {group.title}<ChevronDown size={14} style={{ transform: isOpen(group) ? "rotate(180deg)" : undefined }} />
+            </button>
 
-            {group.items.map(
+            {(!expanded || isOpen(group)) && group.items.map(
               ({
                 id,
                 label,
@@ -223,13 +229,10 @@ export default function AdminSidebar({
 
       <div className="db-sidebar-bottom">
         <div className="bb-admin-sidebar-bottom-inner">
-          <ShieldCheck size={16} />
-
-          <span className="bb-admin-sidebar-foot">
-            {expanded
-              ? "PLATFORM CONTROL CENTER"
-              : "✦"}
-          </span>
+          <NavLink to="/admin/profile" onClick={navigateClose} className="bb-own-sidebar-profile" title="My Profile">
+            <AdminAvatar user={user} />
+            {expanded && <span>{[user?.first_name,user?.last_name].filter(Boolean).join(" ") || user?.full_name || user?.name || "My Profile"}</span>}
+          </NavLink>
         </div>
       </div>
     </aside>

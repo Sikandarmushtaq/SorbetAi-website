@@ -10,6 +10,7 @@ import { useAuth } from '../../../context/AuthContext';
 
 import {
   PageHeader,
+  Modal,
   useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
@@ -259,6 +260,9 @@ export default function ProfilePage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteEmail, setDeleteEmail] = useState('');
   const [deleteReason, setDeleteReason] = useState('');
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const deletionLock = useRef(false);
 
   // Load existing backend data.
   const loadProfile = useCallback(async () => {
@@ -654,54 +658,60 @@ export default function ProfilePage() {
     }
   };
 
-  const requestDeletion = async (event) => {
-    event.preventDefault();
-
-    if (
-      deleteEmail.trim().toLowerCase() !==
-      account.email.trim().toLowerCase()
-    ) {
-      showNotice(
-        'Enter your account email to confirm this request.'
-      );
-      return;
+  // Both fields are mandatory; the confirmation dialog is a separate step.
+  const validateDeletion = () => {
+    const email = deleteEmail.trim().toLowerCase();
+    const reason = deleteReason.trim();
+    if (!email || !account.email || email !== account.email.trim().toLowerCase()) {
+      setDeleteError('Enter the email address of your signed-in account.');
+      return false;
     }
-
+    if (!reason || reason.length > 1500) {
+      setDeleteError('Enter a deletion reason (1–1500 characters).');
+      return false;
+    }
     if (!deleteAccountApi.isConfigured()) {
-      showNotice('Account deletion API is not configured yet.');
-      return;
+      setDeleteError('Account deletion API is not configured yet.');
+      return false;
     }
+    setDeleteError('');
+    return true;
+  };
 
-    setSaving((old) => ({
-      ...old,
-      deletion: true,
-    }));
+  const requestDeletion = (event) => {
+    event.preventDefault();
+    if (!deletionLock.current && validateDeletion()) setDeleteConfirmOpen(true);
+  };
 
+  const confirmDeletion = async () => {
+    if (!deleteConfirmOpen || deletionLock.current || !validateDeletion()) return;
+    deletionLock.current = true;
+    setSaving((old) => ({ ...old, deletion: true }));
     try {
-      await deleteAccountApi.request({
+      const result = await deleteAccountApi.request({
         method: 'POST',
-
         body: {
           confirmation: 'DELETE',
-          email: deleteEmail.trim(),
+          email: deleteEmail.trim().toLowerCase(),
           reason: deleteReason.trim(),
         },
       });
-
+      const request = result?.request ?? result;
+      if (!(request?.id || request?.request_id) ||
+          !['pending', 'pending_verification', 'pending_review'].includes(request?.status)) {
+        throw new Error('The server did not confirm a pending deletion request.');
+      }
+      setDeleteConfirmOpen(false);
       setDeleteOpen(false);
       setDeleteEmail('');
       setDeleteReason('');
-
-      showNotice(
-        'Deletion request submitted for identity verification.'
-      );
+      showNotice('Deletion request submitted for identity verification and review.', 'success');
     } catch (error) {
+      setDeleteError(error.message || 'Unable to submit the deletion request.');
       showNotice(error.message, 'error');
     } finally {
-      setSaving((old) => ({
-        ...old,
-        deletion: false,
-      }));
+      deletionLock.current = false;
+      setSaving((old) => ({ ...old, deletion: false }));
     }
   };
 
@@ -1331,31 +1341,38 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              <Field full label="Your account email">
+              <Field full label="Your account email (required)">
                 <input
                   type="email"
                   value={deleteEmail}
-                  onChange={(event) =>
-                    setDeleteEmail(event.target.value)
-                  }
+                  onChange={(event) => {
+                    setDeleteEmail(event.target.value);
+                    setDeleteError('');
+                  }}
+                  disabled={saving.deletion}
                   required
                 />
               </Field>
 
               <Field
                 full
-                label="Anything we should know? (optional)"
+                label="Reason for account deletion (required)"
               >
                 <textarea
                   rows={3}
                   value={deleteReason}
-                  onChange={(event) =>
-                    setDeleteReason(event.target.value)
-                  }
+                  onChange={(event) => {
+                    setDeleteReason(event.target.value);
+                    setDeleteError('');
+                  }}
                   maxLength={1500}
+                  required
+                  disabled={saving.deletion}
+                  placeholder="Please tell us why you want to delete your account."
                 />
               </Field>
 
+              {deleteError && !deleteConfirmOpen && <p className="dp-modal-error" role="alert">{deleteError}</p>}
               <div className="dp-profile-delete-actions">
                 <button
                   type="submit"
@@ -1375,6 +1392,7 @@ export default function ProfilePage() {
                     setDeleteOpen(false);
                     setDeleteEmail('');
                     setDeleteReason('');
+                    setDeleteError('');
                   }}
                 >
                   Cancel
@@ -1384,6 +1402,22 @@ export default function ProfilePage() {
           )}
         </section>
       </div>
+      {deleteConfirmOpen && (
+        <Modal
+          title="Are you sure?"
+          description="Confirm that you want to submit an account deletion request."
+          onClose={() => { if (!deletionLock.current) setDeleteConfirmOpen(false); }}
+          error={deleteError}
+          footer={<>
+            <button type="button" className="dp-profile-text-action" disabled={saving.deletion} onClick={() => setDeleteConfirmOpen(false)}>Cancel</button>
+            <button type="button" className="dp-danger-button" disabled={saving.deletion} onClick={confirmDeletion}>{saving.deletion ? 'Sending…' : 'OK'}</button>
+          </>}
+        >
+          <p>Your account will not be deleted immediately. Your request will be verified and reviewed by Bellbee.</p>
+          <p><strong>Email:</strong> {deleteEmail.trim()}</p>
+          <p style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}><strong>Reason:</strong> {deleteReason.trim()}</p>
+        </Modal>
+      )}
     </div>
   );
 }

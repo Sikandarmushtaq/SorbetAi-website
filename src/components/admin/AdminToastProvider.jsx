@@ -88,7 +88,7 @@ export function AdminToastProvider({
       };
 
       setItems((current) =>
-        [...current, item].slice(-4)
+        [...current, item]
       );
 
       return id;

@@ -22,6 +22,10 @@ import AdminRecordPage from "../Pages/admin/AdminRecordPage";
 
 import AdminContactMessagesPage from "../Pages/admin/AdminContactMessagesPage";
 
+import { AdminBrainPage, AdminBellbeeChannelsPage, AdminSupportInboxPage, AdminAutomationPage, AdminAiUsagePage, AdminProfilePage } from "../Pages/admin/AdminBusinessPages";
+
+import AdminDeletionRequestsPage from "../Pages/admin/AdminDeletionRequestsPage";
+
 const routeNames = {
   businesses: "businesses",
 
@@ -81,6 +85,14 @@ export default function AdminRoutes() {
             <AdminContactMessagesPage />
           }
         />
+
+        <Route path="brain" element={<AdminBrainPage />} />
+        <Route path="bellbee-channels" element={<AdminBellbeeChannelsPage />} />
+        <Route path="support-inbox" element={<AdminSupportInboxPage />} />
+        <Route path="automation" element={<AdminAutomationPage />} />
+        <Route path="ai-usage" element={<AdminAiUsagePage />} />
+        <Route path="profile" element={<AdminProfilePage />} />
+        <Route path="deletion-requests" element={<AdminDeletionRequestsPage />} />
 
         {Object.entries(
           routeNames

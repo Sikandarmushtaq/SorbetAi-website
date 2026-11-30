@@ -223,3 +223,18 @@
     animation: none;
   }
 }
+
+/* Keep every action notification independently dismissible without covering the full viewport. */
+.bbat-stack {
+  max-height: calc(100vh - 106px);
+  max-height: calc(100dvh - 106px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 4px;
+}
+.bbat-toast { flex: 0 0 auto; }
+.bbat-stack:has(.bbat-toast:nth-child(4)) { pointer-events: auto; }
+@media (max-width: 760px) {
+  .bbat-stack { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); }
+}
