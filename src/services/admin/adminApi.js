@@ -178,10 +178,28 @@ export const adminApi = {
       buildPath(key, { query })
     ),
 
-  get: (key, id) =>
+  get: (key, id, { signal } = {}) =>
     apiRequest(
-      buildPath(key, { id })
+      buildPath(key, { id }), { signal }
     ),
+
+  async updateUserStatus(id, { status, reason } = {}) {
+    if (!id || !['active', 'inactive', 'suspended'].includes(status) ||
+        (reason != null && (typeof reason !== 'string' || reason.length > 500))) {
+      throw new DashboardApiError('Invalid account status or reason.', 'INVALID_USER_STATUS');
+    }
+    const data = await apiRequest(`${buildPath('users', { id })}/status`, {
+      method: 'PATCH',
+      body: { status, ...(reason?.trim() ? { reason: reason.trim() } : {}) },
+      expectedStatus: 200,
+      requireSuccess: true,
+    });
+    const updated = data?.user;
+    if (String(updated?.id ?? updated?.user_id) !== String(id) || updated?.status !== status) {
+      throw new DashboardApiError('The server did not confirm the requested account status. Refresh before retrying.', 'INVALID_USER_STATUS_RESPONSE');
+    }
+    return updated;
+  },
 
   deleteUser: (id, { reason, idempotency_key }) => apiRequest(buildPath('users', { id }), {
     method: 'DELETE',

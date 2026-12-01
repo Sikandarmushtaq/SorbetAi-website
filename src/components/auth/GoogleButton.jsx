@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { authApi } from '../../services/auth.api';
+import { authApi, authErrorMessage } from '../../services/auth.api';
 import { readJwtPayload } from '../../services/apiClient';
 import './GoogleButton.css';
 
@@ -70,14 +70,15 @@ export default function GoogleButton() {
       try {
         const result = await authApi.signInWithGoogle(credential);
         if (active) {
-          await saveSession(result.tokens, {
+          const confirmed = await saveSession(result.tokens, {
             userId: result.user?.id,
             isOnboarded: result.is_onboarded,
             avatarUrl: getGoogleAvatar(credential),
           });
+          if (!confirmed) throw new Error("Unable to verify your session. Please try again.");
         }
       } catch (error) {
-        if (active) setError(error.message);
+        if (active) setError(authErrorMessage(error));
       } finally {
         signingIn.current = false;
         if (active) setStatus('');
@@ -97,7 +98,7 @@ export default function GoogleButton() {
         width: Math.max(200, Math.min(400, Math.floor(element.clientWidth))),
       });
     }).catch((error) => {
-      if (active) setError(error.message);
+      if (active) setError(authErrorMessage(error));
     });
 
     return () => {

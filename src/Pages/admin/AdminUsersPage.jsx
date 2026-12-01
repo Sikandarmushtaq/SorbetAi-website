@@ -1,3 +1,4 @@
+import AdminManageStatusButton from '../../components/admin/AdminManageStatusButton';
 import AdminDirectDeleteButton from '../../components/admin/AdminDirectDeleteButton';
 import { useCallback, useEffect, useState } from "react";
 
@@ -73,12 +74,15 @@ export default function AdminUsersPage() {
   const getStatus = useCallback(
     (row) =>
       previewChanges[row.id ?? row.user_id] ||
-      row.deletion_status ||
       row.status ||
       row.account_status ||
       (row.is_active === false ? "inactive" : row.is_active === true ? "active" : "—"),
     [previewChanges]
   );
+
+  useEffect(() => {
+    if (!loading && !error && pages !== null && page > pages) setPage(pages);
+  }, [loading, error, pages, page]);
 
   const matching = rows;
 
@@ -329,7 +333,7 @@ export default function AdminUsersPage() {
                             >
                               View Details
                               <ArrowUpRight size={14} />
-                            </Link><AdminDirectDeleteButton target={person} onRefresh={refresh}/></div>
+                            </Link><AdminManageStatusButton target={person} onRefresh={refresh}/><AdminDirectDeleteButton target={person} onRefresh={refresh}/></div>
                           )}
                         </td>
                       </tr>

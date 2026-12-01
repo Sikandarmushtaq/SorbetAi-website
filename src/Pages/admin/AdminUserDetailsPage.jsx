@@ -1,7 +1,8 @@
+import AdminManageStatusButton from '../../components/admin/AdminManageStatusButton';
 import AdminDirectDeleteButton from '../../components/admin/AdminDirectDeleteButton';
 import { useState } from "react";
 import { AdminAvatar } from "./AdminBusinessPages";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Mail,
@@ -95,6 +96,7 @@ function NestedRows({ rows, labels, emptyText }) {
 
 export default function AdminUserDetailsPage() {
   const { userId } = useParams();
+  const navigate = useNavigate();
   const [tab, setTab] = useState("Overview");
   const profile = useAdminResource("users", { id: userId, list: false });
   const user = unwrapRecord(profile.data, "user");
@@ -176,7 +178,10 @@ export default function AdminUserDetailsPage() {
         >
           <RefreshCw size={15} /> Refresh profile
         </button>
-        {!profile.loading && !profile.error && user && <AdminDirectDeleteButton target={user} onRefresh={profile.reload}/>}
+        {!profile.loading && !profile.error && user && <>
+          <AdminManageStatusButton target={user} onRefresh={profile.reload}/>
+          <AdminDirectDeleteButton target={user} onRefresh={profile.reload} onDeleted={() => navigate("/admin/users", { replace: true })}/>
+        </>}
       </AdminPageHeader>
       <AdminFeedback
         loading={profile.loading}
@@ -254,6 +259,11 @@ export default function AdminUserDetailsPage() {
                       ["Created", formatDate(user.created_at)],
                       ["Last login", formatDate(user.last_login_at)],
                       ["Account status", user.status || user.account_status],
+                      ["Suspended", user.is_suspended],
+                      ...(user.status === 'suspended' ? [
+                        ["Suspended at", formatDate(user.suspended_at)],
+                        ["Suspension reason", user.suspension_reason],
+                      ] : []),
                     ]}
                   />
                 </Section>

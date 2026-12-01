@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { AUTH_PATHS } from "../services/apiConfig";
-import { isPlatformSuperadmin } from "../services/auth.api";
+import { accountRestrictionCode, authErrorMessage, isPlatformSuperadmin } from "../services/auth.api";
 
 import {
   accessTokenExpiry,
@@ -94,6 +94,7 @@ export function AuthProvider({ children }) {
     isLoading: true,
   });
 
+  const [sessionNotice, setSessionNotice] = useState("");
   const pendingValidation = useRef(null);
   const validationVersion = useRef(0);
 
@@ -167,10 +168,11 @@ export function AuthProvider({ children }) {
           if (
             !currentUser?.id ||
             currentUser.is_verified !== true ||
+            accountRestrictionCode(currentUser) ||
             !getStoredToken("access")
           ) {
             if (getStoredToken("access") || getStoredToken("refresh")) {
-              clearStoredSession();
+              clearStoredSession(accountRestrictionCode(currentUser));
             }
             setSession(signedOut);
             return null;
@@ -262,7 +264,7 @@ export function AuthProvider({ children }) {
 
   const syncUser = useCallback(async () => {
     const fresh = await getCurrentUser();
-    if (!fresh?.id || fresh.is_verified !== true || !getStoredToken("access")) {
+    if (!fresh?.id || fresh.is_verified !== true || accountRestrictionCode(fresh) || !getStoredToken("access")) {
       await refreshUser(true);
       throw new Error("The updated account could not be verified.");
     }
@@ -278,6 +280,11 @@ export function AuthProvider({ children }) {
   // Synchronize login, logout and rotated tokens.
   useEffect(() => {
     const handleSessionUpdate = (event) => {
+      if (event.detail?.reason) {
+        setSessionNotice(authErrorMessage({ code: event.detail.reason }));
+      } else if (getStoredToken('access') && !event.detail?.rotated) {
+        setSessionNotice('');
+      }
       if (event.detail?.rotated) {
         setSession((current) => ({
           ...current,
@@ -427,8 +434,10 @@ export function AuthProvider({ children }) {
         isLoading,
 
         sessionError: error,
+        sessionNotice,
+        clearSessionNotice: () => setSessionNotice(""),
 
-        isAuthenticated: Boolean(user?.id && user.is_verified === true && session.accessToken && !isLoading && !error),
+        isAuthenticated: Boolean(user?.id && user.is_verified === true && !accountRestrictionCode(user) && session.accessToken && !isLoading && !error),
 
         needsOnboarding,
 

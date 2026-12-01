@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { AdminPageHeader, AdminStatus } from '../../components/admin/AdminUI';
 import { useAdminToast } from '../../components/admin/AdminToastProvider';
 import { Modal } from '../../components/dashboard/common/DashboardUI';
+import { adminApi } from '../../services/admin/adminApi';
 import { adminBusinessApi as api } from '../../services/admin/adminBusinessApi';
 import { errorText } from '../../services/profileIdentity.api';
 import DeletionReauthNotice from '../../components/shared/DeletionReauthNotice';
@@ -42,7 +43,9 @@ export default function AdminDeletionRequestsPage() {
     if (controller.signal.aborted) return;
     const [list,counts] = results;
     if (list.status === 'fulfilled' && Array.isArray(list.value?.items) && list.value.items.every(valid) && Number.isInteger(list.value.total)) {
-      setRows(list.value.items); setTotal(list.value.total);
+      setRows(list.value.items.filter(row => row.source !== 'admin_direct')); setTotal(list.value.total);
+      const lastPage = Math.max(1, Math.ceil(list.value.total / PAGE_SIZE));
+      if (page > lastPage) setPage(lastPage);
     } else { setRows([]); setTotal(0); setError(list.status === 'rejected' ? errorText(list.reason) : 'Invalid deletion list response.'); }
     if (counts.status === 'fulfilled' && Number.isInteger(counts.value?.total)) setSummary(counts.value);
     else { setSummary(null); setSummaryError(counts.status === 'rejected' ? errorText(counts.reason) : 'Invalid summary response.'); }
@@ -54,20 +57,41 @@ export default function AdminDeletionRequestsPage() {
     const timer = setInterval(() => { if (document.visibilityState === 'visible' && !lock.current) reload(true); },30000);
     return () => clearInterval(timer);
   },[reload]);
-  const loadDetail = useCallback(async (id, keep = false, silent = false) => {
+  const loadDetail = useCallback(async (id, keep = false, silent = false, tracked = null) => {
     detailController.current?.abort(); const controller = new AbortController(); detailController.current = controller;
     if (!keep) { setDetail({id}); setDecision(''); setReason(''); setReauth(false); retry.current = null; } else if (!silent) { setDetail(old => ({ ...old, allowed_actions: [] })); }
     if (!silent) { setDetailLoading(true); setDetailError(''); }
-    try { const value = await api.request(KEY,{segments:[id],signal:controller.signal}); if (!valid(value) || value.id !== id || !Array.isArray(value.allowed_actions)) throw new Error('Invalid deletion detail response.'); if (!controller.signal.aborted) { setDetail(value); if (silent) setDetailError(''); } }
-    catch (err) { if (!controller.signal.aborted) { setDetailError(errorText(err)); setDetail(old => old?.id === id ? { ...old, allowed_actions: [] } : old); } }
+    try { const value = await api.request(KEY,{segments:[id],signal:controller.signal}); if (!valid(value) || value.id !== id || !Array.isArray(value.allowed_actions)) throw new Error('Invalid deletion detail response.'); if (!controller.signal.aborted) { setDetail({ ...value, user_id: value.user_id ?? value.user?.id ?? tracked?.user_id }); if (silent) setDetailError(''); } }
+    catch (err) {
+      if (controller.signal.aborted) return;
+      // Approved requests may disappear because the user row and request are deleted.
+      // A request 404 alone is not proof of account deletion.
+      const userId = tracked?.user?.id ?? tracked?.user_id;
+      if (err?.status === 404 && userId && ['approved', 'processing'].includes(tracked?.status)) {
+        try { await adminApi.get('users', userId, { signal: controller.signal }); }
+        catch (userError) {
+          if (controller.signal.aborted) return;
+          if (userError?.status === 404 && userError?.code === 'USER_404') {
+            setDetail(old => old?.id === id ? { ...old, status: 'completed', allowed_actions: [] } : old);
+            setDetailError('');
+            toast.success('Deletion completed', 'The backend confirmed the user no longer exists.');
+            await reload(true);
+            return;
+          }
+        }
+      }
+      if (!controller.signal.aborted) { setDetailError(errorText(err)); setDetail(old => old?.id === id ? { ...old, allowed_actions: [] } : old); }
+    }
     finally { if (!controller.signal.aborted) setDetailLoading(false); }
-  },[]);
+  },[reload,toast]);
   const detailId = detail?.id;
+  const trackedUserId = detail?.user?.id ?? detail?.user_id;
+  const trackedStatus = detail?.status;
   useEffect(() => {
-    if (!detailId || decision || busy) return;
-    const timer = setInterval(() => { if (document.visibilityState === 'visible' && !lock.current) loadDetail(detailId,true,true); }, 10000);
+    if (!detailId || decision || busy || trackedStatus === 'completed') return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible' && !lock.current) loadDetail(detailId,true,true,{user_id:trackedUserId,status:trackedStatus}); }, 10000);
     return () => clearInterval(timer);
-  },[detailId,decision,busy,loadDetail]);
+  },[detailId,decision,busy,loadDetail,trackedUserId,trackedStatus]);
   const close = () => { if (lock.current) return; if (decision) { setDecision(''); setReauth(false); setDetailError(''); return; } detailController.current?.abort(); setDetail(null); };
   const allowed = action => !detailLoading && detail?.status !== 'pending_verification' && detail?.allowed_actions?.includes(action);
   const submit = async () => {
@@ -81,9 +105,9 @@ export default function AdminDeletionRequestsPage() {
     const toastId = toast.loading(decision === 'approve' ? 'Approving request' : 'Rejecting request','Waiting for server confirmation…');
     try {
       const value = await api.request(KEY,{method:'POST',segments:[detail.id,decision],body});
-      if (!valid(value) || value.id !== detail.id || value.status !== (decision === 'approve' ? 'approved' : 'rejected') || !Array.isArray(value.allowed_actions)) throw new Error('Decision was not confirmed. Refresh before retrying.');
-      setDetail(value); setDecision(''); setReason(''); setReauth(false); retry.current = null;
-      toast.success(decision === 'approve' ? 'Request approved' : 'Request rejected',decision === 'approve' ? 'Deletion is queued; it is not yet completed.' : 'The server confirmed rejection.');
+      if (!valid(value) || value.id !== detail.id || !(decision === 'approve' ? ['approved', 'processing', 'completed'].includes(value.status) : value.status === 'rejected') || !Array.isArray(value.allowed_actions)) throw new Error('Decision was not confirmed. Refresh before retrying.');
+      setDetail({ ...value, user_id: value.user_id ?? detail.user?.id ?? detail.user_id }); setDecision(''); setReason(''); setReauth(false); retry.current = null;
+      toast.success(decision === 'approve' ? 'Request approved' : 'Request rejected',decision === 'approve' ? 'Background deletion has been accepted; completion is not yet confirmed.' : 'The server confirmed rejection.');
       await reload();
     } catch (err) {
       const message = errorText(err); setReauth(err.code === 'AUTH_401_REAUTH_REQUIRED'); toast.error('Decision failed',message);
@@ -113,8 +137,8 @@ export default function AdminDeletionRequestsPage() {
           {detail.status === 'rejected' && detail.rejection_reason && <><strong>Rejection reason</strong><p className="bb-deletion-reason">{detail.rejection_reason}</p></>}
           {detail.status === 'approved' && <p className="bb-deletion-info">Deletion is queued. The account has not been confirmed deleted yet.</p>}
           {detail.status === 'processing' && <p className="bb-deletion-info">Deletion is being processed.</p>}
-          {detail.status === 'completed' && <p className="bb-deletion-info">Deletion completed. Personal information is redacted by the server.</p>}
-          {decision === 'approve' && <p>Are you sure you want to approve this deletion request? Approval queues deletion.</p>}
+          {detail.status === 'completed' && <p className="bb-deletion-info">Deletion completed. The account was permanently removed by the backend.</p>}
+          {decision === 'approve' && <p>Are you sure you want to approve this deletion request? Approval starts permanent background deletion.</p>}
           {decision === 'reject' && <label className="bb-own-field">Rejection reason (required)<textarea minLength={5} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)} disabled={busy}/></label>}
           {reauth && <DeletionReauthNotice/>}
         </> : <p>Request details are unavailable.</p>}

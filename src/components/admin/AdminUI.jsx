@@ -218,10 +218,10 @@ export function AdminStatus({ value }) {
     );
   }
 
-  const safe = String(value).toLowerCase();
+  const safe = String(value).trim().toLowerCase().replace(/_/g, ' ');
 
   const tone =
-    /active|verified|paid|connected|completed|success|resolved|healthy|open/.test(
+    /\b(active|verified|paid|connected|completed|success|resolved|healthy|open)\b/.test(
       safe
     )
       ? "good"

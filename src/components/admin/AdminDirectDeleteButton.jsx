@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isPlatformSuperadmin } from '../../services/auth.api';
 import { adminApi } from '../../services/admin/adminApi';
-import { adminBusinessApi } from '../../services/admin/adminBusinessApi';
 import { isAdminPreviewEnabled } from '../../services/admin/adminPreviewData';
 import { errorText } from '../../services/profileIdentity.api';
 import { Modal } from '../dashboard/common/DashboardUI';
@@ -15,7 +13,7 @@ import '../../Pages/admin/AdminDeletionRequestsPage.css';
 const active = ['pending_verification','pending_review','approved','processing'];
 const terminal = ['completed','failed','rejected'];
 
-export default function AdminDirectDeleteButton({ target, onRefresh }) {
+export default function AdminDirectDeleteButton({ target, onRefresh, onDeleted }) {
   const { user } = useAuth();
   const toast = useAdminToast();
   const id = target?.id ?? target?.user_id;
@@ -30,11 +28,16 @@ export default function AdminDirectDeleteButton({ target, onRefresh }) {
   const lock = useRef(false), retry = useRef(null);
   const protectedUser = !user?.id || !id || String(id) === String(user.id) || isPlatformSuperadmin(target) || target?.is_platform_admin === true || String(target?.role || '').toLowerCase() === 'platform_admin';
   const serverActive = active.includes(target?.deletion_status);
+  const deleted = target?.status === 'deleted' || target?.account_status === 'deleted' || Boolean(target?.deleted_at);
   const terminalStatus = terminal.includes(operation?.status);
-  const mayDelete = !isAdminPreviewEnabled && isPlatformSuperadmin(user) && !protectedUser && adminApi.isConfigured('users');
+  const mayDelete = !isAdminPreviewEnabled && isPlatformSuperadmin(user) && !protectedUser && !deleted && adminApi.isConfigured('users');
   const operationId = operation?.operation_id;
+  const refreshRef = useRef(onRefresh);
+  const deletedRef = useRef(onDeleted);
+  refreshRef.current = onRefresh;
+  deletedRef.current = onDeleted;
   useEffect(() => {
-    if (!open || !operationId || terminalStatus) return;
+    if (!operationId || terminalStatus) return;
     let disposed = false;
     const controller = new AbortController();
     let running = false;
@@ -42,17 +45,19 @@ export default function AdminDirectDeleteButton({ target, onRefresh }) {
       if (running || document.visibilityState !== 'visible') return;
       running = true;
       try {
-        // The addendum creates a DeletionRequest. The operation ID may be its ID;
-        // verify the returned record belongs to the selected account before using it.
-        const detail = await adminBusinessApi.request('deletionRequests', { segments:[operationId], signal:controller.signal });
-        if (detail?.id !== operationId || String(detail?.user?.id ?? detail?.user_id) !== String(id) || ![...active,...terminal].includes(detail.status)) throw new Error('The server did not return a matching deletion record.');
-        if (disposed) return;
-        setOperation(old => old?.operation_id === operationId ? { ...old, status:detail.status } : old);
-        setTrackingError('');
-        if (detail.status === 'completed') toast.success('Account deletion completed','The backend confirmed completion.');
-        if (detail.status === 'failed') toast.error('Account deletion failed','Review the execution status in Deletion Requests.');
+        // The new backend permanently deletes both the user and its deletion requests.
+        // Only the documented user-details 404 USER_404 proves completion.
+        await adminApi.get('users', id, { signal: controller.signal });
+        if (!disposed) setTrackingError('Deletion has been accepted; the user record is still available.');
       } catch (err) {
-        if (!disposed) setTrackingError('Automatic operation tracking is unavailable. Check Account Deletion Requests for the server-reported status.');
+        if (!disposed && err?.status === 404 && err?.code === 'USER_404') {
+          setOperation(old => old?.operation_id === operationId ? { ...old, status: 'completed' } : old);
+          setTrackingError('');
+          toast.success('Account deletion completed', 'The backend confirmed the user no longer exists.');
+          if (!open) (deletedRef.current || refreshRef.current)?.();
+        } else if (!disposed) {
+          setTrackingError('Unable to verify deletion. Retry the status check or refresh Users Management.');
+        }
       } finally { running = false; }
     };
     poll();
@@ -63,7 +68,7 @@ export default function AdminDirectDeleteButton({ target, onRefresh }) {
   const close = () => {
     if (lock.current) return;
     setOpen(false);
-    if (operation) onRefresh?.();
+    if (operation?.status === 'completed') (onDeleted || onRefresh)?.();
   };
   const submit = async () => {
     if (lock.current || operation || !mayDelete || serverActive || reauth) return;
@@ -75,9 +80,9 @@ export default function AdminDirectDeleteButton({ target, onRefresh }) {
     const toastId = toast.loading('Submitting deletion','Waiting for backend confirmation…');
     try {
       const result = await adminApi.deleteUser(id,{reason:value,idempotency_key:retry.current.key});
-      if (!result?.operation_id || String(result.user_id) !== String(id) || result.source !== 'admin_direct' || result.status !== 'approved') throw new Error('The server did not confirm the expected deletion operation. Check Deletion Requests before retrying.');
+      if (!result?.operation_id || String(result.user_id) !== String(id) || result.source !== 'admin_direct' || !['approved', 'processing'].includes(result.status)) throw new Error('The server did not confirm the expected deletion operation. Refresh Users Management before retrying.');
       setOperation(result); setReason('');
-      toast.success('Deletion initiated','The request is queued. The account is not yet confirmed deleted.');
+      toast.success('Deletion initiated','The background deletion was accepted. The account is not yet confirmed deleted.');
     } catch (err) {
       setReauth(err.code === 'AUTH_401_REAUTH_REQUIRED');
       setError(errorText(err)); toast.error('Deletion not confirmed',errorText(err));
@@ -93,10 +98,10 @@ export default function AdminDirectDeleteButton({ target, onRefresh }) {
       <div className="bb-direct-delete">
         {!operation && <><div className="bb-deletion-person-card"><small>Account to delete</small><strong>{name}</strong><span>{target?.email || 'Email not reported'}</span></div>
           <label className="bb-own-field">Reason for deletion (required)<textarea value={reason} onChange={e=>{setReason(e.target.value);setError('');}} maxLength={1000} disabled={busy || reauth} placeholder="Enter the reason for deleting this account…"/></label>
-          <small>{reason.trim().length}/1000 · This reason is recorded in the administrator audit history.</small>
+          <small>{reason.trim().length}/1000 · The reason is sent to the backend with the deletion request.</small>
           {reauth && <DeletionReauthNotice/>}
         </>}
-        {operation && <><p className="bb-deletion-info"><strong>Status:</strong> {operation.status.replaceAll('_',' ')}</p><p>{operation.status === 'completed' ? 'The backend confirmed account deletion.' : operation.status === 'failed' ? 'The deletion could not be completed.' : operation.status === 'rejected' ? 'The operation was rejected.' : 'The account is queued or processing. Do not submit another deletion.'}</p>{trackingError && <p role="status">{trackingError}</p>}<Link to="/admin/deletion-requests" onClick={close}>Open Account Deletion Requests</Link></>}
+        {operation && <><p className="bb-deletion-info"><strong>Status:</strong> {operation.status.replaceAll('_',' ')}</p><p>{operation.status === 'completed' ? 'The backend confirmed account deletion.' : operation.status === 'failed' ? 'The deletion could not be completed.' : operation.status === 'rejected' ? 'The operation was rejected.' : 'The account is queued or processing. Do not submit another deletion.'}</p>{trackingError && <p role="status">{trackingError}</p>}{operation.status === 'completed' && <p>Close this dialog to refresh the user list.</p>}</>}
       </div>
     </Modal>}
   </>;

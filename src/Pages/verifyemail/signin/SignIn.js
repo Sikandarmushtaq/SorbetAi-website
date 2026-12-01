@@ -15,7 +15,7 @@ export default function SignIn() {
   const pageRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const { saveSession } = useAuth();
+  const { saveSession, sessionNotice, clearSessionNotice } = useAuth();
 
   const [step, setStep] = useState('email');
   const [email, setEmail] = useState('');
@@ -35,6 +35,7 @@ export default function SignIn() {
 
   function changeStep(nextStep) {
     setNotice('');
+    clearSessionNotice();
     setPassword('');
     setShowPassword(false);
     setStep(nextStep);
@@ -45,6 +46,7 @@ export default function SignIn() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setNotice('');
+    clearSessionNotice();
     const address = email.trim().toLowerCase();
     try {
       const result = await authApi.signIn(address, password);
@@ -53,7 +55,7 @@ export default function SignIn() {
       if (!confirmedUser) throw new Error('Unable to verify your session. Please try again.');
       navigate(dashboardDestination(location.state, confirmedUser, result.goto), { replace: true });
     } catch (error) {
-      if (error.code === 'AUTH_403_EMAIL_NOT_VERIFIED') {
+      if (['AUTH_403_EMAIL_NOT_VERIFIED', 'AUTH_403_UNVERIFIED'].includes(error.code)) {
         window.localStorage.setItem('bellbee_pending_verification_email', address);
         navigate('/verify-email', {
           replace: true,
@@ -168,7 +170,7 @@ export default function SignIn() {
             </>
           )}
 
-          {notice && <p className="signin-notice" role="status">{notice}</p>}
+          {(notice || sessionNotice) && <p className="signin-notice" role="status">{sessionNotice || notice}</p>}
           <p className="signin-signup">
             Don’t have an account? <Link to="/signup" state={location.state}>Create an account</Link>
           </p>

@@ -106,14 +106,14 @@ export function storeSessionTokens(tokens, { rotated = false } = {}) {
   window.dispatchEvent(new CustomEvent('bellbee:session-updated', { detail: { rotated } }));
 }
 
-export function clearStoredSession() {
+export function clearStoredSession(reason = "") {
   const storage = getStorage();
   if (!storage) return;
   [...ACCESS_TOKEN_KEYS, ...REFRESH_TOKEN_KEYS].forEach((key) => storage.removeItem(key));
   storage.removeItem('bellbee_user');
   storage.removeItem('bellbee_google_profile');
   storage.removeItem('bellbee_pending_verification_email');
-  window.dispatchEvent(new Event('bellbee:session-updated'));
+  window.dispatchEvent(new CustomEvent('bellbee:session-updated', { detail: { reason } }));
 }
 
 export function isSessionStorageKey(key) {
@@ -136,6 +136,10 @@ export function accessTokenExpiry(token) {
 
 export function hasAccessToken() {
   return Boolean(getStoredToken('access'));
+}
+
+function isAccountRestrictionCode(code) {
+  return ['AUTH_403_INACTIVE', 'AUTH_403_SUSPENDED', 'AUTH_403_UNVERIFIED'].includes(code);
 }
 
 function isPublicAuthEndpoint(path) {
@@ -211,7 +215,7 @@ async function refreshSessionToken(rejectedAccessToken = '') {
       body: { refresh_token: refreshToken },
     }, '', false).catch((error) => {
       if (error.status !== 401) throw error;
-      if (getStoredToken('refresh') === refreshToken) clearStoredSession();
+      if (getStoredToken('refresh') === refreshToken) clearStoredSession(error.code === 'REFRESH_TOKEN_INVALID' ? error.code : '');
       return null;
     });
 
@@ -274,6 +278,14 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
 
   if (response.status === 401 && payload?.code === 'AUTH_401_REAUTH_REQUIRED') {
     throw new DashboardApiError(payload.message || 'Please sign in again before continuing.', payload.code, 401, endpoint, payload.errors);
+  }
+
+  // Only clear the currently authenticated account for documented restriction codes.
+  // An admin's failed target mutation or a public login attempt must not log out another session.
+  if (response.status === 403 && isAccountRestrictionCode(payload?.code) &&
+      !isPublicAuthEndpoint(endpoint) && !usesCustomAuthorization && token &&
+      getStoredToken('access') === token) {
+    clearStoredSession(payload.code);
   }
 
   // A revoked backend session cannot be fixed by refreshing. Avoid accidental
@@ -411,6 +423,9 @@ export async function apiStreamRequest(path, { body, onProgress, signal } = {}) 
       try { json = JSON.parse(raw); } catch { json = {}; }
     }
 
+    if (response.status === 403 && isAccountRestrictionCode(json?.code) && token &&
+        getStoredToken('access') === token) clearStoredSession(json.code);
+
     if (response.status === 401) {
       if (json?.code === 'AUTH_401_SESSION_REVOKED') {
         if (getStoredToken('access') === token) clearStoredSession();
@@ -433,6 +448,8 @@ export async function apiStreamRequest(path, { body, onProgress, signal } = {}) 
     if (response.status === 202) return null;
 
     if (terminal?.event === 'error') {
+      if (isAccountRestrictionCode(terminal.data?.code) && token &&
+          getStoredToken('access') === token) clearStoredSession(terminal.data.code);
       throw new DashboardApiError(
         terminal.data?.message || 'The AI could not finish its response.',
         terminal.data?.code || 'STREAM_ERROR',
