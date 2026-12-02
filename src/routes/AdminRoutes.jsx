@@ -1,3 +1,4 @@
+import AdminCommerceRecordPage from "../Pages/admin/AdminCommerceRecordPage";
 
 import {
   Navigate,
@@ -116,6 +117,8 @@ export default function AdminRoutes() {
           />
         ))}
 
+        <Route path="orders/:recordId" element={<AdminCommerceRecordPage type="orders"/>}/>
+        <Route path="appointments/:recordId" element={<AdminCommerceRecordPage type="appointments"/>}/>
         <Route
           path="businesses/:recordId"
           element={

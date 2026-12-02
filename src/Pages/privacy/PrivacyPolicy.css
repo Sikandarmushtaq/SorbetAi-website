@@ -1,0 +1,133 @@
+/* ==========================================
+   BELLBEE — PRIVACY POLICY
+   ========================================== */
+
+/*
+  Shared legal page styling is imported from
+  ../terms/TermsOfService.css in PrivacyPolicy.js.
+
+  Keep the Terms and Privacy pages consistent
+  without duplicating the entire stylesheet.
+*/
+
+.bbprivacy-page {
+  position: relative;
+
+  width: 100%;
+  min-width: 0;
+
+  isolation: isolate;
+}
+
+/* ==========================================
+   TRANSPARENT DOCUMENT
+   ========================================== */
+
+.bbprivacy-page .bbterms-document {
+  background: transparent;
+
+  box-shadow: none;
+
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ==========================================
+   MULTIPLE PARAGRAPHS
+   ========================================== */
+
+.bbprivacy-page .bbterms-section p + p {
+  margin-top: 16px;
+}
+
+/* ==========================================
+   EMAIL AND CONTENT LINKS
+   ========================================== */
+
+.bbprivacy-page .bbterms-section p a {
+  color: var(--terms-green);
+
+  font-weight: 700;
+
+  text-decoration: underline;
+
+  text-decoration-color:
+    var(--terms-coral);
+
+  text-underline-offset: 3px;
+
+  overflow-wrap: anywhere;
+
+  transition:
+    text-decoration-color 0.2s ease;
+}
+
+.bbprivacy-page .bbterms-section p a:hover {
+  text-decoration-color:
+    var(--terms-green);
+
+  text-decoration-thickness: 2px;
+}
+
+/* ==========================================
+   SIDEBAR
+   ========================================== */
+
+.bbprivacy-page .bbterms-toc-title {
+  min-width: 0;
+
+  white-space: normal;
+
+  overflow-wrap: anywhere;
+}
+
+.bbprivacy-page .bbterms-toc-link.is-active {
+  background: var(--terms-green);
+
+  color: var(--terms-white);
+}
+
+.bbprivacy-page .bbterms-toc-link.is-active
+.bbterms-toc-number {
+  color: var(--terms-yellow);
+
+  opacity: 1;
+}
+
+.bbprivacy-page .bbterms-toc-link.is-active
+.bbterms-toc-title {
+  color: var(--terms-white);
+}
+
+/* ==========================================
+   ACCOUNT DELETION DIRECT ANCHOR
+   ========================================== */
+
+.bbprivacy-page #delete-account {
+  scroll-margin-top:
+    var(--terms-scroll-offset);
+}
+
+/* ==========================================
+   MOBILE RESPONSIVENESS
+   ========================================== */
+
+@media (max-width: 650px) {
+  .bbprivacy-page .bbterms-section p + p {
+    margin-top: 13px;
+  }
+
+  .bbprivacy-page .bbterms-toc-title {
+    line-height: 1.5;
+  }
+}
+
+/* ==========================================
+   ACCESSIBILITY
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .bbprivacy-page .bbterms-section p a {
+    transition: none;
+  }
+}

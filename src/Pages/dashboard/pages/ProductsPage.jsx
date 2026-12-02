@@ -1,5 +1,11 @@
 
 import {
+  DashboardPagination,
+  ConfirmAction,
+  ImportResult,
+} from "../../../components/dashboard/common/DashboardControls";
+import { downloadServerCsv, newRequestKey, unwrapCommerceRecord, versionOf } from "../../../services/dashboard/commerceHelpers";
+import {
   productsApi,
 } from "../../../services/dashboard/products.api.js";
 
@@ -61,6 +67,7 @@ const emptyForm = {
   sku: "",
   link: "",
   visibility: "Public",
+  is_active: true,
 };
 
 function productRecords(response) {
@@ -91,7 +98,7 @@ function productPrice(product) {
     return "—";
   }
 
-  return `PKR ${Number(
+  return `${product.currency || ""} ${Number(
     product.price
   ).toLocaleString()}`;
 }
@@ -149,7 +156,24 @@ export default function ProductsPage() {
   const [formError, setFormError] =
     useState("");
 
+  const [search, setSearch] = useState("");
+  const [stockFilter, setStockFilter] = useState("");
+  const [visibilityFilter, setVisibilityFilter] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  const [confirmImageRemoval,setConfirmImageRemoval]=useState(false);
+  const importKey=useRef(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [importResult, setImportResult] = useState(null);
+  const requestVersion = useRef(0);
   const csvRef = useRef(null);
+  const filters = useMemo(() => ({ q: search.trim(), category: category === "All Categories" ? undefined : category, is_active: status === "All Status" ? undefined : status === "Active", in_stock: stockFilter === "" ? undefined : stockFilter === "true", price_visibility: visibilityFilter, sort }), [search, category, status, stockFilter, visibilityFilter, sort]);
 
   const {
     showNotice,
@@ -157,56 +181,40 @@ export default function ProductsPage() {
   } = useNotice();
 
   const loadProducts = useCallback(async () => {
+    const seq = ++requestVersion.current;
     setIsLoading(true);
     setLoadError("");
 
     try {
       const response =
-        await productsApi.request();
+        await productsApi.request({ query: { ...filters, page, page_size: 20 } });
+      if (seq !== requestVersion.current) return;
+      setTotal(response.total ?? 0);
+      setSummary(response.summary ?? null);
+      if (page > 1 && response.total <= (page - 1) * 20) setPage(Math.max(1, Math.ceil(response.total / 20)));
 
       setProducts(
         productRecords(response)
       );
     } catch (error) {
-      setProducts([]);
+      if (seq !== requestVersion.current) return;
+      setProducts([]); setSummary(null); setTotal(0);
 
       setLoadError(
         error.message
       );
     } finally {
-      setIsLoading(false);
+      if (seq === requestVersion.current) setIsLoading(false);
     }
-  }, []);
+  }, [filters, page]);
 
   useEffect(() => {
     loadProducts();
+    return () => { requestVersion.current += 1; };
   }, [loadProducts]);
 
-  const categories = useMemo(
-    () =>
-      [
-        ...new Set(
-          products
-            .map((product) => product.category)
-            .filter(Boolean)
-        ),
-      ].sort(),
-    [products]
-  );
-
-  const visible = useMemo(
-    () =>
-      products.filter(
-        (product) =>
-          (category === "All Categories" ||
-            product.category === category) &&
-          (status === "All Status" ||
-            (status === "Active"
-              ? isActive(product)
-              : !isActive(product)))
-      ),
-    [products, category, status]
-  );
+  const visible = products;
+  const changeFilter = (setter, value) => { setPage(1); setter(value); };
 
   const update = (key, value) => {
     setForm((current) => ({
@@ -223,9 +231,26 @@ export default function ProductsPage() {
   };
 
   const openProductForm = () => {
+    setEditing(null); setForm(emptyForm); setPhoto(null); setRemoveImage(false);
     setFieldErrors({});
     setFormError("");
     setIsOpen(true);
+  };
+
+  const editProduct = async (item) => {
+    try {
+      const data = unwrapCommerceRecord(await productsApi.request({ id: item.id ?? item.product_id }), "product");
+      setEditing(data); setPhoto(null); setRemoveImage(false); setFieldErrors({}); setFormError("");
+      setForm({ name: data.name ?? "", description: data.description ?? "", price: String(data.price ?? ""), stock: String(data.stock ?? ""), category: data.category ?? "", sku: data.sku ?? "", link: data.product_link ?? "", visibility: data.price_visibility ?? "Public", is_active: data.is_active !== false });
+      setIsOpen(true);
+    } catch (error) { showNotice(error.message, "error"); }
+  };
+  const deleteProduct = async () => {
+    if (deleting) return;
+    setDeleting(true); setDeleteError("");
+    try { await productsApi.request({ method: "DELETE", id: confirmDelete.id ?? confirmDelete.product_id }); setConfirmDelete(null); showNotice("Product deleted or archived.", "success"); await loadProducts(); }
+    catch (error) { setDeleteError(error.message); showNotice(error.message, "error"); }
+    finally { setDeleting(false); }
   };
 
   /* ==================================
@@ -235,6 +260,7 @@ export default function ProductsPage() {
 
   const saveProduct = async (event) => {
     event.preventDefault();
+    if (isSaving) return;
 
     setFormError("");
     setFieldErrors({});
@@ -318,16 +344,20 @@ export default function ProductsPage() {
 
         price_visibility:
           form.visibility,
+        is_active: String(form.is_active),
       }).forEach(([key, value]) =>
         payload.append(key, value)
       );
 
-      if (photo) {
-        payload.append("image", photo);
+      if (editing) {
+        payload.append("expected_version", String(versionOf(editing)));
+        payload.append("remove_image", String(removeImage));
       }
+      if (photo) payload.append("image", photo);
 
       await productsApi.request({
-        method: "POST",
+        method: editing ? "PATCH" : "POST",
+        id: editing?.id ?? editing?.product_id,
         body: payload,
       });
 
@@ -367,22 +397,10 @@ export default function ProductsPage() {
      CSV EXPORT
   ================================== */
 
-  const exportProducts = () =>
-    downloadCsv(
-      "bellbee-products.csv",
-      productHeaders,
-      visible.map((item) => [
-        item.name,
-        item.description,
-        item.price,
-        item.stock ?? "",
-        item.category,
-        item.sku,
-        item.product_link || item.link,
-        item.price_visibility || item.visibility,
-        isActive(item) ? "Yes" : "No",
-      ])
-    );
+  const exportProducts = async () => {
+    try { downloadServerCsv(await productsApi.request({ action: "export", query: filters, csv: true }), "bellbee-products.csv"); showNotice("CSV exported.", "success"); }
+    catch (error) { showNotice(error.message, "error"); }
+  };
 
   /* ==================================
      CSV IMPORT
@@ -426,13 +444,8 @@ export default function ProductsPage() {
             record.visibility || "Public",
 
           is_active:
-            String(
-              record.active || "yes"
-            ).toLowerCase() !== "no",
-        }))
-        .filter((product) =>
-          product.name
-        );
+            !["no", "false", "0", "inactive"].includes(String(record.active || "yes").toLowerCase().trim()),
+        }));
 
       if (!imported.length) {
         throw new Error(
@@ -440,20 +453,20 @@ export default function ProductsPage() {
         );
       }
 
-      await productsApi.request({
+      const signature=JSON.stringify(imported);
+      if(importKey.current?.signature!==signature) importKey.current={signature,key:newRequestKey()};
+      const result = await productsApi.request({
         method: "POST",
         action: "import",
         body: {
           products: imported,
+          idempotency_key: importKey.current.key,
         },
       });
 
-      showNotice(
-        `${imported.length} product${
-          imported.length === 1 ? "" : "s"
-        } imported.`,
-        "success"
-      );
+      importKey.current=null;
+      setImportResult(result);
+      showNotice(`Created ${result?.created_count ?? 0}; failed ${result?.failed_count ?? 0}.`, result?.failed_count ? "warning" : "success");
 
       await loadProducts();
     } catch (error) {
@@ -508,7 +521,7 @@ export default function ProductsPage() {
               type="button"
               className="dp-secondary-button"
               onClick={exportProducts}
-              disabled={!products.length}
+              disabled={isLoading}
             >
               <Download size={14} />
               Export CSV
@@ -545,33 +558,16 @@ export default function ProductsPage() {
         </div>
       )}
 
+      <ImportResult result={importResult} />
+      {summary && <Panel><div className="dp-toolbar" style={{flexWrap:"wrap"}}>{[["Products",summary.total_products],["Active",summary.active_products],["Inactive",summary.inactive_products],["Out of stock",summary.out_of_stock],["AI ready",summary.ai_ready_count]].map(([label,value]) => <span key={label}>{label}: <strong>{value ?? "—"}</strong></span>)}</div></Panel>}
       <Panel>
-        <div className="dp-toolbar dp-toolbar-between">
-          <select
-            value={category}
-            onChange={(event) =>
-              setCategory(event.target.value)
-            }
-          >
-            <option>All Categories</option>
-
-            {categories.map((item) => (
-              <option key={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value)
-            }
-          >
-            <option>All Status</option>
-            <option>Active</option>
-            <option>Inactive</option>
-          </select>
+        <div className="dp-toolbar dp-toolbar-between bb-dashboard-filters">
+          <input type="search" aria-label="Search products" placeholder="Search name or SKU" value={search} onChange={e => changeFilter(setSearch, e.target.value)} />
+          <input aria-label="Filter category" placeholder="Category (all if empty)" value={category === "All Categories" ? "" : category} onChange={e => changeFilter(setCategory, e.target.value || "All Categories")} />
+          <select value={status} aria-label="Status" onChange={e => changeFilter(setStatus, e.target.value)}><option>All Status</option><option>Active</option><option>Inactive</option></select>
+          <select value={stockFilter} aria-label="Stock" onChange={e => changeFilter(setStockFilter, e.target.value)}><option value="">All stock</option><option value="true">In stock</option><option value="false">Out of stock</option></select>
+          <select value={visibilityFilter} aria-label="Price visibility" onChange={e => changeFilter(setVisibilityFilter, e.target.value)}><option value="">All visibility</option><option>Public</option><option>Ask first</option><option>Private</option></select>
+          <select value={sort} aria-label="Sort" onChange={e => changeFilter(setSort, e.target.value)}>{[["newest","Newest"],["oldest","Oldest"],["name_asc","Name A–Z"],["price_asc","Price low to high"],["price_desc","Price high to low"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select>
         </div>
 
         {isLoading ? (
@@ -604,6 +600,10 @@ export default function ProductsPage() {
                   <small>
                     {item.sku || ""}
                   </small>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="dp-text-button" onClick={() => editProduct(item)}>View / Edit</button>
+                    <button type="button" className="dp-text-button" onClick={() => { setDeleteError(""); setConfirmDelete(item); }}>Delete / Archive</button>
+                  </div>
                 </div>
 
                 <span>
@@ -637,13 +637,11 @@ export default function ProductsPage() {
             <Package size={22} />
 
             <strong>
-              Products are ready to connect
+              Products could not be loaded
             </strong>
 
             <p>
-              Connect the products API to
-              load and manage your saved
-              catalogue.
+              Check your connection and reload the catalogue.
             </p>
           </div>
         ) : (
@@ -655,11 +653,13 @@ export default function ProductsPage() {
             onAction={openProductForm}
           />
         )}
+        <DashboardPagination page={page} total={total} onChange={setPage} disabled={isLoading} />
       </Panel>
+      {confirmDelete && <ConfirmAction title="Delete or archive product?" description={confirmDelete.name} busy={deleting} error={deleteError} onClose={() => setConfirmDelete(null)} onConfirm={deleteProduct} />}
 
       {isOpen && (
         <Modal
-          title="Add product"
+          title={editing ? "Product details / edit" : "Add product"}
           description="Add details your AI can use when customers ask about your products."
           error={formError}
           onClose={() =>
@@ -699,6 +699,8 @@ export default function ProductsPage() {
             onSubmit={saveProduct}
             noValidate
           >
+            <label className="dp-form-full"><input type="checkbox" checked={form.is_active} onChange={e => update("is_active", e.target.checked)} /> Active product</label>
+            {editing?.image_url && <div className="dp-form-full"><img src={editing.image_url} alt="Current product" style={{maxWidth:120,maxHeight:120}} /><label><input type="checkbox" checked={removeImage} onChange={e => e.target.checked ? setConfirmImageRemoval(true) : setRemoveImage(false)} /> Remove current image</label></div>}
             <FormField
               label="Product photo"
               className="dp-form-full"
@@ -737,6 +739,7 @@ export default function ProductsPage() {
                   }
 
                   setPhoto(file);
+                  if (file) setRemoveImage(false);
 
                   setFieldErrors(
                     (current) => ({
@@ -769,7 +772,7 @@ export default function ProductsPage() {
             </FormField>
 
             <FormField
-              label="Price (PKR)"
+              label="Price (workspace currency)"
               error={fieldErrors.price}
             >
               <FieldInput
@@ -904,6 +907,7 @@ export default function ProductsPage() {
           </form>
         </Modal>
       )}
+      {confirmImageRemoval && <ConfirmAction title="Remove current image?" description="The image is removed only when you save the product." onClose={()=>setConfirmImageRemoval(false)} onConfirm={()=>{setRemoveImage(true);setPhoto(null);setConfirmImageRemoval(false);}}/>}
     </>
   );
 }

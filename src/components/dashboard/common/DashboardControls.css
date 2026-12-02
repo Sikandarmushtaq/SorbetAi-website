@@ -1,0 +1,163 @@
+/* ==========================================
+   BELLBEE — SHARED DASHBOARD CONTROLS
+   ========================================== */
+
+/* ==========================================
+   FILTERS AND SEARCH
+   ========================================== */
+
+.bb-dashboard-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+
+  gap: 10px;
+
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bb-dashboard-filters > input,
+.bb-dashboard-filters > select,
+.bb-dashboard-filters label > input {
+  min-width: 0;
+  max-width: 100%;
+
+  padding: 9px 12px;
+
+  border: 1px solid rgba(16, 55, 42, 0.16);
+  border-radius: 12px;
+
+  background: var(--white, #fffaf0);
+  color: var(--fg, #10372a);
+
+  font: inherit;
+}
+
+.bb-dashboard-filters input:focus-visible,
+.bb-dashboard-filters select:focus-visible {
+  outline: 2px solid var(--coral, #ff7a59);
+  outline-offset: 2px;
+}
+
+/* ==========================================
+   ACTION BUTTONS
+   ========================================== */
+
+.bb-dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+
+  gap: 8px;
+
+  margin-top: 5px;
+}
+
+/* ==========================================
+   PAGINATION
+   ========================================== */
+
+.bb-dashboard-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 12px;
+
+  width: 100%;
+
+  margin-top: 16px;
+}
+
+.bb-dashboard-pagination-info {
+  color: var(--fg, #10372a);
+
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.bb-dashboard-pagination-buttons {
+  display: flex;
+  align-items: center;
+
+  gap: 8px;
+}
+
+.bb-dashboard-pagination-buttons button {
+  cursor: pointer;
+
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.bb-dashboard-pagination-buttons button:disabled {
+  cursor: not-allowed;
+
+  opacity: 0.5;
+}
+
+.bb-dashboard-pagination-buttons button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+/* ==========================================
+   CSV IMPORT RESULTS
+   ========================================== */
+
+.bb-dashboard-import-result {
+  min-width: 0;
+  max-width: 100%;
+
+  overflow-wrap: anywhere;
+}
+
+.bb-dashboard-import-result p {
+  margin: 4px 0;
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ==========================================
+   MOBILE RESPONSIVENESS
+   ========================================== */
+
+@media (max-width: 620px) {
+  .bb-dashboard-filters > input,
+  .bb-dashboard-filters > select,
+  .bb-dashboard-filters > label {
+    flex: 1 1 145px;
+  }
+
+  .bb-dashboard-filters > label > input {
+    width: 100%;
+  }
+
+  .bb-dashboard-pagination {
+    justify-content: center;
+
+    text-align: center;
+  }
+
+  .bb-dashboard-pagination-info {
+    width: 100%;
+  }
+
+  .bb-dashboard-pagination-buttons {
+    justify-content: center;
+  }
+}
+
+/* ==========================================
+   ACCESSIBILITY
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-dashboard-pagination-buttons button {
+    transition: none;
+  }
+}

@@ -1,3 +1,5 @@
+import "../../components/dashboard/common/DashboardControls.css";
+import AdminCommerceSummary from "./AdminCommerceSummary";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -227,6 +229,7 @@ export const MODULES = {
     description:
       "Aggregate order processing trends and failures across businesses.",
     eyebrow: "OPERATIONS / ORDERS",
+    detail: true,
     columns: [
       [
         "Business",
@@ -239,10 +242,7 @@ export const MODULES = {
         (r) =>
           r.order_number || r.id,
       ],
-      [
-        "Item",
-        (r) => r.product_name,
-      ],
+      ["Source", r => r.source],
       ["Status", (r) => r.status, true],
       [
         "Created",
@@ -257,6 +257,7 @@ export const MODULES = {
     description:
       "Business booking volumes, statuses and scheduling issues.",
     eyebrow: "OPERATIONS / APPOINTMENTS",
+    detail: true,
     columns: [
       [
         "Business",
@@ -264,7 +265,8 @@ export const MODULES = {
           r.workspace_name ||
           r.business_name,
       ],
-      ["Service", (r) => r.service_name],
+      ["Appointment", r => r.appointment_reference || r.appointment_number || r.appointment_id || r.id],
+      ["Source", r => r.source],
       [
         "When",
         (r) =>
@@ -501,18 +503,24 @@ export default function AdminModulePage({
   const [statusFilter, setStatusFilter] =
     useState("all");
 
+  const commerce = ['orders','appointments'].includes(moduleKey);
+  const [page,setPage]=useState(1);
+  const [workspace,setWorkspace]=useState('');
+  const [source,setSource]=useState('');
+  const [dateFrom,setDateFrom]=useState('');
   const [demoChanges, setDemoChanges] =
     useState({});
 
   const {
     rows,
+    data,
     loading,
     error,
     reload,
-  } = useAdminResource(moduleKey);
+  } = useAdminResource(moduleKey, {query:commerce ? {page,page_size:20,workspace_id:workspace.trim(),status:statusFilter==='all'?'':statusFilter,source:source.trim(),date_from:dateFrom,...(moduleKey==='orders'?{order_number:query.trim()}: {})} : undefined});
 
   const demoEditable =
-    isAdminPreviewEnabled &&
+    !commerce && isAdminPreviewEnabled &&
     Boolean(PREVIEW_STATUS_OPTIONS[moduleKey]);
 
   const recordId = useCallback(
@@ -540,7 +548,9 @@ export default function AdminModulePage({
   const filtered = useMemo(
     () =>
       rows.filter((row, index) => {
-        const text = Object.entries(row || {})
+        if (commerce && moduleKey==='orders') return true;
+        const searchable = commerce ? {id:row.id,appointment_id:row.appointment_id,appointment_reference:row.appointment_reference,appointment_number:row.appointment_number,workspace_id:row.workspace_id,source:row.source,status:row.status} : row;
+        const text = Object.entries(searchable || {})
           .filter(
             ([, value]) =>
               typeof value === "string" ||
@@ -564,7 +574,7 @@ export default function AdminModulePage({
       rows,
       query,
       statusFilter,
-      rowStatus,
+      rowStatus, commerce, moduleKey,
     ]
   );
 
@@ -602,6 +612,7 @@ export default function AdminModulePage({
         </button>
       </AdminPageHeader>
 
+      {moduleKey==='businesses' && <AdminCommerceSummary />}
       <section className="dp-panel bb-admin-panel">
         <div className="bb-admin-panel-heading">
           <h2>
@@ -612,26 +623,27 @@ export default function AdminModulePage({
           </h2>
         </div>
 
-        <div className="bb-admin-toolbar">
+        <div className={`bb-admin-toolbar${commerce ? " bb-dashboard-filters" : ""}`}>
           <label className="bb-admin-filter-search">
             <Search size={17} />
 
             <input
               value={query}
               onChange={(event) =>
-                setQuery(event.target.value)
+                {setPage(1);setQuery(event.target.value);}
               }
-              placeholder={`Search ${definition.title.toLowerCase()}...`}
+              placeholder={moduleKey === "orders" ? "Order number" : moduleKey === "appointments" ? "Search returned appointment references" : `Search ${definition.title.toLowerCase()}...`}
               aria-label="Search records"
             />
           </label>
 
+          {commerce && <><label>Workspace <input value={workspace} placeholder="Workspace UUID" onChange={e=>{setPage(1);setWorkspace(e.target.value);}}/></label><label>Source <input value={source} placeholder="Source" onChange={e=>{setPage(1);setSource(e.target.value);}}/></label><label>From <input type="date" value={dateFrom} onChange={e=>{setPage(1);setDateFrom(e.target.value);}}/></label></>}
           <select
             aria-label="Filter status"
             className="bb-admin-select"
             value={statusFilter}
             onChange={(event) =>
-              setStatusFilter(event.target.value)
+              {setPage(1);setStatusFilter(event.target.value);}
             }
           >
             <option value="all">
@@ -639,8 +651,9 @@ export default function AdminModulePage({
             </option>
 
             {[
-              ...new Set(
-                rows
+              ...new Set([
+                ...(commerce ? (moduleKey==='orders' ? ['pending','confirmed','processing','shipped','delivered','cancelled'] : ['pending','confirmed','reschedule_requests','awaiting_customer','served','no_show','cancelled','expired']) : []),
+                ...rows
                   .map((r) =>
                     String(
                       r.status ||
@@ -650,7 +663,7 @@ export default function AdminModulePage({
                     ).toLowerCase()
                   )
                   .filter(Boolean)
-              ),
+              ]),
             ].map((value) => (
               <option value={value} key={value}>
                 {value}
@@ -700,7 +713,7 @@ export default function AdminModulePage({
                 <tbody>
                   {filtered.map((r, index) => {
                     const id =
-                      r?.id ||
+                      r?.id || r?.order_id || r?.appointment_id ||
                       r?.lead_id ||
                       r?.conversation_id ||
                       r?.workspace_id;
@@ -804,6 +817,7 @@ export default function AdminModulePage({
               </table>
             </div>
           )}
+        {commerce && <div className="bb-admin-toolbar"><span>Page {page} · {data?.total ?? '—'} total</span><button className="bb-admin-btn bb-admin-btn-light" type="button" disabled={loading || page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><button className="bb-admin-btn bb-admin-btn-light" type="button" disabled={loading || (data?.total != null ? page*20>=data.total : rows.length<20)} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
       </section>
 
       {demoEditable && (

@@ -1,3 +1,5 @@
+import { DashboardPagination, ConfirmAction, ImportResult } from "../../../components/dashboard/common/DashboardControls";
+import { downloadServerCsv, unwrapCommerceRecord, versionOf } from "../../../services/dashboard/commerceHelpers";
 
 import {
   useCallback,
@@ -43,21 +45,10 @@ import {
 } from "../../../components/dashboard/common/dashboardFormErrors";
 
 import {
-  downloadCsv,
   parseCsv,
 } from "../../../utils/csv";
 
 import "./Servicespage.css";
-
-const serviceHeaders = [
-  "Name",
-  "Description",
-  "Link",
-  "Pricing Type",
-  "Price",
-  "Duration",
-  "Status",
-];
 
 const newForm = () => ({
   name: "",
@@ -93,10 +84,7 @@ function isActive(service) {
     service.active !== false &&
     String(
       service.status || ""
-    ).toLowerCase() !== "inactive" &&
-    String(
-      service.visibility || ""
-    ).toLowerCase() !== "hidden"
+    ).toLowerCase() !== "inactive"
   );
 }
 
@@ -162,6 +150,8 @@ function validateService(form, pricingOptions) {
     }
   }
 
+  if (form.pricing_type === "Flat" && form.price === "") errors.price = "Enter a price.";
+  if (form.bookable && !form.duration.trim()) errors.duration = "Duration is required for bookings.";
   return errors;
 }
 
@@ -212,7 +202,24 @@ export default function ServicesPage() {
   const [formError, setFormError] =
     useState("");
 
+  const [search, setSearch] = useState("");
+  const [visibility, setVisibility] = useState("");
+  const [pricing, setPricing] = useState("");
+  const [bookable, setBookable] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [removeField, setRemoveField] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [importResult, setImportResult] = useState(null);
+  const sequence = useRef(0);
   const csvRef = useRef(null);
+  const filters = useMemo(() => ({q: search.trim(), visibility, pricing_type: pricing, is_bookable: bookable === "" ? undefined : bookable === "true", is_active: status === "All Status" ? undefined : status === "Active", sort}), [search, visibility, pricing, bookable, status, sort]);
+  const changeFilter = (setter, value) => { setPage(1); setter(value); };
 
   /* -----------------------------------
      LOAD SERVICES
@@ -220,12 +227,16 @@ export default function ServicesPage() {
 
   const loadServices = useCallback(
     async ({ notify = false } = {}) => {
+      const seq = ++sequence.current;
       setIsLoading(true);
       setLoadError("");
 
       try {
         const response =
-          await servicesApi.request();
+          await servicesApi.request({ query: { ...filters, page, page_size: 20 } });
+        if (seq !== sequence.current) return;
+        setTotal(response.total ?? 0); setSummary(response.summary ?? null);
+        if (page > 1 && response.total <= (page - 1) * 20) setPage(Math.max(1, Math.ceil(response.total / 20)));
 
         setServices(
           serviceRecords(response)
@@ -238,6 +249,7 @@ export default function ServicesPage() {
           );
         }
       } catch (error) {
+        if (seq !== sequence.current) return;
         const message =
           error?.message ||
           "Unable to load services.";
@@ -253,14 +265,15 @@ export default function ServicesPage() {
           );
         }
       } finally {
-        setIsLoading(false);
+        if (seq === sequence.current) setIsLoading(false);
       }
     },
-    [toast]
+    [toast, filters, page]
   );
 
   useEffect(() => {
     loadServices();
+    return () => { sequence.current += 1; };
   }, [loadServices]);
 
   // AI Brain approvals may change services without visiting this page first.
@@ -321,17 +334,7 @@ export default function ServicesPage() {
      FILTER SERVICES
   ----------------------------------- */
 
-  const visible = useMemo(
-    () =>
-      services.filter(
-        (service) =>
-          status === "All Status" ||
-          (status === "Active"
-            ? isActive(service)
-            : !isActive(service))
-      ),
-    [services, status]
-  );
+  const visible = services;
 
   /* -----------------------------------
      UPDATE FORM INPUT
@@ -352,9 +355,27 @@ export default function ServicesPage() {
   }
 
   function openForm() {
+    setEditing(null); setForm(newForm()); setPricingOptions([{label:"",price:""}]); setNewIntakeField("");
     setFieldErrors({});
     setFormError("");
     setIsOpen(true);
+  }
+
+  async function editService(item) {
+    try {
+      const data = unwrapCommerceRecord(await servicesApi.request({id: item.id ?? item.service_id}), "service");
+      setEditing(data);
+      setForm({name: data.name ?? "", description: data.description ?? "", link: data.link ?? "", pricing_type: ({flat:"Flat",packages:"Options / packages",on_request:"On request"})[data.pricing_type] ?? "Flat", price: String(data.price ?? ""), duration: data.duration ? String(data.duration) : (data.duration_minutes != null ? `${data.duration_minutes} minutes` : ""), visibility: data.visibility === "hidden" ? "Hidden" : "Visible", show_price: data.show_price === true, bookable: data.is_bookable === true, is_active: data.is_active !== false, assigned_staff_ids: data.assigned_staff_ids ?? [], intake_fields: data.intake_fields ?? []});
+      setPricingOptions((data.pricing_options ?? []).map(option => ({label:option.name ?? "",price:String(option.price ?? "")})));
+      setNewIntakeField(""); setFieldErrors({}); setFormError(""); setIsOpen(true);
+    } catch (error) { toast.error("Service details unavailable", error.message); }
+  }
+  async function deleteService() {
+    if (deleting) return;
+    setDeleting(true); setDeleteError("");
+    try { await servicesApi.request({method:"DELETE",id:confirmDelete.id ?? confirmDelete.service_id}); setConfirmDelete(null); toast.success("Service deleted or archived"); await loadServices(); }
+    catch(error) { setDeleteError(error.message); toast.error("Service could not be removed",error.message); }
+    finally { setDeleting(false); }
   }
 
   function changePackage(index, field, value) {
@@ -415,9 +436,11 @@ export default function ServicesPage() {
 
     try {
       await servicesApi.request({
-        method: "POST",
+        method: editing ? "PATCH" : "POST",
+        id: editing?.id ?? editing?.service_id,
 
         body: {
+          ...(editing ? {expected_version: versionOf(editing)} : {}),
           name: form.name.trim(),
 
           description:
@@ -426,13 +449,10 @@ export default function ServicesPage() {
           link:
             form.link.trim() || null,
 
-          pricing_type: form.pricing_type
-            .toLowerCase()
-            .replaceAll(" ", "_")
-            .replace("/", "_"),
+          pricing_type: form.pricing_type === "Options / packages" ? "packages" : form.pricing_type.toLowerCase().replaceAll(" ", "_"),
 
           price:
-            form.price === ""
+            form.pricing_type !== "Flat" || form.price === ""
               ? null
               : Number(form.price),
 
@@ -524,32 +544,9 @@ export default function ServicesPage() {
      EXPORT CSV
   ----------------------------------- */
 
-  function exportServices() {
-    downloadCsv(
-      "bellbee-services.csv",
-      serviceHeaders,
-
-      visible.map((item) => [
-        item.name,
-        item.description,
-        item.link,
-
-        item.pricing_type ||
-          item.pricing,
-
-        item.price ?? "",
-        item.duration || "",
-
-        item.visibility ||
-          item.status ||
-          "",
-      ])
-    );
-
-    toast.info(
-      "CSV export prepared",
-      "The visible services were exported."
-    );
+  async function exportServices() {
+    try { downloadServerCsv(await servicesApi.request({action:"export",query:filters,csv:true}),"bellbee-services.csv"); toast.success("CSV exported"); }
+    catch(error) { toast.error("Export failed",error.message); }
   }
 
   /* -----------------------------------
@@ -590,8 +587,7 @@ export default function ServicesPage() {
             record.link || "",
 
           pricing_type:
-            record["pricing type"] ||
-            "Flat",
+            (/package/i.test(record["pricing type"] || "") ? "packages" : String(record["pricing type"] || "flat").trim().toLowerCase().replaceAll(" ","_")),
 
           price:
             record.price || null,
@@ -600,11 +596,8 @@ export default function ServicesPage() {
             record.duration || "",
 
           visibility:
-            record.status || "Visible",
-        }))
-        .filter(
-          (service) => service.name
-        );
+            String(record.status || "visible").toLowerCase(),
+        }));
 
       if (!imported.length) {
         throw new Error(
@@ -612,7 +605,7 @@ export default function ServicesPage() {
         );
       }
 
-      await servicesApi.request({
+      const result = await servicesApi.request({
         method: "POST",
         action: "import",
 
@@ -621,18 +614,8 @@ export default function ServicesPage() {
         },
       });
 
-      toast.update(
-        pending,
-        "success",
-        "Services imported",
-        `${
-          imported.length
-        } service${
-          imported.length === 1
-            ? ""
-            : "s"
-        } accepted.`
-      );
+      setImportResult(result);
+      toast.update(pending, result?.failed_count ? "warning" : "success", "Import processed", `Created ${result?.created_count ?? "—"}; failed ${result?.failed_count ?? "—"}.`);
 
       await loadServices();
     } catch (error) {
@@ -698,7 +681,7 @@ export default function ServicesPage() {
               type="button"
               className="dp-secondary-button"
               onClick={exportServices}
-              disabled={!visible.length}
+              disabled={isLoading}
             >
               <Download size={15} />
 
@@ -735,6 +718,8 @@ export default function ServicesPage() {
         </div>
       )}
 
+      <ImportResult result={importResult} />
+      {summary && <Panel><div className="dp-toolbar" style={{flexWrap:"wrap"}}>{Object.entries(summary).filter(([key,value]) => typeof value === "number").map(([key,value]) => <span key={key}>{key.replaceAll("_"," ")}: <strong>{value}</strong></span>)}</div></Panel>}
       <Panel className="bb-services-list-panel">
         <div className="bb-services-heading">
           <div>
@@ -756,14 +741,17 @@ export default function ServicesPage() {
           </span>
         </div>
 
-        <div className="dp-toolbar dp-toolbar-between">
+        <div className="dp-toolbar dp-toolbar-between bb-dashboard-filters">
+          <input type="search" aria-label="Search services" value={search} placeholder="Search services" onChange={e => changeFilter(setSearch,e.target.value)} />
+          <select aria-label="Visibility" value={visibility} onChange={e => changeFilter(setVisibility,e.target.value)}><option value="">All visibility</option><option value="visible">Visible</option><option value="hidden">Hidden</option></select>
+          <select aria-label="Pricing type" value={pricing} onChange={e => changeFilter(setPricing,e.target.value)}><option value="">All pricing</option><option value="flat">Flat</option><option value="packages">Packages</option><option value="on_request">On request</option></select>
+          <select aria-label="Bookable" value={bookable} onChange={e => changeFilter(setBookable,e.target.value)}><option value="">All booking types</option><option value="true">Bookable</option><option value="false">Not bookable</option></select>
+          <select aria-label="Sort services" value={sort} onChange={e => changeFilter(setSort,e.target.value)}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name_asc">Name A–Z</option></select>
           <select
             aria-label="Filter services by status"
             value={status}
             onChange={(event) =>
-              setStatus(
-                event.target.value
-              )
+              changeFilter(setStatus, event.target.value)
             }
           >
             <option>
@@ -829,31 +817,29 @@ export default function ServicesPage() {
                         {item.description ||
                           "No description added"}
                       </small>
+                      <div style={{display:"flex", gap:8, flexWrap:"wrap"}}><button type="button" className="dp-text-button" onClick={() => editService(item)}>View / Edit</button><button type="button" className="dp-text-button" onClick={() => {setDeleteError("");setConfirmDelete(item);}}>Delete / Archive</button></div>
                     </div>
 
                     <span>
                       {item.price != null
-                        ? `PKR ${Number(
+                        ? `${item.currency || ""} ${Number(
                             item.price
                           ).toLocaleString()}`
                         : "On request"}
                     </span>
 
                     <span>
-                      {item.duration ||
-                        "Not set"}
+                      {item.duration || (item.duration_minutes != null ? `${item.duration_minutes} min` : "Not set")}
                     </span>
 
                     <span
                       className={`dp-status-pill ${
-                        isActive(item)
+                        item.visibility !== "hidden" && isActive(item)
                           ? "success"
                           : "neutral"
                       }`}
                     >
-                      {isActive(item)
-                        ? "Visible"
-                        : "Hidden"}
+                      {item.visibility === "hidden" ? "Hidden" : "Visible"}
                     </span>
                   </div>
                 )
@@ -877,7 +863,9 @@ export default function ServicesPage() {
             onAction={openForm}
           />
         )}
+        <DashboardPagination page={page} total={total} onChange={setPage} disabled={isLoading} />
       </Panel>
+      {confirmDelete && <ConfirmAction title="Delete or archive service?" description={confirmDelete.name} busy={deleting} error={deleteError} onClose={() => setConfirmDelete(null)} onConfirm={deleteService} />}
 
       <p className="dp-form-note bb-services-footnote">
         Assigned staff and opening hours
@@ -887,7 +875,7 @@ export default function ServicesPage() {
 
       {isOpen && (
         <Modal
-          title="Add service"
+          title={editing ? "Service details / edit" : "Add service"}
           description="Set the details your AI uses for customer enquiries and bookings."
           error={formError}
           onClose={() => {
@@ -1002,7 +990,7 @@ export default function ServicesPage() {
 
             {form.pricing_type === "Flat" && (
               <FormField
-                label="Price (PKR)"
+                label="Price (workspace currency)"
                 error={fieldErrors.price}
               >
                 <FieldInput
@@ -1058,7 +1046,7 @@ export default function ServicesPage() {
                         aria-label={`Package ${
                           index + 1
                         } price`}
-                        placeholder="Price (PKR)"
+                        placeholder="Price (workspace currency)"
                         value={option.price}
                         onChange={(event) =>
                           changePackage(
@@ -1072,15 +1060,7 @@ export default function ServicesPage() {
                       <button
                         type="button"
                         className="dp-text-button"
-                        onClick={() =>
-                          setPricingOptions(
-                            (items) =>
-                              items.filter(
-                                (_, i) =>
-                                  i !== index
-                              )
-                          )
-                        }
+                        onClick={() => setRemoveField({kind:"package",index})}
                       >
                         Remove
                       </button>
@@ -1370,15 +1350,7 @@ export default function ServicesPage() {
                     <button
                       type="button"
                       className="dp-text-button"
-                      onClick={() =>
-                        update(
-                          "intake_fields",
-                          form.intake_fields.filter(
-                            (_, i) =>
-                              i !== index
-                          )
-                        )
-                      }
+                      onClick={() => setRemoveField({kind:"intake",index})}
                     >
                       Remove
                     </button>
@@ -1398,6 +1370,7 @@ export default function ServicesPage() {
           </form>
         </Modal>
       )}
+      {removeField && <ConfirmAction title="Remove this field?" description="Changes are applied when you save the service." onClose={()=>setRemoveField(null)} onConfirm={()=>{if(removeField.kind==='package')setPricingOptions(items=>items.filter((_,i)=>i!==removeField.index));else update('intake_fields',form.intake_fields.filter((_,i)=>i!==removeField.index));setRemoveField(null);}}/>}
     </main>
   );
 }

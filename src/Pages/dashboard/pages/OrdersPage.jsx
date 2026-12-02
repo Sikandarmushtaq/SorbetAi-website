@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Clock3, Download, Plus, RefreshCw, Search, ShoppingBag, Truck } from 'lucide-react';
 import { ordersApi } from '../../../services/dashboard/orders.api.js';
@@ -9,7 +9,8 @@ import {
 } from '../../../components/dashboard/common/DashboardUI';
 import { useDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
 import { getDashboardFormErrors } from '../../../components/dashboard/common/dashboardFormErrors';
-import { downloadCsv } from '../../../utils/csv';
+import { ConfirmAction, DashboardPagination } from '../../../components/dashboard/common/DashboardControls';
+import { downloadServerCsv, loadCatalogue, newRequestKey, unwrapCommerceRecord, versionOf } from '../../../services/dashboard/commerceHelpers';
 import './OrdersPage.css';
 
 const orderStatuses = [
@@ -24,7 +25,6 @@ const orderStatuses = [
 
 const emptyForm = { customer_name: '', phone: '', address: '', notes: '' };
 const emptyItem = { product_id: '', name: '', price: '', quantity: 1 };
-const csvHeaders = ['Customer', 'Items', 'Total', 'Status', 'Date'];
 
 function orderRecords(response) {
   const records = Array.isArray(response) ? response : response?.items || response?.results || response?.orders || [];
@@ -32,11 +32,11 @@ function orderRecords(response) {
 }
 
 function orderId(order) {
-  return String(order.id || order.order_id || order.order_number || '');
+  return String(order.id || order.order_id || '');
 }
 
 function orderCustomer(order) {
-  return order.customer_name || order.customer?.full_name || order.customer?.name || order.customer || 'Customer';
+  return order.customer_name || order.customer?.full_name || order.customer?.name || (typeof order.customer === 'string' ? order.customer : 'Customer');
 }
 
 function orderItems(order) {
@@ -82,6 +82,14 @@ export default function OrdersPage() {
   const [lines, setLines] = useState([]);
   const [itemDraft, setItemDraft] = useState(emptyItem);
   const [lineError, setLineError] = useState('');
+  const [page, setPage] = useState(1);
+  const [details, setDetails] = useState(null);
+  const [detailError, setDetailError] = useState('');
+  const [detailForm, setDetailForm] = useState({});
+  const [cancelOrder, setCancelOrder] = useState(false);
+  const [removeIndex, setRemoveIndex] = useState(null);
+  const requestKey = useRef(null);
+  const [serverTotal, setServerTotal] = useState(null);
 
   const requestedStatus = searchParams.get('status') || 'all';
   const activeStatus = orderStatuses.some((item) => item.value === requestedStatus) ? requestedStatus : 'all';
@@ -93,6 +101,7 @@ export default function OrdersPage() {
     try {
       const response = await ordersApi.request();
       setOrders(orderRecords(response));
+      setServerTotal(response?.total ?? null);
       setSummary(response?.summary || response?.metrics || null);
       if (notify) toast.success('Orders refreshed', 'Latest order records were loaded.');
     } catch (error) {
@@ -109,8 +118,8 @@ export default function OrdersPage() {
   useEffect(() => {
     if (!isOpen || !productsApi.isConfigured()) return undefined;
     let active = true;
-    productsApi.request().then((response) => {
-      if (active) setCatalog(Array.isArray(response) ? response : response?.items || response?.products || response?.results || []);
+    loadCatalogue(productsApi, {is_active:true}).then((response) => {
+      if (active) setCatalog(response);
     }).catch((error) => {
       if (active) toast.warning('Product catalogue unavailable', error?.message || 'You can still enter custom order items.');
     });
@@ -125,9 +134,12 @@ export default function OrdersPage() {
       .sort((a, b) => new Date(b.created_at || b.date || b.order_date || 0) - new Date(a.created_at || a.date || a.order_date || 0));
   }, [orders, activeStatus, query]);
 
+  const pageOrders = visibleOrders.slice((page - 1) * 20, page * 20);
+  useEffect(() => setPage(1), [query, activeStatus]);
+  useEffect(() => setPage(current => Math.min(current, Math.max(1, Math.ceil(visibleOrders.length / 20)))), [visibleOrders.length]);
   const todayKey = localDateKey(new Date());
   const todayRevenue = summary?.revenue_today ?? summary?.today_revenue ?? orders
-    .filter((order) => localDateKey(order.created_at || order.date || order.order_date) === todayKey)
+    .filter((order) => orderStatus(order) !== "cancelled" && localDateKey(order.created_at || order.date || order.order_date) === todayKey)
     .reduce((total, order) => total + Number(order.total || order.total_amount || order.amount || 0), 0);
   const pendingCount = summary?.pending_count ?? orders.filter((order) => orderStatus(order) === 'pending').length;
   const shippingCount = summary?.shipping_count ?? orders.filter((order) => ['processing', 'shipped'].includes(orderStatus(order))).length;
@@ -196,22 +208,17 @@ export default function OrdersPage() {
     const pendingId = toast.loading('Creating order', 'Sending your order to the backend…');
 
     try {
-      await ordersApi.request({
-        method: 'POST',
-        body: {
+      const body = {
           customer_name: form.customer_name.trim(),
           phone: form.phone.trim(),
           delivery_address: form.address.trim(),
-          items_description: lines.map((line) => `${line.name} x ${line.quantity}`).join(', '),
-          items: lines.map((line) => ({
-            ...(line.product_id ? { product_id: line.product_id } : {}),
-            name: line.name, quantity: line.quantity, unit_price: line.price,
-          })),
+          items: lines.map(line => line.product_id ? { product_id: line.product_id, quantity: line.quantity } : { name: line.name, quantity: line.quantity, unit_price: line.price }),
           notes: form.notes.trim(),
-          total: calculatedTotal,
-          currency: 'PKR',
-        },
-      });
+      };
+      const signature = JSON.stringify(body);
+      if (requestKey.current?.signature !== signature) requestKey.current = {signature, key: newRequestKey()};
+      await ordersApi.request({method:'POST', body:{...body, idempotency_key:requestKey.current.key}});
+      requestKey.current = null;
       setForm(emptyForm);
       setLines([]);
       setIsOpen(false);
@@ -227,31 +234,36 @@ export default function OrdersPage() {
     }
   };
 
-  const updateOrderStatus = async (order, nextStatus) => {
-    const id = orderId(order);
-    if (!id || statusUpdatingId || nextStatus === orderStatus(order)) return;
-    setStatusUpdatingId(id);
-    const pendingId = toast.loading('Updating order', `Changing status to ${nextStatus}…`);
+  const openDetails = async (order) => {
+    setDetailError('');
     try {
-      await ordersApi.request({ method: 'PATCH', id, body: { status: nextStatus } });
-      setOrders((current) => current.map((item) => orderId(item) === id ? { ...item, status: nextStatus } : item));
-      toast.update(pendingId, 'success', 'Order status updated', `Status changed to ${nextStatus}.`);
-    } catch (error) {
-      toast.update(pendingId, 'error', 'Status update failed', error?.message || 'Please try again.');
-    } finally {
-      setStatusUpdatingId('');
-    }
+      const response = await ordersApi.request({id:orderId(order)});
+      const data = unwrapCommerceRecord(response,'order');
+      const detail = {...data, allowed_transitions: response.allowed_transitions ?? data.allowed_transitions ?? []};
+      setDetails(detail);
+      setDetailForm({notes:detail.notes ?? '', delivery_address:detail.delivery_address ?? '', status:orderStatus(detail)});
+    } catch (error) { toast.error('Order details unavailable',error.message); }
   };
-
+  const saveDetails = async () => {
+    if (!details || statusUpdatingId) return;
+    setStatusUpdatingId(orderId(details)); setDetailError('');
+    try {
+      const body = {expected_version:versionOf(details), notes:detailForm.notes, delivery_address:detailForm.delivery_address};
+      if (detailForm.status !== orderStatus(details)) body.status = detailForm.status;
+      await ordersApi.request({method:'PATCH',id:orderId(details),body});
+      setDetails(null); setCancelOrder(false); toast.success('Order updated'); await loadOrders();
+    } catch (error) { setDetailError(error.message); toast.error('Order update failed',error.message); }
+    finally {setStatusUpdatingId('');}
+  };
   const orderTotal = (order) => {
     const value = order.total ?? order.total_amount ?? order.amount;
-    return value === undefined || value === null || value === '' ? '—' : `PKR ${Number(value).toLocaleString()}`;
+    return value == null || value === '' ? '—' : `${order.currency || ''} ${Number(value).toLocaleString()}`;
   };
   const statusLabel = (value) => orderStatuses.find((item) => item.value === value)?.label || value;
-  const exportOrders = () => downloadCsv('bellbee-orders.csv', csvHeaders, visibleOrders.map((order) => [
-    orderCustomer(order), orderItems(order), order.total ?? order.total_amount ?? order.amount ?? '',
-    orderStatus(order), order.created_at || order.date || order.order_date || '',
-  ]));
+  const exportOrders = async () => {
+    try { downloadServerCsv(await ordersApi.request({action:'export',csv:true}), 'bellbee-orders.csv'); toast.success('Orders exported'); }
+    catch(error) { toast.error('Export failed',error.message); }
+  };
 
   return (
     <div className="bb-orders-premium">
@@ -261,25 +273,26 @@ export default function OrdersPage() {
         description="Follow every sale from the first request to delivery."
         actions={<>
           <button type="button" className="dp-secondary-button" onClick={() => loadOrders({ notify: true })} disabled={isLoading}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className="dp-secondary-button" onClick={exportOrders} disabled={!visibleOrders.length}><Download size={14} /> Export</button>
+          <button type="button" className="dp-secondary-button" onClick={exportOrders} disabled={isLoading}><Download size={14} /> Export all</button>
           <button type="button" className="dp-primary-button" onClick={openEditor}><Plus size={15} /> Create Order</button>
         </>}
       />
       {loadError && <div className="dp-inline-notice dp-api-error" role="alert">{loadError}</div>}
       <StatGrid columns={4}>
-        <StatCard label="Revenue Today" value={isLoading ? '—' : `PKR ${Number(todayRevenue || 0).toLocaleString()}`} icon={ShoppingBag} />
-        <StatCard label="Pending" value={isLoading ? '—' : Number(pendingCount || 0)} icon={Clock3} accent="yellow" />
-        <StatCard label="Shipping" value={isLoading ? '—' : Number(shippingCount || 0)} icon={Truck} accent="lavender" />
-        <StatCard label="Delivered" value={isLoading ? '—' : Number(deliveredCount || 0)} icon={CheckCircle2} accent="green" />
+        <StatCard label="Revenue Today" value={isLoading || (serverTotal > orders.length && summary?.revenue_today == null && summary?.today_revenue == null) ? '—' : `${summary?.currency || orders[0]?.currency || ''} ${Number(todayRevenue || 0).toLocaleString()}`} icon={ShoppingBag} />
+        <StatCard label="Pending" value={isLoading || (serverTotal > orders.length && summary?.pending_count == null) ? '—' : Number(pendingCount || 0)} icon={Clock3} accent="yellow" />
+        <StatCard label="Shipping" value={isLoading || (serverTotal > orders.length && summary?.shipping_count == null) ? '—' : Number(shippingCount || 0)} icon={Truck} accent="lavender" />
+        <StatCard label="Delivered" value={isLoading || (serverTotal > orders.length && summary?.delivered_count == null) ? '—' : Number(deliveredCount || 0)} icon={CheckCircle2} accent="green" />
       </StatGrid>
       <Panel className="dp-orders-panel">
         <div className="bb-orders-section-heading"><div><span>ORDER ACTIVITY</span><h2>Latest customer orders</h2></div><span>{visibleOrders.length} orders</span></div>
         <label className="dp-search-input dp-orders-search"><Search size={16} /><input type="search" value={query} onChange={(event) => updateParam('q', event.target.value)} placeholder="Search customer name or phone…" /></label>
         <Tabs items={orderStatuses.map((item) => item.label)} active={statusLabel(activeStatus)} onChange={(label) => updateParam('status', orderStatuses.find((item) => item.label === label)?.value || 'all')} />
+        {serverTotal != null && serverTotal > orders.length && <p className="dp-form-note">Showing {orders.length} returned records of {serverTotal}. Server list pagination parameters were not supplied in the API guide.</p>}
         {isLoading && !orders.length ? <div className="dp-api-empty-state">Loading orders…</div> : visibleOrders.length ? (
           <div className="bb-orders-table-scroll"><div className="dp-data-list dp-orders-table">
             <div className="dp-data-list-heading"><span>Customer</span><span>Items</span><span>Total</span><span>Status</span><span>Date</span><span>Actions</span></div>
-            {visibleOrders.map((order) => {
+            {pageOrders.map((order) => {
               const id = orderId(order);
               const status = orderStatus(order);
               return (
@@ -289,9 +302,7 @@ export default function OrdersPage() {
                   <strong>{orderTotal(order)}</strong>
                   <span className={`dp-status-pill ${status === 'delivered' ? 'success' : status === 'cancelled' ? 'danger' : status === 'shipped' ? 'info' : 'warning'}`}>{statusLabel(status)}</span>
                   <time>{formatDate(order.created_at || order.date || order.order_date)}</time>
-                  <select aria-label={`Change status for ${orderCustomer(order)}`} value={status} disabled={Boolean(statusUpdatingId)} onChange={(event) => updateOrderStatus(order, event.target.value)}>
-                    {orderStatuses.filter((item) => item.value !== 'all').map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                  </select>
+                  <button type="button" className="dp-text-button" disabled={!id} onClick={() => openDetails(order)}>View / Update</button>
                 </div>
               );
             })}
@@ -299,7 +310,16 @@ export default function OrdersPage() {
         ) : loadError ? <div className="dp-api-empty-state"><ShoppingBag size={22} /><strong>Orders couldn't be loaded</strong><p>Check your connection and refresh.</p></div>
           : query || activeStatus !== 'all' ? <EmptyState icon={Search} title="No matching orders" description="Try changing the search or status filter." buttonText="Clear filters" onAction={clearFilters} />
             : <EmptyState icon={ShoppingBag} title="No orders yet" description="Orders placed in chat will appear here. You can also create one manually." buttonText="Add order" onAction={openEditor} />}
+        <DashboardPagination page={page} total={visibleOrders.length} onChange={setPage} disabled={isLoading} />
       </Panel>
+      {details && <Modal title={`Order ${details.order_number || orderId(details)}`} error={detailError} onClose={() => !statusUpdatingId && setDetails(null)} footer={<><button type="button" className="dp-secondary-button" disabled={!!statusUpdatingId} onClick={() => setDetails(null)}>Close</button><button type="button" className="dp-primary-button" disabled={!!statusUpdatingId} onClick={() => detailForm.status === 'cancelled' && orderStatus(details) !== 'cancelled' ? setCancelOrder(true) : saveDetails()}>Save changes</button></>}>
+        <p>{orderCustomer(details)} · {details.phone || '—'}</p><p>{orderItems(details)}</p><p>Total: {orderTotal(details)}</p>
+        <FormField label="Delivery address"><FieldTextarea value={detailForm.delivery_address} onChange={e => setDetailForm(f=>({...f,delivery_address:e.target.value}))} /></FormField>
+        <FormField label="Notes"><FieldTextarea value={detailForm.notes} onChange={e => setDetailForm(f=>({...f,notes:e.target.value}))} /></FormField>
+        <FormField label="Status"><select value={detailForm.status} onChange={e => setDetailForm(f=>({...f,status:e.target.value}))}>{[...new Set([orderStatus(details), ...(Array.isArray(details.allowed_transitions) ? details.allowed_transitions.filter(v=>typeof v==='string') : [])])].map(v=><option key={v} value={v}>{statusLabel(v)}</option>)}</select></FormField>
+      </Modal>}
+      {cancelOrder && <ConfirmAction title="Cancel order?" description="Unfulfilled stock will be restored by the backend." busy={!!statusUpdatingId} error={detailError} onClose={()=>setCancelOrder(false)} onConfirm={saveDetails} />}
+      {removeIndex !== null && <ConfirmAction title="Remove item?" onClose={()=>setRemoveIndex(null)} onConfirm={()=>{setLines(items=>items.filter((_,i)=>i!==removeIndex));setRemoveIndex(null);}} />}
 
       {isOpen && (
         <Modal title="Create order" description="Add an order to your business records." error={formError} onClose={() => { if (!isSaving) setIsOpen(false); }} footer={<>
@@ -316,19 +336,19 @@ export default function OrdersPage() {
                 <FormField label="Search catalogue / choose a product"><FieldInput list="order-catalog-options" value={itemDraft.name} placeholder="Choose a product or type custom item" onChange={(event) => {
                   const name = event.target.value;
                   const match = catalog.find((product) => product.name === name);
-                  setItemDraft((current) => ({ ...current, name, product_id: match ? String(match.id || match.product_id) : '', price: match?.price != null ? String(match.price) : current.price }));
+                  setItemDraft((current) => ({ ...current, name, product_id: match ? String(match.id || match.product_id) : '', price: match?.price != null ? String(match.price) : "" }));
                 }} /><datalist id="order-catalog-options">{catalog.map((product) => <option key={product.id || product.product_id} value={product.name} />)}</datalist></FormField>
               )}
               <div className="dp-order-item-grid">
                 <FormField label="Custom item / product name"><FieldInput value={itemDraft.name} placeholder="Item name" onChange={(event) => { setItemDraft((current) => ({ ...current, name: event.target.value, product_id: '' })); setLineError(''); }} /></FormField>
-                <FormField label="Unit price (PKR)"><FieldInput type="number" min="0" step="0.01" value={itemDraft.price} onChange={(event) => { setItemDraft((current) => ({ ...current, price: event.target.value })); setLineError(''); }} /></FormField>
+                <FormField label="Unit price (workspace currency)"><FieldInput type="number" min="0" step="0.01" value={itemDraft.price} disabled={!!itemDraft.product_id} onChange={(event) => { setItemDraft((current) => ({ ...current, price: event.target.value })); setLineError(''); }} /></FormField>
                 <FormField label="Quantity"><FieldInput type="number" min="1" step="1" value={itemDraft.quantity} onChange={(event) => { setItemDraft((current) => ({ ...current, quantity: event.target.value })); setLineError(''); }} /></FormField>
                 <button type="button" className="dp-secondary-button" onClick={addLine}><Plus size={14} /> Add item</button>
               </div>
               {(lineError || fieldErrors.items) && <small className="dp-field-error" role="alert">{lineError || fieldErrors.items}</small>}
-              {lines.map((line, index) => <div className="dp-order-item-row" key={`${line.name}-${index}`}><span>{line.name} × {line.quantity}</span><strong>PKR {(line.price * line.quantity).toLocaleString()}</strong><button type="button" className="dp-text-button" onClick={() => setLines((current) => current.filter((_, i) => i !== index))}>Remove</button></div>)}
+              {lines.map((line, index) => <div className="dp-order-item-row" key={`${line.name}-${index}`}><span>{line.name} × {line.quantity}</span><strong>{(line.price * line.quantity).toLocaleString()}</strong><button type="button" className="dp-text-button" onClick={() => setRemoveIndex(index)}>Remove</button></div>)}
             </div>
-            <div className="dp-form-full dp-order-calculated-total"><strong>Total</strong><strong>PKR {calculatedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+            <div className="dp-form-full dp-order-calculated-total"><strong>Estimated total (server confirms price)</strong><strong>{calculatedTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
             <FormField label="Notes" error={fieldErrors.notes}><FieldInput value={form.notes} onChange={(event) => updateForm('notes', event.target.value)} /></FormField>
           </form>
         </Modal>

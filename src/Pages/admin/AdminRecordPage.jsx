@@ -1,3 +1,4 @@
+import AdminCommerceSummary from "./AdminCommerceSummary";
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, ShieldCheck } from 'lucide-react';
 import { AdminPageHeader, AdminFeedback, AdminStatus, InfoItem, useAdminResource, formatDate, getName, valueOrDash } from '../../components/admin/AdminUI';
@@ -43,6 +44,7 @@ export default function AdminRecordPage({ type }) {
       <button type="button" className="bb-admin-btn bb-admin-btn-light" onClick={reload}><RefreshCw size={15}/> Refresh</button>
     </AdminPageHeader>
     <AdminFeedback loading={loading} error={error} onRetry={reload} empty={!record} emptyTitle="Record unavailable" emptyDescription="Check your platform admin API or resource identifier."/>
+    {type === "businesses" && <AdminCommerceSummary workspaceId={record?.workspace_id || recordId}/> }
     {!loading && !error && record && <div className="bb-admin-detail-columns">
       <div><section className="dp-panel bb-admin-panel"><div className="bb-admin-panel-heading"><h2>{isConversation ? 'Visitor & conversation' : isLead ? 'Lead profile' : 'Workspace profile'}</h2><AdminStatus value={record.status}/></div>
         <div className="bb-admin-details-grid">{fields.map(([label, value]) => <InfoItem key={label} label={label} value={value}/>)}</div>

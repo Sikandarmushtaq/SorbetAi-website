@@ -628,25 +628,29 @@ export default function SignUp() {
                     required
                   />
 
-                  <span>
-                    I agree to the{' '}
-                    <a
-                      href="https://cybersol360.com/terms-conditions/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Terms of Service
-                    </a>{' '}
-                    and{' '}
-                    <a
-                      href="https://cybersol360.com/privacy-policy/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Privacy Policy
-                    </a>
-                    .
-                  </span>
+           <span>
+  I agree to the{" "}
+
+  <Link
+    to="/terms-of-service"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    Terms of Service
+  </Link>
+
+  {" "}and{" "}
+
+  <Link
+    to="/privacy-policy"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    Privacy Policy
+  </Link>
+
+  .
+</span>
                 </label>
 
                 <div className="signup-tips-row">

@@ -1,0 +1,1113 @@
+/* ==========================================
+   BELLBEE — TERMS OF SERVICE
+   ========================================== */
+
+.bbterms-page {
+  --terms-green: var(--fg, #10372a);
+  --terms-cream: var(--bg, #f3ede1);
+  --terms-white: var(--white, #fffaf0);
+  --terms-coral: var(--coral, #ff7a59);
+  --terms-lavender: var(--lavender, #cdbdff);
+  --terms-yellow: var(--yellow, #f4c95d);
+
+  --terms-sidebar-top: 105px;
+  --terms-scroll-offset: 115px;
+
+  position: relative;
+  isolation: isolate;
+
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100vh;
+
+  background: var(--terms-cream);
+  color: var(--terms-green);
+
+  font-family: "Bricolage Grotesque",
+    system-ui,
+    sans-serif;
+}
+
+.bbterms-page *,
+.bbterms-page *::before,
+.bbterms-page *::after {
+  box-sizing: border-box;
+}
+
+.bbterms-page a:focus-visible,
+.bbterms-page summary:focus-visible {
+  outline: 2px solid var(--terms-green);
+  outline-offset: 3px;
+}
+
+/* ==========================================
+   CONTAINED ANIMATED BACKGROUND
+
+   Each blob has its own independent zone.
+   Blobs cannot overlap adjacent zones.
+   ========================================== */
+
+.bbterms-background {
+  position: absolute;
+
+  inset: 0;
+  z-index: -1;
+
+  width: 100%;
+
+  pointer-events: none;
+  overflow: clip;
+}
+
+.bbterms-blob-stage {
+  position: sticky;
+  top: 0;
+
+  display: grid;
+
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
+
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+
+  overflow: hidden;
+}
+
+.bbterms-blob-zone {
+  position: relative;
+
+  width: 100%;
+  height: 100%;
+
+  min-width: 0;
+
+  overflow: hidden;
+}
+
+/* ==========================================
+   COMMON BLOB STYLES
+   ========================================== */
+
+.bbterms-blob {
+  position: absolute;
+
+  left: 50%;
+  top: var(--blob-position, 50%);
+
+  width: min(76%, 38vh, 420px);
+  aspect-ratio: 1 / 1;
+
+  pointer-events: none;
+
+  border-radius:
+    62% 38% 55% 45% /
+    48% 58% 42% 52%;
+
+  transform: translate(-50%, -50%);
+
+  will-change: transform, border-radius;
+
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* ==========================================
+   YELLOW BLOB — LEFT ZONE
+   ========================================== */
+
+.bbterms-blob-yellow {
+  --blob-position: 63%;
+
+  background: var(--terms-yellow);
+
+  width: min(76%, 34vh, 360px);
+
+  opacity: 0.62;
+
+  animation-name: bbtermsYellowMotion;
+  animation-duration: 18s;
+  animation-delay: -3s;
+}
+
+/* ==========================================
+   CORAL BLOB — CENTER ZONE
+   ========================================== */
+
+.bbterms-blob-coral {
+  --blob-position: 72%;
+
+  background: var(--terms-coral);
+
+  width: min(65%, 27vh, 280px);
+
+  opacity: 0.24;
+
+  animation-name: bbtermsCoralMotion;
+  animation-duration: 23s;
+  animation-delay: -8s;
+}
+
+/* ==========================================
+   LAVENDER BLOB — RIGHT ZONE
+   ========================================== */
+
+.bbterms-blob-lavender {
+  --blob-position: 35%;
+
+  background: var(--terms-lavender);
+
+  width: min(76%, 38vh, 420px);
+
+  opacity: 0.72;
+
+  animation-name: bbtermsLavenderMotion;
+  animation-duration: 16s;
+  animation-delay: -5s;
+}
+
+/* ==========================================
+   YELLOW BLOB ANIMATION
+   ========================================== */
+
+@keyframes bbtermsYellowMotion {
+  0%,
+  100% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(-8%, 4%, 0);
+
+    border-radius:
+      54% 46% 60% 40% /
+      41% 60% 40% 59%;
+  }
+
+  25% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(5%, -12%, 0);
+
+    border-radius:
+      40% 60% 44% 56% /
+      58% 42% 58% 42%;
+  }
+
+  50% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(9%, -20%, 0);
+
+    border-radius:
+      60% 40% 35% 65% /
+      50% 58% 42% 50%;
+  }
+
+  75% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(-5%, 8%, 0);
+
+    border-radius:
+      45% 55% 58% 42% /
+      63% 37% 63% 37%;
+  }
+}
+
+/* ==========================================
+   CORAL BLOB ANIMATION
+   ========================================== */
+
+@keyframes bbtermsCoralMotion {
+  0%,
+  100% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(0, 0, 0);
+
+    border-radius:
+      50% 50% 60% 40% /
+      60% 40% 60% 40%;
+  }
+
+  25% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(-10%, -18%, 0);
+
+    border-radius:
+      65% 35% 48% 52% /
+      42% 60% 40% 58%;
+  }
+
+  50% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(10%, -32%, 0);
+
+    border-radius:
+      38% 62% 58% 42% /
+      58% 40% 60% 42%;
+  }
+
+  75% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(-7%, -10%, 0);
+
+    border-radius:
+      56% 44% 37% 63% /
+      48% 58% 42% 52%;
+  }
+}
+
+/* ==========================================
+   LAVENDER BLOB ANIMATION
+   ========================================== */
+
+@keyframes bbtermsLavenderMotion {
+  0%,
+  100% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(6%, -10%, 0);
+
+    border-radius:
+      62% 38% 55% 45% /
+      48% 58% 42% 52%;
+  }
+
+  25% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(-9%, 10%, 0);
+
+    border-radius:
+      48% 52% 36% 64% /
+      57% 43% 57% 43%;
+  }
+
+  50% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(8%, 24%, 0);
+
+    border-radius:
+      38% 62% 61% 39% /
+      43% 60% 40% 57%;
+  }
+
+  75% {
+    transform:
+      translate(-50%, -50%)
+      translate3d(-4%, 6%, 0);
+
+    border-radius:
+      58% 42% 48% 52% /
+      64% 38% 62% 36%;
+  }
+}
+
+/* ==========================================
+   COMPACT PAGE HEADING
+   ========================================== */
+
+.bbterms-hero {
+  position: relative;
+  z-index: 1;
+
+  width: 100%;
+
+  padding: 44px 6vw 36px;
+
+  background: transparent;
+}
+
+.bbterms-hero-inner {
+  width: 100%;
+  max-width: 1240px;
+
+  margin: 0 auto;
+
+  text-align: center;
+}
+
+.bbterms-hero h1 {
+  margin: 0 0 18px;
+
+  color: var(--terms-green);
+
+  font-size: clamp(38px, 5vw, 72px);
+  font-weight: 800;
+
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+}
+
+.bbterms-hero h1 em {
+  color: var(--terms-coral);
+
+  font-family: "Newsreader", Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+}
+
+/* ==========================================
+   LAST UPDATED
+   ========================================== */
+
+.bbterms-date {
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+
+  gap: 7px;
+
+  margin: 0;
+
+  color: var(--terms-green);
+
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bbterms-date svg {
+  flex-shrink: 0;
+}
+
+.bbterms-date time {
+  font-weight: 800;
+}
+
+/* ==========================================
+   MAIN TERMS LAYOUT
+   ========================================== */
+
+.bbterms-layout {
+  position: relative;
+  z-index: 1;
+
+  display: grid;
+
+  grid-template-columns:
+    minmax(240px, 290px)
+    minmax(0, 1fr);
+
+  align-items: start;
+
+  gap: clamp(24px, 3vw, 45px);
+
+  width: 88%;
+  max-width: 1240px;
+
+  margin: 0 auto;
+  padding: 12px 0 80px;
+
+  background: transparent;
+}
+
+/* ==========================================
+   STICKY LEFT SIDEBAR
+   ========================================== */
+
+.bbterms-sidebar {
+  position: sticky;
+
+  top: var(--terms-sidebar-top);
+
+  min-width: 0;
+
+  align-self: start;
+}
+
+/* ==========================================
+   TABLE OF CONTENTS CONTAINER
+   ========================================== */
+
+.bbterms-toc {
+  position: relative;
+
+  padding: 21px;
+
+  background: rgba(255, 250, 240, 0.55);
+
+  border: 1px solid rgba(16, 55, 42, 0.12);
+
+  border-radius:
+    24px 24px 24px 8px;
+
+  box-shadow: none;
+
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ==========================================
+   DESKTOP SIDEBAR SCROLL
+   ========================================== */
+
+.bbterms-desktop-toc {
+  max-height: calc(
+    100vh - var(--terms-sidebar-top) - 20px
+  );
+
+  max-height: calc(
+    100dvh - var(--terms-sidebar-top) - 20px
+  );
+
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  overscroll-behavior: contain;
+
+  scrollbar-width: thin;
+
+  scrollbar-color:
+    var(--terms-lavender)
+    transparent;
+}
+
+.bbterms-desktop-toc::-webkit-scrollbar {
+  width: 5px;
+}
+
+.bbterms-desktop-toc::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bbterms-desktop-toc::-webkit-scrollbar-thumb {
+  background: var(--terms-lavender);
+
+  border-radius: 20px;
+}
+
+.bbterms-desktop-toc::-webkit-scrollbar-thumb:hover {
+  background: var(--terms-green);
+}
+
+/* ==========================================
+   SIDEBAR HEADING
+   ========================================== */
+
+.bbterms-toc h2 {
+  display: flex;
+
+  align-items: center;
+
+  gap: 9px;
+
+  margin: 0 0 14px;
+
+  color: var(--terms-green);
+
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.bbterms-toc h2 svg {
+  flex-shrink: 0;
+}
+
+/* ==========================================
+   SIDEBAR LINKS
+   ========================================== */
+
+.bbterms-toc-list {
+  list-style: none;
+
+  margin: 0;
+  padding: 0;
+}
+
+.bbterms-toc-list li {
+  margin: 0;
+  padding: 2px 0;
+}
+
+.bbterms-toc-list li + li {
+  border-top:
+    1px solid rgba(16, 55, 42, 0.07);
+}
+
+.bbterms-toc-link {
+  position: relative;
+
+  display: flex;
+
+  align-items: baseline;
+
+  gap: 10px;
+
+  width: 100%;
+
+  padding: 10px 9px;
+
+  border-radius: 9px;
+
+  color: var(--terms-green);
+
+  text-decoration: none;
+
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease;
+}
+
+.bbterms-toc-number {
+  flex-shrink: 0;
+
+  min-width: 16px;
+
+  color: inherit;
+
+  font-size: 11px;
+  font-weight: 800;
+
+  opacity: 0.65;
+
+  transition:
+    color 0.22s ease,
+    opacity 0.22s ease;
+}
+
+.bbterms-toc-title {
+  flex: 1;
+
+  min-width: 0;
+
+  color: inherit;
+
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================
+   SIDEBAR HOVER
+   ========================================== */
+
+.bbterms-toc-link:not(.is-active):hover {
+  background: var(--terms-lavender);
+
+  color: var(--terms-green);
+}
+
+.bbterms-toc-link:not(.is-active):hover
+.bbterms-toc-number {
+  opacity: 1;
+}
+
+/* ==========================================
+   ACTIVE SECTION TAB
+
+   Automatically applied by Scroll Spy.
+   ========================================== */
+
+.bbterms-toc-link.is-active,
+.bbterms-toc-link.is-active:hover {
+  background: var(--terms-green);
+
+  color: var(--terms-white);
+}
+
+.bbterms-toc-link.is-active::before {
+  content: "";
+
+  position: absolute;
+
+  left: 0;
+  top: 50%;
+
+  width: 3px;
+  height: 58%;
+
+  min-height: 12px;
+
+  border-radius: 10px;
+
+  background: var(--terms-coral);
+
+  transform: translateY(-50%);
+}
+
+.bbterms-toc-link.is-active
+.bbterms-toc-number {
+  color: var(--terms-yellow);
+
+  opacity: 1;
+}
+
+.bbterms-toc-link.is-active
+.bbterms-toc-title {
+  color: var(--terms-white);
+}
+
+.bbterms-toc-link.is-active:focus-visible {
+  outline-color: var(--terms-coral);
+}
+
+/* ==========================================
+   MOBILE TABLE OF CONTENTS
+   ========================================== */
+
+.bbterms-mobile-toc {
+  display: none;
+}
+
+.bbterms-mobile-toc summary {
+  cursor: pointer;
+
+  color: var(--terms-green);
+
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.bbterms-mobile-heading {
+  display: inline-flex;
+
+  align-items: center;
+
+  gap: 8px;
+}
+
+.bbterms-mobile-current {
+  display: block;
+
+  margin: 8px 0 0 18px;
+
+  color: var(--terms-green);
+
+  font-size: 12px;
+  font-weight: 600;
+
+  line-height: 1.5;
+
+  opacity: 0.8;
+}
+
+.bbterms-mobile-toc[open] summary {
+  margin-bottom: 14px;
+}
+
+.bbterms-mobile-toc nav {
+  max-height: 45vh;
+  max-height: 45dvh;
+
+  overflow-y: auto;
+
+  overscroll-behavior: contain;
+
+  scrollbar-width: thin;
+
+  scrollbar-color:
+    var(--terms-lavender)
+    transparent;
+}
+
+/* ==========================================
+   RIGHT SIDE TERMS DOCUMENT
+
+   Transparent background to keep all
+   animated blobs visible behind the text.
+   ========================================== */
+
+.bbterms-document {
+  position: relative;
+
+  width: 100%;
+  min-width: 0;
+
+  padding: clamp(24px, 4.2vw, 62px);
+
+  background: transparent;
+
+  border:
+    1px solid rgba(16, 55, 42, 0.12);
+
+  border-radius:
+    34px 34px 34px 10px;
+
+  box-shadow: none;
+
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ==========================================
+   LEGAL SECTIONS
+   ========================================== */
+
+.bbterms-section {
+  position: relative;
+
+  padding: 27px 0;
+
+  scroll-margin-top:
+    var(--terms-scroll-offset);
+
+  background: transparent;
+
+  border-bottom:
+    1px solid rgba(16, 55, 42, 0.12);
+}
+
+.bbterms-section:first-child {
+  padding-top: 0;
+}
+
+.bbterms-section-heading {
+  display: flex;
+
+  align-items: flex-start;
+
+  gap: 13px;
+
+  margin-bottom: 14px;
+}
+
+/* ==========================================
+   SECTION NUMBER BADGES
+   ========================================== */
+
+.bbterms-number {
+  display: grid;
+
+  place-items: center;
+
+  flex: 0 0 34px;
+
+  height: 34px;
+
+  background: var(--terms-lavender);
+
+  color: var(--terms-green);
+
+  border-radius:
+    11px 11px 11px 4px;
+
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bbterms-section:nth-child(3n + 2)
+.bbterms-number {
+  background: var(--terms-yellow);
+}
+
+.bbterms-section:nth-child(3n)
+.bbterms-number {
+  background: var(--terms-coral);
+}
+
+/* ==========================================
+   SECTION HEADINGS
+   ========================================== */
+
+.bbterms-section h2 {
+  margin: 3px 0 0;
+
+  color: var(--terms-green);
+
+  font-size: clamp(21px, 2vw, 28px);
+  font-weight: 800;
+
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================
+   LEGAL CONTENT
+   ========================================== */
+
+.bbterms-section p {
+  margin: 0;
+
+  color: var(--terms-green);
+
+  font-size: 16px;
+  font-weight: 400;
+
+  line-height: 1.85;
+
+  overflow-wrap: anywhere;
+}
+
+.bbterms-section p a {
+  color: var(--terms-green);
+
+  font-weight: 700;
+
+  text-decoration: underline;
+
+  text-decoration-color:
+    var(--terms-coral);
+
+  text-underline-offset: 3px;
+
+  transition:
+    text-decoration-color 0.2s ease;
+}
+
+.bbterms-section p a:hover {
+  text-decoration-color:
+    var(--terms-green);
+
+  text-decoration-thickness: 2px;
+}
+
+/* ==========================================
+   DOCUMENT BOTTOM
+   ========================================== */
+
+.bbterms-bottom {
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 14px;
+
+  padding-top: 28px;
+
+  color: var(--terms-green);
+
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bbterms-bottom a {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 8px;
+
+  padding: 12px 18px;
+
+  background: var(--terms-green);
+
+  color: var(--terms-white);
+
+  border-radius: 100px;
+
+  text-decoration: none;
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.bbterms-bottom a:hover {
+  background: var(--terms-coral);
+
+  color: var(--terms-green);
+
+  transform: translateY(-2px);
+}
+
+/* ==========================================
+   TABLET RESPONSIVENESS
+   ========================================== */
+
+@media (max-width: 900px) {
+  .bbterms-page {
+    --terms-scroll-offset: 105px;
+  }
+
+  .bbterms-hero {
+    padding: 38px 5vw 30px;
+  }
+
+  .bbterms-layout {
+    grid-template-columns: minmax(0, 1fr);
+
+    width: 90%;
+
+    gap: 20px;
+  }
+
+  .bbterms-sidebar {
+    position: static;
+  }
+
+  .bbterms-desktop-toc {
+    display: none;
+  }
+
+  .bbterms-mobile-toc {
+    display: block;
+  }
+
+  .bbterms-blob-yellow {
+    opacity: 0.48;
+  }
+
+  .bbterms-blob-lavender {
+    opacity: 0.55;
+  }
+
+  .bbterms-blob-coral {
+    opacity: 0.20;
+  }
+}
+
+/* ==========================================
+   MOBILE RESPONSIVENESS
+   ========================================== */
+
+@media (max-width: 650px) {
+  .bbterms-hero {
+    padding: 30px 5vw 25px;
+  }
+
+  .bbterms-hero h1 {
+    margin-bottom: 12px;
+
+    font-size: clamp(34px, 9vw, 48px);
+  }
+
+  .bbterms-date {
+    font-size: 12px;
+  }
+
+  .bbterms-date svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .bbterms-layout {
+    width: 92%;
+
+    padding: 8px 0 42px;
+
+    gap: 16px;
+  }
+
+  .bbterms-toc {
+    padding: 17px;
+  }
+
+  .bbterms-toc-link {
+    padding: 11px 10px;
+
+    font-size: 13px;
+  }
+
+  .bbterms-document {
+    padding: 23px 19px;
+
+    border-radius:
+      24px 24px 24px 8px;
+  }
+
+  .bbterms-section {
+    padding: 23px 0;
+  }
+
+  .bbterms-section-heading {
+    gap: 10px;
+  }
+
+  .bbterms-section h2 {
+    font-size: 21px;
+  }
+
+  .bbterms-section p {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+
+  .bbterms-number {
+    flex-basis: 30px;
+
+    height: 30px;
+
+    font-size: 11px;
+  }
+
+  /* Independent mobile blob zones */
+
+  .bbterms-blob-yellow {
+    --blob-position: 55%;
+
+    width: min(76%, 24vh, 180px);
+
+    opacity: 0.45;
+  }
+
+  .bbterms-blob-coral {
+    --blob-position: 76%;
+
+    width: min(65%, 20vh, 150px);
+
+    opacity: 0.18;
+  }
+
+  .bbterms-blob-lavender {
+    --blob-position: 30%;
+
+    width: min(76%, 26vh, 210px);
+
+    opacity: 0.50;
+  }
+
+  .bbterms-bottom {
+    justify-content: center;
+
+    text-align: center;
+  }
+}
+
+/* ==========================================
+   SMALL MOBILE SCREENS
+   ========================================== */
+
+@media (max-width: 360px) {
+  .bbterms-document {
+    padding: 20px 14px;
+  }
+
+  .bbterms-hero h1 {
+    font-size: 32px;
+  }
+
+  .bbterms-section h2 {
+    font-size: 19px;
+  }
+
+  .bbterms-section p {
+    font-size: 14px;
+  }
+}
+
+/* ==========================================
+   ACCESSIBILITY — REDUCED MOTION
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .bbterms-page *,
+  .bbterms-page *::before,
+  .bbterms-page *::after {
+    animation: none !important;
+    transition: none !important;
+
+    scroll-behavior: auto !important;
+
+    will-change: auto !important;
+  }
+
+  .bbterms-blob {
+    transform: translate(-50%, -50%);
+  }
+}

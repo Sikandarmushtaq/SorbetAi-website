@@ -1,19 +1,44 @@
 import axios from 'axios';
 
-import { API_BASE_URL, API_ORIGIN, AUTH_PATHS, CURRENT_WORKSPACE_PATH, PUBLIC_AUTH_PATHS } from './apiConfig';
+import {
+  API_BASE_URL,
+  API_ORIGIN,
+  AUTH_PATHS,
+  CURRENT_WORKSPACE_PATH,
+  PUBLIC_AUTH_PATHS,
+} from './apiConfig';
 
 // ngrok free endpoints may return a browser warning instead of JSON.
 // This header is added only for ngrok hosts, not for other production origins.
 const IS_NGROK_BACKEND = (() => {
   try {
     const host = new URL(API_ORIGIN).hostname.toLowerCase();
-    return ['.ngrok-free.app', '.ngrok.app', '.ngrok.io'].some((suffix) => host.endsWith(suffix));
+
+    return [
+      '.ngrok-free.app',
+      '.ngrok.app',
+      '.ngrok.io',
+    ].some((suffix) => host.endsWith(suffix));
   } catch {
     return false;
   }
 })();
-const ACCESS_TOKEN_KEYS = ['bellbee_access_token', 'access_token', 'accessToken'];
-const REFRESH_TOKEN_KEYS = ['bellbee_refresh_token', 'refresh_token', 'refreshToken'];
+
+const ACCESS_TOKEN_KEYS = [
+  'bellbee_access_token',
+  'access_token',
+  'accessToken',
+];
+
+const REFRESH_TOKEN_KEYS = [
+  'bellbee_refresh_token',
+  'refresh_token',
+  'refreshToken',
+];
+
+/* ==========================================
+   ENVIRONMENT RESOURCE PATHS
+   ========================================== */
 
 const RESOURCE_PATHS = {
   customers: process.env.REACT_APP_API_CUSTOMERS_PATH,
@@ -62,9 +87,20 @@ const RESOURCE_PATHS = {
   analytics: process.env.REACT_APP_API_ANALYTICS_PATH,
 };
 
+/* ==========================================
+   CUSTOM API ERROR
+   ========================================== */
+
 export class DashboardApiError extends Error {
-  constructor(message, code = 'DASHBOARD_API_ERROR', status = 0, endpoint = '', errors = null) {
+  constructor(
+    message,
+    code = 'DASHBOARD_API_ERROR',
+    status = 0,
+    endpoint = '',
+    errors = null
+  ) {
     super(message);
+
     this.name = 'DashboardApiError';
     this.code = code;
     this.status = status;
@@ -73,56 +109,132 @@ export class DashboardApiError extends Error {
   }
 }
 
-// One Axios transport for auth, dashboard resources and uploads. We manage 401
-// refresh here rather than in a response interceptor to preserve token locking.
-const http = axios.create({ baseURL: API_ORIGIN, validateStatus: () => true });
+/* ==========================================
+   CENTRAL AXIOS INSTANCE
+   ========================================== */
+
+// One Axios transport for auth, dashboard resources and uploads.
+// We manage 401 refresh here rather than in a response interceptor
+// to preserve token locking.
+
+const http = axios.create({
+  baseURL: API_ORIGIN,
+  validateStatus: () => true,
+});
+
 let refreshPromise = null;
 
+/* ==========================================
+   TOKEN STORAGE
+   ========================================== */
+
 function getStorage() {
-  return typeof window !== 'undefined' ? window.localStorage : null;
+  return typeof window !== 'undefined'
+    ? window.localStorage
+    : null;
 }
 
 export function getStoredToken(type = 'access') {
   const storage = getStorage();
+
   if (!storage) return '';
-  const keys = type === 'refresh' ? REFRESH_TOKEN_KEYS : ACCESS_TOKEN_KEYS;
+
+  const keys =
+    type === 'refresh'
+      ? REFRESH_TOKEN_KEYS
+      : ACCESS_TOKEN_KEYS;
+
   for (const key of keys) {
     const value = storage.getItem(key);
+
     if (value) return value;
   }
+
   return '';
 }
 
-export function storeSessionTokens(tokens, { rotated = false } = {}) {
+export function storeSessionTokens(
+  tokens,
+  { rotated = false } = {}
+) {
   const storage = getStorage();
-  if (!storage) throw new DashboardApiError('Browser storage is unavailable.', 'STORAGE_UNAVAILABLE');
-  if (!tokens?.access_token || !tokens?.refresh_token) {
-    throw new DashboardApiError('The authentication response did not include both tokens.', 'TOKENS_MISSING');
+
+  if (!storage) {
+    throw new DashboardApiError(
+      'Browser storage is unavailable.',
+      'STORAGE_UNAVAILABLE'
+    );
   }
 
-  storage.setItem('bellbee_access_token', tokens.access_token);
-  storage.setItem('bellbee_refresh_token', tokens.refresh_token);
-  [...ACCESS_TOKEN_KEYS.slice(1), ...REFRESH_TOKEN_KEYS.slice(1)].forEach((key) => storage.removeItem(key));
-  window.dispatchEvent(new CustomEvent('bellbee:session-updated', { detail: { rotated } }));
+  if (!tokens?.access_token || !tokens?.refresh_token) {
+    throw new DashboardApiError(
+      'The authentication response did not include both tokens.',
+      'TOKENS_MISSING'
+    );
+  }
+
+  storage.setItem(
+    'bellbee_access_token',
+    tokens.access_token
+  );
+
+  storage.setItem(
+    'bellbee_refresh_token',
+    tokens.refresh_token
+  );
+
+  [
+    ...ACCESS_TOKEN_KEYS.slice(1),
+    ...REFRESH_TOKEN_KEYS.slice(1),
+  ].forEach((key) => storage.removeItem(key));
+
+  window.dispatchEvent(
+    new CustomEvent('bellbee:session-updated', {
+      detail: { rotated },
+    })
+  );
 }
 
-export function clearStoredSession(reason = "") {
+export function clearStoredSession(reason = '') {
   const storage = getStorage();
+
   if (!storage) return;
-  [...ACCESS_TOKEN_KEYS, ...REFRESH_TOKEN_KEYS].forEach((key) => storage.removeItem(key));
+
+  [
+    ...ACCESS_TOKEN_KEYS,
+    ...REFRESH_TOKEN_KEYS,
+  ].forEach((key) => storage.removeItem(key));
+
   storage.removeItem('bellbee_user');
   storage.removeItem('bellbee_google_profile');
   storage.removeItem('bellbee_pending_verification_email');
-  window.dispatchEvent(new CustomEvent('bellbee:session-updated', { detail: { reason } }));
+
+  window.dispatchEvent(
+    new CustomEvent('bellbee:session-updated', {
+      detail: { reason },
+    })
+  );
 }
 
 export function isSessionStorageKey(key) {
-  return key === null || ACCESS_TOKEN_KEYS.includes(key) || REFRESH_TOKEN_KEYS.includes(key);
+  return (
+    key === null ||
+    ACCESS_TOKEN_KEYS.includes(key) ||
+    REFRESH_TOKEN_KEYS.includes(key)
+  );
 }
+
+/* ==========================================
+   JWT UTILITIES
+   ========================================== */
 
 export function readJwtPayload(token) {
   try {
-    const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const encoded = token
+      .split('.')[1]
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+
     return JSON.parse(atob(encoded));
   } catch {
     return null;
@@ -131,43 +243,89 @@ export function readJwtPayload(token) {
 
 export function accessTokenExpiry(token) {
   const expiry = readJwtPayload(token)?.exp;
-  return Number.isFinite(expiry) ? expiry * 1000 : null;
+
+  return Number.isFinite(expiry)
+    ? expiry * 1000
+    : null;
 }
 
 export function hasAccessToken() {
   return Boolean(getStoredToken('access'));
 }
 
+/* ==========================================
+   ACCOUNT RESTRICTIONS
+   ========================================== */
+
 function isAccountRestrictionCode(code) {
-  return ['AUTH_403_INACTIVE', 'AUTH_403_SUSPENDED', 'AUTH_403_UNVERIFIED'].includes(code);
+  return [
+    'AUTH_403_INACTIVE',
+    'AUTH_403_SUSPENDED',
+    'AUTH_403_UNVERIFIED',
+  ].includes(code);
 }
 
 function isPublicAuthEndpoint(path) {
   return PUBLIC_AUTH_PATHS.has(path);
 }
 
+/* ==========================================
+   RESPONSE PARSING
+   ========================================== */
+
 function readResponse(response) {
   const value = response.data;
-  if (value === undefined || value === null || value === '') return {};
-  if (typeof value !== 'string') return value;
-  try { return JSON.parse(value); }
-  catch { return { message: value }; }
+
+  if (
+    value === undefined ||
+    value === null ||
+    value === ''
+  ) {
+    return {};
+  }
+
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return { message: value };
+  }
 }
 
-// Privacy: legacy API console logging is intentionally disabled.
-// Do not print request URLs, backend messages, or error objects to the browser console.
+/* ==========================================
+   API LOGGING — DISABLED FOR PRIVACY
+   ========================================== */
+
+// Do not print request URLs, backend messages,
+// or error objects to the browser console.
+
 /*
-function logResponse({ endpoint, method, response, payload }) {
+function logResponse({
+  endpoint,
+  method,
+  response,
+  payload,
+}) {
   const details = {
     method,
     endpoint,
     status: response.status,
-    success: response.status >= 200 && response.status < 300 && payload?.success !== false,
+    success:
+      response.status >= 200 &&
+      response.status < 300 &&
+      payload?.success !== false,
     code: payload?.code || 'UNKNOWN',
     message: payload?.message || '',
   };
-  if (details.success) console.info('[Bellbee API]', details);
-  else console.error('[Bellbee API]', details);
+
+  if (details.success) {
+    console.info('[Bellbee API]', details);
+  } else {
+    console.error('[Bellbee API]', details);
+  }
 }
 
 function logNetworkError(endpoint, method, error) {
@@ -182,405 +340,1123 @@ function logNetworkError(endpoint, method, error) {
 }
 */
 
+/* ==========================================
+   STANDARD BACKEND RESPONSE ENVELOPE
+   ========================================== */
+
 function unwrapResponse(payload, status, endpoint) {
-  if (payload && typeof payload === 'object' && payload.success === false) {
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    payload.success === false
+  ) {
     throw new DashboardApiError(
       payload.message || 'The request could not be completed.',
       payload.code || 'REQUEST_FAILED',
       status,
       endpoint,
-      payload?.errors,
+      payload?.errors
     );
   }
-  return payload && typeof payload === 'object' && 'data' in payload ? payload.data : payload;
+
+  return (
+    payload &&
+    typeof payload === 'object' &&
+    'data' in payload
+  )
+    ? payload.data
+    : payload;
 }
 
-async function refreshSessionToken(rejectedAccessToken = '') {
+/* ==========================================
+   REFRESH TOKEN MANAGEMENT
+   ========================================== */
+
+async function refreshSessionToken(
+  rejectedAccessToken = ''
+) {
   const currentAccessToken = getStoredToken('access');
-  if (currentAccessToken && rejectedAccessToken && currentAccessToken !== rejectedAccessToken) {
+
+  if (
+    currentAccessToken &&
+    rejectedAccessToken &&
+    currentAccessToken !== rejectedAccessToken
+  ) {
     return currentAccessToken;
   }
-  if (refreshPromise) return refreshPromise;
+
+  if (refreshPromise) {
+    return refreshPromise;
+  }
 
   const refreshToken = getStoredToken('refresh');
-  if (!refreshToken) return '';
+
+  if (!refreshToken) {
+    return '';
+  }
 
   const rotate = async () => {
-    // Another tab may have rotated or cleared the session while we waited.
-    if (getStoredToken('refresh') !== refreshToken) return getStoredToken('access');
+    // Another tab may have rotated or cleared
+    // the session while we waited.
+
+    if (getStoredToken('refresh') !== refreshToken) {
+      return getStoredToken('access');
+    }
 
     const endpoint = AUTH_PATHS.refresh;
-    const data = await performRequest(endpoint, {
-      method: 'POST',
-      body: { refresh_token: refreshToken },
-    }, '', false).catch((error) => {
-      if (error.status !== 401) throw error;
-      if (getStoredToken('refresh') === refreshToken) clearStoredSession(error.code === 'REFRESH_TOKEN_INVALID' ? error.code : '');
+
+    const data = await performRequest(
+      endpoint,
+      {
+        method: 'POST',
+        body: {
+          refresh_token: refreshToken,
+        },
+      },
+      '',
+      false
+    ).catch((error) => {
+      if (error.status !== 401) {
+        throw error;
+      }
+
+      if (getStoredToken('refresh') === refreshToken) {
+        clearStoredSession(
+          error.code === 'REFRESH_TOKEN_INVALID'
+            ? error.code
+            : ''
+        );
+      }
+
       return null;
     });
 
-    if (!data || getStoredToken('refresh') !== refreshToken) return getStoredToken('access');
-    storeSessionTokens(data, { rotated: true });
+    if (
+      !data ||
+      getStoredToken('refresh') !== refreshToken
+    ) {
+      return getStoredToken('access');
+    }
+
+    storeSessionTokens(data, {
+      rotated: true,
+    });
+
     return data.access_token;
   };
 
-  // The backend treats reuse of a rotated token as session revocation.
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
-  refreshPromise = (locks ? locks.request('bellbee:refresh-session', rotate) : rotate())
-    .finally(() => { refreshPromise = null; });
+  // The backend treats reuse of a rotated token
+  // as session revocation.
+
+  const locks =
+    typeof navigator !== 'undefined'
+      ? navigator.locks
+      : null;
+
+  refreshPromise = (
+    locks
+      ? locks.request('bellbee:refresh-session', rotate)
+      : rotate()
+  ).finally(() => {
+    refreshPromise = null;
+  });
+
   return refreshPromise;
 }
 
-async function performRequest(path, options, tokenOverride, hasRetried) {
-  if (typeof path !== 'string' || !/^\/(?!\/)/.test(path) || path.includes('\\')) {
-    throw new DashboardApiError('Invalid API endpoint.', 'ENDPOINT_INVALID');
+/* ==========================================
+   CENTRAL AXIOS REQUEST HANDLER
+   ========================================== */
+
+async function performRequest(
+  path,
+  options,
+  tokenOverride,
+  hasRetried
+) {
+  if (
+    typeof path !== 'string' ||
+    !/^\/(?!\/)/.test(path) ||
+    path.includes('\\')
+  ) {
+    throw new DashboardApiError(
+      'Invalid API endpoint.',
+      'ENDPOINT_INVALID'
+    );
   }
+
   const endpoint = path;
-  const method = String(options.method || 'GET').toUpperCase();
-  const headers = new Headers(options.headers || {});
-  const usesCustomAuthorization = headers.has('Authorization');
-  headers.set('Accept', 'application/json');
-  if (IS_NGROK_BACKEND) headers.set('ngrok-skip-browser-warning', 'true');
 
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-  if (options.body !== undefined && !isFormData) headers.set('Content-Type', 'application/json');
+  const method = String(
+    options.method || 'GET'
+  ).toUpperCase();
 
-  const token = tokenOverride || getStoredToken('access');
-  if (token && !headers.has('Authorization') && !isPublicAuthEndpoint(endpoint)) {
-    headers.set('Authorization', `Bearer ${token}`);
+  const headers = new Headers(
+    options.headers || {}
+  );
+
+  const usesCustomAuthorization =
+    headers.has('Authorization');
+
+  headers.set(
+    'Accept',
+    options.csv
+      ? 'text/csv, application/json'
+      : 'application/json'
+  );
+
+  if (IS_NGROK_BACKEND) {
+    headers.set(
+      'ngrok-skip-browser-warning',
+      'true'
+    );
+  }
+
+  const isFormData =
+    typeof FormData !== 'undefined' &&
+    options.body instanceof FormData;
+
+  if (
+    options.body !== undefined &&
+    !isFormData
+  ) {
+    headers.set(
+      'Content-Type',
+      'application/json'
+    );
+  }
+
+  const token =
+    tokenOverride ||
+    getStoredToken('access');
+
+  if (
+    token &&
+    !headers.has('Authorization') &&
+    !isPublicAuthEndpoint(endpoint)
+  ) {
+    headers.set(
+      'Authorization',
+      `Bearer ${token}`
+    );
   }
 
   let response;
   let payload;
+
   try {
-    // Axios serializes object bodies as JSON; FormData retains its browser
-    // generated multipart boundary. Axios errors become DashboardApiError.
+    // Axios serializes object bodies as JSON.
+    // FormData retains its browser-generated
+    // multipart boundary.
+
     response = await http.request({
       ...options,
+
       url: endpoint,
+
       method,
-      headers: Object.fromEntries(headers.entries()),
+
+      headers: Object.fromEntries(
+        headers.entries()
+      ),
+
       data: options.body,
-      // Preserve the existing fetch-style envelope parsing contract.
-      transformResponse: [(data) => data],
+
+      transformResponse: [
+        (data) => data,
+      ],
     });
+
     payload = readResponse(response);
-    // logResponse({ endpoint, method, response, payload }); // disabled for privacy
+
+    // logResponse({
+    //   endpoint,
+    //   method,
+    //   response,
+    //   payload,
+    // });
   } catch (error) {
-    // logNetworkError(endpoint, method, error); // disabled for privacy
+    // logNetworkError(endpoint, method, error);
+
     throw new DashboardApiError(
-      error?.message || 'Unable to connect to the backend.',
+      error?.message ||
+        'Unable to connect to the backend.',
       'NETWORK_ERROR',
       0,
-      endpoint,
+      endpoint
     );
   }
 
-  if (response.status === 401 && payload?.code === 'AUTH_401_REAUTH_REQUIRED') {
-    throw new DashboardApiError(payload.message || 'Please sign in again before continuing.', payload.code, 401, endpoint, payload.errors);
+  /* ==========================================
+     REAUTHENTICATION REQUIRED
+     ========================================== */
+
+  if (
+    response.status === 401 &&
+    payload?.code === 'AUTH_401_REAUTH_REQUIRED'
+  ) {
+    throw new DashboardApiError(
+      payload.message ||
+        'Please sign in again before continuing.',
+      payload.code,
+      401,
+      endpoint,
+      payload.errors
+    );
   }
 
-  // Only clear the currently authenticated account for documented restriction codes.
-  // An admin's failed target mutation or a public login attempt must not log out another session.
-  if (response.status === 403 && isAccountRestrictionCode(payload?.code) &&
-      !isPublicAuthEndpoint(endpoint) && !usesCustomAuthorization && token &&
-      getStoredToken('access') === token) {
+  /* ==========================================
+     ACCOUNT RESTRICTION HANDLING
+     ========================================== */
+
+  // Only clear the currently authenticated account
+  // for documented restriction codes.
+  //
+  // An admin's failed target mutation or public login
+  // attempt must not log out another session.
+
+  if (
+    response.status === 403 &&
+    isAccountRestrictionCode(payload?.code) &&
+    !isPublicAuthEndpoint(endpoint) &&
+    !usesCustomAuthorization &&
+    token &&
+    getStoredToken('access') === token
+  ) {
     clearStoredSession(payload.code);
   }
 
-  // A revoked backend session cannot be fixed by refreshing. Avoid accidental
-  // reuse of rotated refresh tokens (which the backend treats as suspicious).
-  const revoked = response.status === 401 && !isPublicAuthEndpoint(endpoint) && ['AUTH_401_SESSION_REVOKED', 'SESSION_REVOKED', 'AUTH_401_INVALID'].includes(payload?.code);
-  if (revoked && !options.preserveSessionOnFailure) clearStoredSession();
-  if (response.status === 401 && !revoked && !options.preserveSessionOnFailure &&
-      !isPublicAuthEndpoint(endpoint) && !usesCustomAuthorization) {
-    const newAccessToken = hasRetried ? '' : await refreshSessionToken(token);
-    if (newAccessToken) return performRequest(path, options, newAccessToken, true);
-    if (token && getStoredToken('access') === token) clearStoredSession();
+  /* ==========================================
+     REVOKED SESSION HANDLING
+     ========================================== */
+
+  const revoked =
+    response.status === 401 &&
+    !isPublicAuthEndpoint(endpoint) &&
+    [
+      'AUTH_401_SESSION_REVOKED',
+      'SESSION_REVOKED',
+      'AUTH_401_INVALID',
+    ].includes(payload?.code);
+
+  if (
+    revoked &&
+    !options.preserveSessionOnFailure
+  ) {
+    clearStoredSession();
   }
 
-  if (response.status < 200 || response.status >= 300) {
+  /* ==========================================
+     AUTOMATIC ACCESS TOKEN REFRESH
+     ========================================== */
+
+  if (
+    response.status === 401 &&
+    !revoked &&
+    !options.preserveSessionOnFailure &&
+    !isPublicAuthEndpoint(endpoint) &&
+    !usesCustomAuthorization
+  ) {
+    const newAccessToken = hasRetried
+      ? ''
+      : await refreshSessionToken(token);
+
+    if (newAccessToken) {
+      return performRequest(
+        path,
+        options,
+        newAccessToken,
+        true
+      );
+    }
+
+    if (
+      token &&
+      getStoredToken('access') === token
+    ) {
+      clearStoredSession();
+    }
+  }
+
+  /* ==========================================
+     HTTP ERROR HANDLING
+     ========================================== */
+
+  if (
+    response.status < 200 ||
+    response.status >= 300
+  ) {
     throw new DashboardApiError(
-      payload?.message || `Request failed (${response.status}).`,
+      payload?.message ||
+        `Request failed (${response.status}).`,
       payload?.code || 'HTTP_ERROR',
       response.status,
       endpoint,
-      payload?.errors,
+      payload?.errors
     );
   }
 
-  if (options.expectedStatus && response.status !== options.expectedStatus) {
-    throw new DashboardApiError('The server did not confirm the expected response.', 'UNEXPECTED_RESPONSE', response.status, endpoint);
+  /* ==========================================
+     EXPECTED STATUS VALIDATION
+     ========================================== */
+
+  if (
+    options.expectedStatus &&
+    response.status !== options.expectedStatus
+  ) {
+    throw new DashboardApiError(
+      'The server did not confirm the expected response.',
+      'UNEXPECTED_RESPONSE',
+      response.status,
+      endpoint
+    );
   }
-  if (options.requireSuccess && payload?.success !== true) {
-    throw new DashboardApiError('The server did not confirm success.', 'SUCCESS_NOT_CONFIRMED', response.status, endpoint);
+
+  /* ==========================================
+     AUTHENTICATED CSV EXPORT
+     Products, Services and Orders
+     ========================================== */
+
+  if (
+    options.csv &&
+    response.status >= 200 &&
+    response.status < 300
+  ) {
+    const contentType = String(
+      response.headers?.['content-type'] || ''
+    ).toLowerCase();
+
+    if (
+      !contentType.includes('text/csv') ||
+      typeof response.data !== 'string'
+    ) {
+      throw new DashboardApiError(
+        'The server did not return a CSV file.',
+        'CSV_INVALID',
+        response.status,
+        endpoint
+      );
+    }
+
+    return response.data;
   }
-  return unwrapResponse(payload, response.status, endpoint);
+
+  /* ==========================================
+     BACKEND SUCCESS CONFIRMATION
+     ========================================== */
+
+  if (
+    options.requireSuccess &&
+    payload?.success !== true
+  ) {
+    throw new DashboardApiError(
+      'The server did not confirm success.',
+      'SUCCESS_NOT_CONFIRMED',
+      response.status,
+      endpoint
+    );
+  }
+
+  return unwrapResponse(
+    payload,
+    response.status,
+    endpoint
+  );
 }
 
-export async function apiRequest(path, options = {}) {
+/* ==========================================
+   PUBLIC API REQUEST FUNCTION
+   ========================================== */
+
+export async function apiRequest(
+  path,
+  options = {}
+) {
   if (!path) {
-    throw new DashboardApiError('An API endpoint is required.', 'ENDPOINT_REQUIRED');
+    throw new DashboardApiError(
+      'An API endpoint is required.',
+      'ENDPOINT_REQUIRED'
+    );
   }
-  return performRequest(path, options, '', false);
+
+  return performRequest(
+    path,
+    options,
+    '',
+    false
+  );
 }
+
+/* ==========================================
+   AI STREAMING API REQUEST
+   ========================================== */
 
 /**
- * Browser SSE-over-POST using the same Axios instance and JWT refresh as
- * apiRequest(). EventSource cannot send the Bearer token or JSON POST body.
- * The only published assistant text is the validated terminal "reply" event.
- * Progress is metadata (e.g. "checking_hours"), never partial AI content.
+ * Browser SSE-over-POST using the same Axios instance
+ * and JWT refresh as apiRequest().
+ *
+ * EventSource cannot send the Bearer token or JSON
+ * POST body.
+ *
+ * The only published assistant text is the validated
+ * terminal "reply" event.
+ *
+ * Progress is metadata, never partial AI content.
  */
-export async function apiStreamRequest(path, { body, onProgress, signal } = {}) {
-  if (!path) throw new DashboardApiError('An API endpoint is required.', 'ENDPOINT_REQUIRED');
-  if (typeof path !== 'string' || !/^\/(?!\/)/.test(path) || path.includes('\\')) {
-    throw new DashboardApiError('Invalid API endpoint.', 'ENDPOINT_INVALID');
-  }
-  const endpoint = path;
-  const payload = JSON.stringify(body || {});
 
-  const requestOnce = async (token, retried = false) => {
+export async function apiStreamRequest(
+  path,
+  {
+    body,
+    onProgress,
+    signal,
+  } = {}
+) {
+  if (!path) {
+    throw new DashboardApiError(
+      'An API endpoint is required.',
+      'ENDPOINT_REQUIRED'
+    );
+  }
+
+  if (
+    typeof path !== 'string' ||
+    !/^\/(?!\/)/.test(path) ||
+    path.includes('\\')
+  ) {
+    throw new DashboardApiError(
+      'Invalid API endpoint.',
+      'ENDPOINT_INVALID'
+    );
+  }
+
+  const endpoint = path;
+
+  const payload = JSON.stringify(
+    body || {}
+  );
+
+  const requestOnce = async (
+    token,
+    retried = false
+  ) => {
     let offset = 0;
     let buffer = '';
     let terminal = null;
 
+    /* Parse individual SSE events */
+
     const processEvent = (raw) => {
       let eventName = 'message';
+
       const dataLines = [];
+
       for (const line of raw.split(/\r?\n/)) {
-        if (line.startsWith('event:')) eventName = line.slice(6).trim();
-        if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        }
+
+        if (line.startsWith('data:')) {
+          dataLines.push(
+            line.slice(5).trimStart()
+          );
+        }
       }
-      if (!dataLines.length) return;
+
+      if (!dataLines.length) {
+        return;
+      }
+
       let value;
-      try { value = JSON.parse(dataLines.join('\n')); }
-      catch { return; }
-      if (eventName === 'reply' || eventName === 'error') {
-        terminal = { event: eventName, data: value };
-      } else if (!terminal && typeof onProgress === 'function') {
+
+      try {
+        value = JSON.parse(
+          dataLines.join('\n')
+        );
+      } catch {
+        return;
+      }
+
+      if (
+        eventName === 'reply' ||
+        eventName === 'error'
+      ) {
+        terminal = {
+          event: eventName,
+          data: value,
+        };
+      } else if (
+        !terminal &&
+        typeof onProgress === 'function'
+      ) {
         onProgress(eventName, value);
       }
     };
 
+    /* Parse incoming stream chunks */
+
     const ingest = (additional) => {
-      if (!additional || terminal) return;
+      if (!additional || terminal) {
+        return;
+      }
+
       buffer += additional;
+
       let match;
-      while ((match = /\r?\n\r?\n/.exec(buffer)) !== null) {
-        const raw = buffer.slice(0, match.index);
-        buffer = buffer.slice(match.index + match[0].length);
+
+      while (
+        (match = /\r?\n\r?\n/.exec(buffer)) !== null
+      ) {
+        const raw = buffer.slice(
+          0,
+          match.index
+        );
+
+        buffer = buffer.slice(
+          match.index + match[0].length
+        );
+
         processEvent(raw);
-        if (terminal) break;
+
+        if (terminal) {
+          break;
+        }
       }
     };
 
-    // onDownloadProgress receives the complete responseText-so-far, not a
-    // single delta. Never parse previously seen data a second time.
+    /* Process only new downloaded characters */
+
     const onDownloadProgress = ({ event }) => {
-      const target = event?.currentTarget || event?.target;
+      const target =
+        event?.currentTarget ||
+        event?.target;
+
       let snapshot;
-      try { snapshot = target?.responseText; } catch { return; }
-      if (typeof snapshot !== 'string' || snapshot.length <= offset) return;
+
+      try {
+        snapshot = target?.responseText;
+      } catch {
+        return;
+      }
+
+      if (
+        typeof snapshot !== 'string' ||
+        snapshot.length <= offset
+      ) {
+        return;
+      }
+
       const delta = snapshot.slice(offset);
+
       offset = snapshot.length;
+
       ingest(delta);
     };
 
     let response;
+
     try {
       response = await http.request({
         url: endpoint,
+
         method: 'POST',
+
         data: payload,
+
         responseType: 'text',
-        transformResponse: [(value) => value],
+
+        transformResponse: [
+          (value) => value,
+        ],
+
         headers: {
-          Accept: 'text/event-stream, application/json',
-          'Content-Type': 'application/json',
-          ...(IS_NGROK_BACKEND ? { 'ngrok-skip-browser-warning': 'true' } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          Accept:
+            'text/event-stream, application/json',
+
+          'Content-Type':
+            'application/json',
+
+          ...(IS_NGROK_BACKEND
+            ? {
+                'ngrok-skip-browser-warning': 'true',
+              }
+            : {}),
+
+          ...(token
+            ? {
+                Authorization: `Bearer ${token}`,
+              }
+            : {}),
         },
+
         timeout: 120000,
+
         signal,
+
         onDownloadProgress,
       });
     } catch (failure) {
-      if (signal?.aborted) throw failure;
+      if (signal?.aborted) {
+        throw failure;
+      }
+
       throw new DashboardApiError(
-        failure?.message || 'Streaming connection failed.',
-        'STREAM_INTERRUPTED', 0, endpoint,
+        failure?.message ||
+          'Streaming connection failed.',
+        'STREAM_INTERRUPTED',
+        0,
+        endpoint
       );
     }
 
-    // Axios may deliver the last chunk only at request completion.
-    const raw = typeof response.data === 'string' ? response.data : '';
-    if (raw.length > offset) ingest(raw.slice(offset));
-    if (!terminal && buffer.trim()) processEvent(buffer.trim());
+    // Axios may deliver the last chunk only
+    // at request completion.
 
-    let json = {};
-    const contentType = String(response.headers?.['content-type'] || '');
-    if (contentType.includes('json') || (raw.trim().startsWith('{') && !terminal)) {
-      try { json = JSON.parse(raw); } catch { json = {}; }
+    const raw =
+      typeof response.data === 'string'
+        ? response.data
+        : '';
+
+    if (raw.length > offset) {
+      ingest(raw.slice(offset));
     }
 
-    if (response.status === 403 && isAccountRestrictionCode(json?.code) && token &&
-        getStoredToken('access') === token) clearStoredSession(json.code);
+    if (!terminal && buffer.trim()) {
+      processEvent(buffer.trim());
+    }
 
-    if (response.status === 401) {
-      if (json?.code === 'AUTH_401_SESSION_REVOKED') {
-        if (getStoredToken('access') === token) clearStoredSession();
-      } else if (!retried) {
-        const refreshed = await refreshSessionToken(token);
-        if (refreshed) return requestOnce(refreshed, true);
-        if (token && getStoredToken('access') === token) clearStoredSession();
+    let json = {};
+
+    const contentType = String(
+      response.headers?.['content-type'] || ''
+    );
+
+    if (
+      contentType.includes('json') ||
+      (
+        raw.trim().startsWith('{') &&
+        !terminal
+      )
+    ) {
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        json = {};
       }
     }
 
-    if (response.status < 200 || response.status >= 300) {
+    /* Account restrictions */
+
+    if (
+      response.status === 403 &&
+      isAccountRestrictionCode(json?.code) &&
+      token &&
+      getStoredToken('access') === token
+    ) {
+      clearStoredSession(json.code);
+    }
+
+    /* Session refresh */
+
+    if (response.status === 401) {
+      if (
+        json?.code === 'AUTH_401_SESSION_REVOKED'
+      ) {
+        if (getStoredToken('access') === token) {
+          clearStoredSession();
+        }
+      } else if (!retried) {
+        const refreshed =
+          await refreshSessionToken(token);
+
+        if (refreshed) {
+          return requestOnce(
+            refreshed,
+            true
+          );
+        }
+
+        if (
+          token &&
+          getStoredToken('access') === token
+        ) {
+          clearStoredSession();
+        }
+      }
+    }
+
+    /* HTTP failure */
+
+    if (
+      response.status < 200 ||
+      response.status >= 300
+    ) {
       throw new DashboardApiError(
-        json?.message || `Streaming request failed (${response.status}).`,
-        json?.code || 'HTTP_ERROR', response.status, endpoint, json?.errors,
+        json?.message ||
+          `Streaming request failed (${response.status}).`,
+        json?.code || 'HTTP_ERROR',
+        response.status,
+        endpoint,
+        json?.errors
       );
     }
 
-    // The backend explicitly specifies a 202 JSON processing response. The
-    // caller must retry with exactly the same client_message_id and text.
-    if (response.status === 202) return null;
+    // The backend specifies a 202 JSON processing response.
+    // Retry with the same client_message_id and text.
+
+    if (response.status === 202) {
+      return null;
+    }
+
+    /* Terminal stream error */
 
     if (terminal?.event === 'error') {
-      if (isAccountRestrictionCode(terminal.data?.code) && token &&
-          getStoredToken('access') === token) clearStoredSession(terminal.data.code);
+      if (
+        isAccountRestrictionCode(
+          terminal.data?.code
+        ) &&
+        token &&
+        getStoredToken('access') === token
+      ) {
+        clearStoredSession(
+          terminal.data.code
+        );
+      }
+
       throw new DashboardApiError(
-        terminal.data?.message || 'The AI could not finish its response.',
+        terminal.data?.message ||
+          'The AI could not finish its response.',
         terminal.data?.code || 'STREAM_ERROR',
-        terminal.data?.http_status || 0, endpoint,
+        terminal.data?.http_status || 0,
+        endpoint
       );
     }
-    if (terminal?.event === 'reply') return terminal.data;
 
-    // Older backend deployments may return normal JSON for this endpoint.
-    if (json && (json.data?.reply || json.reply)) {
-      return unwrapResponse(json, response.status, endpoint);
+    /* Confirmed AI reply */
+
+    if (terminal?.event === 'reply') {
+      return terminal.data;
     }
+
+    // Older backend deployments may return
+    // normal JSON for this endpoint.
+
+    if (
+      json &&
+      (
+        json.data?.reply ||
+        json.reply
+      )
+    ) {
+      return unwrapResponse(
+        json,
+        response.status,
+        endpoint
+      );
+    }
+
     throw new DashboardApiError(
       'The stream ended before a confirmed reply. Retry the same message safely.',
-      'STREAM_INTERRUPTED', response.status, endpoint,
+      'STREAM_INTERRUPTED',
+      response.status,
+      endpoint
     );
   };
 
   let token = getStoredToken('access');
+
   const expiry = accessTokenExpiry(token);
-  if ((!token || (expiry !== null && expiry <= Date.now())) && getStoredToken('refresh')) {
-    token = await refreshSessionToken(token) || token;
+
+  if (
+    (
+      !token ||
+      (
+        expiry !== null &&
+        expiry <= Date.now()
+      )
+    ) &&
+    getStoredToken('refresh')
+  ) {
+    token =
+      (await refreshSessionToken(token)) ||
+      token;
   }
+
   return requestOnce(token);
 }
+
+/* ==========================================
+   RESOURCE ENDPOINT UTILITIES
+   ========================================== */
 
 export function getResourcePath(resource) {
   return RESOURCE_PATHS[resource] || '';
 }
 
 export function isResourceConfigured(resource) {
-  return Boolean(getResourcePath(resource));
+  return Boolean(
+    getResourcePath(resource)
+  );
 }
 
-export async function resourceRequest(resource, options = {}) {
+/* ==========================================
+   RESOURCE API REQUESTS
+
+   Supports:
+   - GET /resource
+   - POST /resource
+   - GET /resource/{id}
+   - PATCH /resource/{id}
+   - DELETE /resource/{id}
+   - POST /resource/import
+   - GET /resource/export
+   - GET /resource/availability
+   ========================================== */
+
+export async function resourceRequest(
+  resource,
+  options = {}
+) {
   const basePath = getResourcePath(resource);
+
   if (!basePath) {
     throw new DashboardApiError(
       `The ${resource} API endpoint is not configured. Add its exact backend path to the environment file.`,
-      'ENDPOINT_NOT_CONFIGURED',
+      'ENDPOINT_NOT_CONFIGURED'
     );
   }
 
-  const { method = 'GET', id, action, query, body, headers } = options;
-  const suffix = [id, action].filter((part) => part !== undefined && part !== null && part !== '')
-    .map((part) => encodeURIComponent(String(part)))
+  const {
+    method = 'GET',
+    id,
+    action,
+    query,
+    body,
+    headers,
+    ...requestOptions
+  } = options;
+
+  const suffix = [
+    id,
+    action,
+  ]
+    .filter(
+      (part) =>
+        part !== undefined &&
+        part !== null &&
+        part !== ''
+    )
+    .map(
+      (part) =>
+        encodeURIComponent(String(part))
+    )
     .join('/');
+
   const url = new URL(
-    `${basePath.replace(/\/$/, '')}${suffix ? `/${suffix}` : ''}`,
-    `${API_ORIGIN}/`,
+    `${basePath.replace(/\/$/, '')}${
+      suffix ? `/${suffix}` : ''
+    }`,
+    `${API_ORIGIN}/`
   );
 
   if (query) {
-    Object.entries(query).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        url.searchParams.set(key, String(value));
+    Object.entries(query).forEach(
+      ([key, value]) => {
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== ''
+        ) {
+          url.searchParams.set(
+            key,
+            String(value)
+          );
+        }
       }
-    });
+    );
   }
 
-  return apiRequest(`${url.pathname}${url.search}`, { method, body, headers });
+  return apiRequest(
+    `${url.pathname}${url.search}`,
+    {
+      ...requestOptions,
+      method,
+      body,
+      headers,
+    }
+  );
 }
+
+/* ==========================================
+   RESOURCE SERVICE FACTORY
+   ========================================== */
 
 export function createResourceApi(resource) {
   return {
     resource,
-    isConfigured: () => isResourceConfigured(resource),
-    request: (options = {}) => resourceRequest(resource, options),
+
+    isConfigured: () =>
+      isResourceConfigured(resource),
+
+    request: (options = {}) =>
+      resourceRequest(
+        resource,
+        options
+      ),
   };
 }
+
+/* ==========================================
+   EXPORTED ACCESS TOKEN REFRESH
+   ========================================== */
 
 export async function refreshAccessToken() {
   return refreshSessionToken();
 }
 
+/* ==========================================
+   AUTHENTICATED CURRENT USER
+   ========================================== */
+
 export async function getCurrentUser() {
-  if (!hasAccessToken() && !getStoredToken('refresh')) return null;
+  if (
+    !hasAccessToken() &&
+    !getStoredToken('refresh')
+  ) {
+    return null;
+  }
+
   const accessToken = getStoredToken('access');
-  const expiry = accessTokenExpiry(accessToken);
-  if (!accessToken || (expiry !== null && expiry <= Date.now())) {
-    const refreshed = await refreshSessionToken(accessToken);
+
+  const expiry = accessTokenExpiry(
+    accessToken
+  );
+
+  if (
+    !accessToken ||
+    (
+      expiry !== null &&
+      expiry <= Date.now()
+    )
+  ) {
+    const refreshed =
+      await refreshSessionToken(accessToken);
+
     if (!refreshed) {
-      if (accessToken && getStoredToken('access') === accessToken) clearStoredSession();
+      if (
+        accessToken &&
+        getStoredToken('access') === accessToken
+      ) {
+        clearStoredSession();
+      }
+
       return null;
     }
   }
-  const response = await apiRequest(AUTH_PATHS.me);
-  const user = response?.user ?? response;
+
+  const response = await apiRequest(
+    AUTH_PATHS.me
+  );
+
+  const user =
+    response?.user ??
+    response;
+
   if (!user?.id) {
-    throw new DashboardApiError('The backend did not return a valid user profile.', 'USER_MISSING');
+    throw new DashboardApiError(
+      'The backend did not return a valid user profile.',
+      'USER_MISSING'
+    );
   }
+
   return user;
 }
 
+/* ==========================================
+   CURRENT WORKSPACE
+   ========================================== */
+
 export async function getCurrentWorkspace() {
-  return apiRequest(CURRENT_WORKSPACE_PATH);
+  return apiRequest(
+    CURRENT_WORKSPACE_PATH
+  );
 }
 
-// API v0.7: logout requires a Bearer ACCESS token and no body.
-// Keep credentials until the backend confirms HTTP 200 + success:true.
+/* ==========================================
+   AUTHENTICATED LOGOUT
+   ========================================== */
+
+// API v0.7: logout requires a Bearer ACCESS token
+// and no body.
+//
+// Keep credentials until the backend confirms
+// HTTP 200 + success:true.
+
 let pendingLogout = null;
+
 export async function logoutSession() {
-  if (pendingLogout) return pendingLogout;
+  if (pendingLogout) {
+    return pendingLogout;
+  }
+
   pendingLogout = (async () => {
     let token = getStoredToken('access');
-    const refreshToken = getStoredToken('refresh');
+
+    const refreshToken =
+      getStoredToken('refresh');
+
     if (!token && !refreshToken) {
       clearStoredSession();
       return;
     }
-    const expiry = accessTokenExpiry(token);
-    if (!token || (expiry !== null && expiry <= Date.now())) {
-      token = await refreshSessionToken(token);
+
+    const expiry =
+      accessTokenExpiry(token);
+
+    if (
+      !token ||
+      (
+        expiry !== null &&
+        expiry <= Date.now()
+      )
+    ) {
+      token =
+        await refreshSessionToken(token);
+
       if (!token) {
-        throw new DashboardApiError('Session could not be refreshed. Please try again.', 'LOGOUT_REFRESH_FAILED');
+        throw new DashboardApiError(
+          'Session could not be refreshed. Please try again.',
+          'LOGOUT_REFRESH_FAILED'
+        );
       }
     }
-    await apiRequest(AUTH_PATHS.logout, {
-      method: 'POST',
-      expectedStatus: 200,
-      requireSuccess: true,
-      preserveSessionOnFailure: true,
-    });
+
+    await apiRequest(
+      AUTH_PATHS.logout,
+      {
+        method: 'POST',
+
+        expectedStatus: 200,
+
+        requireSuccess: true,
+
+        preserveSessionOnFailure: true,
+      }
+    );
+
     clearStoredSession();
   })();
+
   try {
     await pendingLogout;
   } finally {
     pendingLogout = null;
   }
 }
+
+/* ==========================================
+   API BASE URL
+   ========================================== */
 
 export function getApiBaseUrl() {
   return API_BASE_URL;

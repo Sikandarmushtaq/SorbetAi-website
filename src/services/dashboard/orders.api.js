@@ -1,4 +1,26 @@
 import { createResourceApi } from '../apiClient';
 
-// API requests for the orders dashboard feature.
-export const ordersApi = createResourceApi('orders');
+const resource = createResourceApi('orders');
+
+export const ordersApi = {
+  ...resource,
+
+  request: (options = {}) => {
+    const method = (
+      options.method || 'GET'
+    ).toUpperCase();
+
+    const expectedStatus =
+      method === 'POST' &&
+      options.action !== 'import'
+        ? 201
+        : 200;
+
+    return resource.request({
+      ...options,
+      method,
+      expectedStatus,
+      requireSuccess: !options.csv,
+    });
+  },
+};

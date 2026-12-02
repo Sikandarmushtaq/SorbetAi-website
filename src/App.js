@@ -117,7 +117,8 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
 
 import { AuthProvider } from "./context/AuthContext";
 import NotFoundPage from "./Pages/notfound/NotFoundPage";
-
+import TermsOfService from "./Pages/terms/TermsOfService";
+import PrivacyPolicy from "./Pages/privacy/PrivacyPolicy";
 // ============================================
 // SCROLL MANAGEMENT
 // ============================================
@@ -196,7 +197,7 @@ function PlaceholderPage({ title }) {
   return (
     <main className="min-h-[70vh] bg-sorbet-cream px-5 py-20">
       <div className="mx-auto flex min-h-[55vh] max-w-5xl flex-col items-center justify-center text-center">
-        <span className="mb-5 rounded-full bg-sorbet-lavender px-5 py-2 text-xs font-extrabold uppercase tracking-widest text-sorbet-green">
+        <span className="px-5 py-2 mb-5 text-xs font-extrabold tracking-widest uppercase rounded-full bg-sorbet-lavender text-sorbet-green">
           Bellbee Ai
         </span>
 
@@ -204,7 +205,7 @@ function PlaceholderPage({ title }) {
           {title}
         </h1>
 
-        <p className="mt-5 max-w-xl text-base leading-relaxed text-sorbet-green/70">
+        <p className="max-w-xl mt-5 text-base leading-relaxed text-sorbet-green/70">
           Discover how Bellbee Ai can help your business.
           More information about this page is coming soon.
         </p>
@@ -247,6 +248,15 @@ export default function App() {
             element={
               <PublicLayout>
                 <Contact />
+              </PublicLayout>
+            }
+          />
+              {/* PUBLIC TERMS OF SERVICE */}
+          <Route
+            path="/terms-of-service"
+            element={
+              <PublicLayout>
+                <TermsOfService />
               </PublicLayout>
             }
           />
@@ -504,6 +514,15 @@ export default function App() {
               <Navigate to="/#faqs" replace />
             }
           />
+
+<Route
+  path="/privacy-policy"
+  element={
+    <PublicLayout>
+      <PrivacyPolicy />
+    </PublicLayout>
+  }
+/>
 
           {/* ====================================
               ABOUT

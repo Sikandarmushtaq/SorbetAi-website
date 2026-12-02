@@ -1,16 +1,17 @@
-
 import {
   apiRequest,
   DashboardApiError,
 } from "../apiClient";
 
-/*
-  Platform-admin endpoints remain separate
-  from workspace endpoints.
+/* ==========================================
+   BELLBEE — ADMIN API SERVICE
 
-  All admin requests use the existing
-  authenticated Axios API client.
-*/
+   Platform-admin endpoints remain separate
+   from workspace endpoints.
+
+   All admin requests use the existing
+   authenticated Axios API client.
+   ========================================== */
 
 const PATHS = {
   identity:
@@ -24,6 +25,12 @@ const PATHS = {
 
   businesses:
     process.env.REACT_APP_API_ADMIN_BUSINESSES_PATH,
+
+  productsSummary:
+    process.env.REACT_APP_API_ADMIN_PRODUCTS_SUMMARY_PATH,
+
+  servicesSummary:
+    process.env.REACT_APP_API_ADMIN_SERVICES_SUMMARY_PATH,
 
   leads:
     process.env.REACT_APP_API_ADMIN_WEBSITE_LEADS_PATH,
@@ -86,15 +93,55 @@ const PATHS = {
     process.env.REACT_APP_API_ADMIN_USER_SESSIONS_PATH,
 };
 
+/* ==========================================
+   COMMERCE RESPONSE VALIDATION
+   ========================================== */
+
+const commerceKeys = new Set([
+  "orders",
+  "appointments",
+  "productsSummary",
+  "servicesSummary",
+]);
+
+const commerceOptions = (key) =>
+  commerceKeys.has(key)
+    ? {
+        expectedStatus: 200,
+        requireSuccess: true,
+      }
+    : {};
+
+/* ==========================================
+   MISSING ENVIRONMENT ENDPOINT
+   ========================================== */
+
 const missing = (key) =>
   new DashboardApiError(
     `Admin ${key} API is not configured. Add its backend-authorized endpoint to .env.`,
     "ENDPOINT_NOT_CONFIGURED"
   );
 
+/* ==========================================
+   ENDPOINT CONFIGURATION CHECK
+   ========================================== */
+
 export const isAdminEndpointConfigured = (
   key
 ) => Boolean(PATHS[key]?.trim());
+
+/* ==========================================
+   BUILD ADMIN ENDPOINT
+
+   Supports:
+
+   /admin/users/{userId}
+   /admin/users/{id}
+   /admin/businesses/{workspace_id}/products/summary
+   /admin/businesses/{workspace_id}/services/summary
+
+   Also supports search, filters and pagination.
+   ========================================== */
 
 function buildPath(
   key,
@@ -106,7 +153,10 @@ function buildPath(
     throw missing(key);
   }
 
-  if (id !== undefined && id !== null) {
+  if (
+    id !== undefined &&
+    id !== null
+  ) {
     const safeId = encodeURIComponent(
       String(id)
     );
@@ -114,10 +164,11 @@ function buildPath(
     if (
       path.includes("{userId}") ||
       path.includes(":userId") ||
-      path.includes("{id}")
+      path.includes("{id}") ||
+      path.includes("{workspace_id}")
     ) {
       path = path.replace(
-        /\{userId\}|:userId|\{id\}/g,
+        /\{userId\}|:userId|\{id\}|\{workspace_id\}/g,
         safeId
       );
     } else {
@@ -125,6 +176,8 @@ function buildPath(
         `${path.replace(/\/$/, "")}/${safeId}`;
     }
   }
+
+  /* Prevent invalid or external endpoints */
 
   if (
     !path.startsWith("/") ||
@@ -135,6 +188,8 @@ function buildPath(
       "INVALID_ADMIN_PATH"
     );
   }
+
+  /* Search, filters and pagination */
 
   const params = new URLSearchParams();
 
@@ -157,56 +212,205 @@ function buildPath(
 
   return `${path}${
     qs
-      ? `${path.includes("?")
-          ? "&"
-          : "?"}${qs}`
+      ? `${
+          path.includes("?")
+            ? "&"
+            : "?"
+        }${qs}`
       : ""
   }`;
 }
 
+/* ==========================================
+   ADMIN API SERVICE
+   ========================================== */
+
 export const adminApi = {
   isConfigured:
     isAdminEndpointConfigured,
+
+  /* ==========================================
+     ADMIN IDENTITY
+     ========================================== */
 
   getIdentity: () =>
     apiRequest(
       buildPath("identity")
     ),
 
+  /* ==========================================
+     ADMIN RESOURCE LIST
+
+     Orders, appointments, users, businesses,
+     and other existing admin modules.
+
+     Commerce requests are read-only.
+     ========================================== */
+
   list: (key, query = {}) =>
     apiRequest(
-      buildPath(key, { query })
+      buildPath(key, {
+        query,
+      }),
+      commerceOptions(key)
     ),
 
-  get: (key, id, { signal } = {}) =>
+  /* ==========================================
+     ADMIN RESOURCE DETAILS
+
+     Supports:
+
+     GET /admin/orders/{order_id}
+     GET /admin/appointments/{appointment_id}
+
+     GET /admin/businesses/{workspace_id}
+         /products/summary
+
+     GET /admin/businesses/{workspace_id}
+         /services/summary
+     ========================================== */
+
+  get: (
+    key,
+    id,
+    { signal } = {}
+  ) =>
     apiRequest(
-      buildPath(key, { id }), { signal }
+      buildPath(key, {
+        id,
+      }),
+      {
+        signal,
+        ...commerceOptions(key),
+      }
     ),
 
-  async updateUserStatus(id, { status, reason } = {}) {
-    if (!id || !['active', 'inactive', 'suspended'].includes(status) ||
-        (reason != null && (typeof reason !== 'string' || reason.length > 500))) {
-      throw new DashboardApiError('Invalid account status or reason.', 'INVALID_USER_STATUS');
+  /* ==========================================
+     ADMIN USER STATUS MANAGEMENT
+
+     PATCH /admin/users/{user_id}/status
+
+     Supported statuses:
+     - active
+     - inactive
+     - suspended
+     ========================================== */
+
+  async updateUserStatus(
+    id,
+    { status, reason } = {}
+  ) {
+    if (
+      !id ||
+      ![
+        "active",
+        "inactive",
+        "suspended",
+      ].includes(status) ||
+      (
+        reason != null &&
+        (
+          typeof reason !== "string" ||
+          reason.length > 500
+        )
+      )
+    ) {
+      throw new DashboardApiError(
+        "Invalid account status or reason.",
+        "INVALID_USER_STATUS"
+      );
     }
-    const data = await apiRequest(`${buildPath('users', { id })}/status`, {
-      method: 'PATCH',
-      body: { status, ...(reason?.trim() ? { reason: reason.trim() } : {}) },
-      expectedStatus: 200,
-      requireSuccess: true,
-    });
+
+    const data = await apiRequest(
+      `${buildPath("users", {
+        id,
+      })}/status`,
+      {
+        method: "PATCH",
+
+        body: {
+          status,
+
+          ...(reason?.trim()
+            ? {
+                reason: reason.trim(),
+              }
+            : {}),
+        },
+
+        expectedStatus: 200,
+
+        requireSuccess: true,
+      }
+    );
+
     const updated = data?.user;
-    if (String(updated?.id ?? updated?.user_id) !== String(id) || updated?.status !== status) {
-      throw new DashboardApiError('The server did not confirm the requested account status. Refresh before retrying.', 'INVALID_USER_STATUS_RESPONSE');
+
+    /* Verify that the correct user was updated */
+
+    if (
+      String(
+        updated?.id ??
+          updated?.user_id
+      ) !== String(id) ||
+      updated?.status !== status
+    ) {
+      throw new DashboardApiError(
+        "The server did not confirm the requested account status. Refresh before retrying.",
+        "INVALID_USER_STATUS_RESPONSE"
+      );
     }
+
     return updated;
   },
 
-  deleteUser: (id, { reason, idempotency_key }) => apiRequest(buildPath('users', { id }), {
-    method: 'DELETE',
-    body: { confirmation: 'DELETE', reason, idempotency_key },
-    expectedStatus: 202,
-    requireSuccess: true,
-  }),
+  /* ==========================================
+     PERMANENT USER DELETION
+
+     DELETE /admin/users/{user_id}
+
+     Backend performs permanent deletion
+     after accepting the request.
+
+     UI confirmation remains in the
+     respective admin page.
+     ========================================== */
+
+  deleteUser: (
+    id,
+    {
+      reason,
+      idempotency_key,
+    }
+  ) =>
+    apiRequest(
+      buildPath("users", {
+        id,
+      }),
+      {
+        method: "DELETE",
+
+        body: {
+          confirmation: "DELETE",
+          reason,
+          idempotency_key,
+        },
+
+        expectedStatus: 202,
+
+        requireSuccess: true,
+      }
+    ),
+
+  /* ==========================================
+     ADMIN USER DETAILS SUBSECTIONS
+
+     Billing
+     Usage
+     Channels
+     Activity
+     Sessions
+     ========================================== */
 
   getUserPart: (key, userId) =>
     apiRequest(
@@ -215,16 +419,18 @@ export const adminApi = {
       })
     ),
 
-  /*
-    CONTACT INBOX
+  /* ==========================================
+     ADMIN CONTACT INBOX
 
-    Uses the existing environment path.
-    Supports optional search, is_read,
-    page and page_size query parameters.
+     Supports optional:
+     - search
+     - is_read
+     - page
+     - page_size
 
-    Without pagination parameters,
-    the backend returns the full list.
-  */
+     Without pagination parameters,
+     the backend returns the full list.
+     ========================================== */
 
   async listContactMessages(query = {}) {
     const data = await apiRequest(
@@ -233,6 +439,7 @@ export const adminApi = {
       }),
       {
         expectedStatus: 200,
+
         requireSuccess: true,
       }
     );
@@ -259,15 +466,19 @@ export const adminApi = {
     return data;
   },
 
-  /*
-    MARK READ / UNREAD
+  /* ==========================================
+     MARK CONTACT MESSAGE READ / UNREAD
 
-    Backend requires a strict boolean.
-    Do not generate read_at on frontend.
-    Return the actual updated backend record.
-  */
+     Backend requires a strict boolean.
 
-  async markContactMessage(id, isRead) {
+     Do not generate read_at on frontend.
+     Return the actual updated backend record.
+     ========================================== */
+
+  async markContactMessage(
+    id,
+    isRead
+  ) {
     if (
       id == null ||
       typeof isRead !== "boolean"
@@ -290,6 +501,7 @@ export const adminApi = {
         },
 
         expectedStatus: 200,
+
         requireSuccess: true,
       }
     );
@@ -307,6 +519,10 @@ export const adminApi = {
     return data;
   },
 };
+
+/* ==========================================
+   PLATFORM ADMIN IDENTITY CHECK
+   ========================================== */
 
 export function isPlatformAdmin(identity) {
   const value =
@@ -356,6 +572,10 @@ export function isPlatformAdmin(identity) {
   );
 }
 
+/* ==========================================
+   NORMALIZE ADMIN LIST RESPONSES
+   ========================================== */
+
 export function normalizeRows(
   payload,
   preferred = ""
@@ -381,6 +601,10 @@ export function normalizeRows(
 
   return [];
 }
+
+/* ==========================================
+   NORMALIZE ADMIN DETAILS RESPONSES
+   ========================================== */
 
 export function unwrapRecord(
   payload,

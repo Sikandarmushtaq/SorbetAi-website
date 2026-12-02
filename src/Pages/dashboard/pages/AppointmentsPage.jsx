@@ -27,7 +27,11 @@ import { appointmentsApi } from '../../../services/dashboard/appointments.api.js
 import { servicesApi } from '../../../services/dashboard/services.api.js';
 import { staffApi } from '../../../services/dashboard/staff.api.js';
 
-import { useNotice } from '../../../components/dashboard/common/DashboardUI';
+import { useNotice, Modal, FormField, FieldTextarea } from '../../../components/dashboard/common/DashboardUI';
+import { ConfirmAction, DashboardPagination } from '../../../components/dashboard/common/DashboardControls';
+import { loadCatalogue, newRequestKey, unwrapCommerceRecord, versionOf } from '../../../services/dashboard/commerceHelpers';
+import { locationsApi } from '../../../services/dashboard/locations.api';
+import { getDashboardFormErrors } from '../../../components/dashboard/common/dashboardFormErrors';
 
 const STATUSES = [
   'All',
@@ -50,7 +54,7 @@ const BLANK_FORM = {
   staff_id: '',
   date: '',
   time: '',
-  notes: '',
+  notes: '', location_id: '', pricing_option_id: '', intake_answers: {},
 };
 
 /* =========================================
@@ -251,6 +255,24 @@ export default function AppointmentsPage() {
   const [changingId, setChangingId] = useState('');
 
   const [form, setForm] = useState(BLANK_FORM);
+  const [locations, setLocations] = useState([]);
+  const [selectedService, setSelectedService] = useState(null);
+  const [slots, setSlots] = useState([]);
+  const [timezone, setTimezone] = useState('');
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [slotsError, setSlotsError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [editing, setEditing] = useState(null);
+  const [details, setDetails] = useState(null);
+  const [detailStatus, setDetailStatus] = useState('');
+  const [detailNotes, setDetailNotes] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [page, setPage] = useState(1);
+  const [serverTotal, setServerTotal] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const requestKey = useRef(null);
 
   const [month, setMonth] = useState(
     () =>
@@ -289,6 +311,7 @@ export default function AppointmentsPage() {
         if (requestId.current !== currentRequest) return;
 
         setAppointments(records(response, 'appointments'));
+        setServerTotal(response?.total ?? null); setSummary(response?.summary ?? null);
         setLoadError('');
       } catch (error) {
         if (requestId.current !== currentRequest) return;
@@ -330,15 +353,16 @@ export default function AppointmentsPage() {
     let active = true;
 
     const loadOptions = async () => {
-      const [servicesResult, staffResult] =
+      const [servicesResult, staffResult, locationsResult] =
         await Promise.allSettled([
           servicesApi.isConfigured()
-            ? servicesApi.request()
+            ? loadCatalogue(servicesApi, {is_active:true,is_bookable:true})
             : Promise.resolve([]),
 
           staffApi.isConfigured()
             ? staffApi.request()
             : Promise.resolve([]),
+          locationsApi.request(),
         ]);
 
       if (!active) return;
@@ -352,6 +376,8 @@ export default function AppointmentsPage() {
       if (staffResult.status === 'fulfilled') {
         setStaff(records(staffResult.value, 'staff'));
       }
+      if (locationsResult.status === 'fulfilled') setLocations(records(locationsResult.value,'locations'));
+      else showNotice('Locations could not be loaded.', 'error');
     };
 
     loadOptions();
@@ -359,7 +385,7 @@ export default function AppointmentsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [showNotice]);
 
   /* =======================================
      MODAL KEYBOARD HANDLING
@@ -421,6 +447,8 @@ export default function AppointmentsPage() {
      STATISTICS
   ======================================= */
 
+  useEffect(()=>setPage(1),[search,tab,dateFilter,staffFilter]);
+  useEffect(()=>setPage(current=>Math.min(current,Math.max(1,Math.ceil(visible.length/20)))),[visible.length]);
   const today = localDateKey(new Date());
 
   const totals = useMemo(
@@ -463,107 +491,84 @@ export default function AppointmentsPage() {
      NEW APPOINTMENT FORM
   ======================================= */
 
+  const openNew = () => { setEditing(null); setForm(BLANK_FORM); setFormError(''); setFieldErrors({}); setFormOpen(true); };
   const updateForm = (field, value) => {
-    setForm((previous) => ({
-      ...previous,
-      [field]: value,
+    setForm(previous => ({...previous, [field]:value,
+      ...(['service_id','staff_id','date','location_id','pricing_option_id'].includes(field) ? {time:''} : {}),
+      ...(field === 'service_id' ? {staff_id:'',pricing_option_id:'',intake_answers:{}} : {})
     }));
+    setFieldErrors(previous=>({...previous,[field]:''})); setFormError('');
   };
+
+  useEffect(() => {
+    let active = true;
+    setSelectedService(null);
+    if (!formOpen || !form.service_id) return undefined;
+    servicesApi.request({id:form.service_id}).then(response=>{
+      if(active) setSelectedService(unwrapCommerceRecord(response,'service'));
+    }).catch(error=>{if(active) setFormError(error.message);});
+    return ()=>{active=false;};
+  }, [formOpen,form.service_id]);
+
+  useEffect(() => {
+    let active = true;
+    setSlots([]);setSlotsError('');setSlotsLoading(false);
+    if (!formOpen || !form.service_id || !form.date) return undefined;
+    setSlotsLoading(true);
+    appointmentsApi.request({action:'availability', query:{service_id:form.service_id,date:form.date,staff_id:form.staff_id || undefined,location_id:form.location_id || undefined,pricing_option_id:form.pricing_option_id || undefined}}).then(data=>{
+      if(!active) return;
+      if(!Array.isArray(data?.slots)) throw new Error('Invalid availability response.');
+      setSlots(data.slots.filter(slot=>slot.available === true));setTimezone(data.timezone || '');
+    }).catch(error=>{if(active) setSlotsError(error.message);}).finally(()=>{if(active)setSlotsLoading(false);});
+    return ()=>{active=false;};
+  }, [formOpen,form.service_id,form.date,form.staff_id,form.location_id,form.pricing_option_id]);
 
   const saveAppointment = async (event) => {
     event.preventDefault();
-
     if (saving) return;
-
-    if (!appointmentsApi.isConfigured()) {
-      showNotice(
-        'Configure the appointments API before creating bookings.'
-      );
-      return;
-    }
-
-    const startsAt = new Date(
-      `${form.date}T${form.time}`
-    );
-
-    if (Number.isNaN(startsAt.getTime())) {
-      showNotice(
-        'Please select a valid appointment date and time.'
-      );
-      return;
-    }
-
+    setFormError('');setFieldErrors({});
+    if (!selectedService || String(selectedService.id ?? selectedService.service_id) !== String(form.service_id)) {setFormError('Wait for service details to load.');return;}
+    if (slotsLoading || !slots.some(slot=>slot.start_at === form.time)) {setFormError('Choose an available time slot.');return;}
     setSaving(true);
-
     try {
-      await appointmentsApi.request({
-        method: 'POST',
-
-        body: {
-          customer_name: form.customer_name.trim(),
-          phone: form.phone.trim(),
-          service_id: form.service_id,
-          staff_id: form.staff_id || null,
-          start_at: startsAt.toISOString(),
-          notes: form.notes.trim(),
-        },
-      });
-
-      setFormOpen(false);
-      setForm(BLANK_FORM);
-
-      showNotice('Appointment booked successfully.');
-
-      await loadAppointments();
-    } catch (error) {
-      showNotice(
-        error.message || 'Unable to create appointment.'
-      );
-    } finally {
-      setSaving(false);
-    }
+      const body = editing ? {expected_version:versionOf(editing), start_at:form.time, staff_id:form.staff_id || null, notes:form.notes.trim()} : {
+        customer_name:form.customer_name.trim(),phone:form.phone.trim(),service_id:form.service_id,staff_id:form.staff_id || null,location_id:form.location_id || null,pricing_option_id:form.pricing_option_id || null,start_at:form.time,notes:form.notes.trim(),intake_answers:form.intake_answers,
+      };
+      if(!editing) {
+        const signature=JSON.stringify(body);
+        if(requestKey.current?.signature !== signature) requestKey.current={signature,key:newRequestKey()};
+        body.idempotency_key=requestKey.current.key;
+      }
+      await appointmentsApi.request({method:editing?'PATCH':'POST',id:editing ? bookingId(editing) : undefined,body});
+      requestKey.current=null;setFormOpen(false);setForm(BLANK_FORM);setEditing(null);
+      showNotice(editing?'Appointment rescheduled.':'Appointment booked successfully.','success');await loadAppointments();
+    } catch(error) {
+      const parsed=getDashboardFormErrors(error,{start_at:'time'});setFormError(parsed.summary);setFieldErrors(parsed.fields);
+      showNotice(error.message || 'Unable to save appointment.','error');
+    } finally {setSaving(false);}
   };
 
-  /* =======================================
-     CHANGE APPOINTMENT STATUS
-  ======================================= */
-
-  const changeStatus = async (item, status) => {
-    const id = bookingId(item);
-
-    if (id === undefined || id === null) return;
-
-    setChangingId(String(id));
-
+  const openDetails = async item => {
     try {
-      await appointmentsApi.request({
-        method: 'PATCH',
-        id,
-        body: {
-          status: statusValue(status),
-        },
-      });
-
-      setAppointments((previous) =>
-        previous.map((booking) =>
-          String(bookingId(booking)) === String(id)
-            ? {
-                ...booking,
-                status: statusValue(status),
-              }
-            : booking
-        )
-      );
-
-      showNotice('Appointment status updated.');
-    } catch (error) {
-      showNotice(
-        error.message ||
-          'Unable to change appointment status.'
-      );
-    } finally {
-      setChangingId('');
-    }
+      const response=await appointmentsApi.request({id:bookingId(item)});
+      const data=unwrapCommerceRecord(response,'appointment');
+      setDetails({...data,allowed_transitions:response.allowed_transitions ?? data.allowed_transitions ?? []});setDetailStatus(statusValue(normalizeStatus(data.status)));setDetailNotes(data.notes ?? '');setDetailError('');
+    } catch(error) {showNotice(error.message,'error');}
+  };
+  const saveDetail = async () => {
+    if(!details || changingId) return;
+    setChangingId(String(bookingId(details)));setDetailError('');
+    try {
+      const body={expected_version:versionOf(details),notes:detailNotes};
+      if(detailStatus !== statusValue(normalizeStatus(details.status))) body.status=detailStatus;
+      await appointmentsApi.request({method:'PATCH',id:bookingId(details),body});
+      setConfirmCancel(false);setDetails(null);showNotice('Appointment updated.','success');await loadAppointments();
+    } catch(error) {setDetailError(error.message);showNotice(error.message,'error');}
+    finally{setChangingId('');}
+  };
+  const openReschedule = () => {
+    setEditing(details);setForm({...BLANK_FORM,customer_name:customerName(details),phone:details.phone || '',service_id:details.service_id || '',staff_id:details.staff_id || '',location_id:details.location_id || '',pricing_option_id:details.pricing_option_id || '',notes:details.notes || '',intake_answers:details.intake_answers || {}});
+    setDetails(null);setFormError('');setFieldErrors({});setFormOpen(true);
   };
 
   /* =======================================
@@ -693,7 +698,7 @@ export default function AppointmentsPage() {
           <button
             type="button"
             className="ap-primary"
-            onClick={() => setFormOpen(true)}
+            onClick={openNew}
           >
             <Plus size={16} />
             New Booking
@@ -716,6 +721,7 @@ export default function AppointmentsPage() {
         </div>
       )}
 
+      {serverTotal != null && serverTotal > appointments.length && <p className="dp-form-note">Showing {appointments.length} returned records of {serverTotal}; backend list query parameters were not specified.</p>}
       {/* STATISTICS */}
 
       <section
@@ -726,28 +732,28 @@ export default function AppointmentsPage() {
           icon={CalendarDays}
           tone="coral"
           label="TODAY'S TOTAL"
-          value={loading ? '—' : totals.today}
+          value={loading ? '—' : summary?.today_count ?? (serverTotal > appointments.length ? '—' : totals.today)}
         />
 
         <Stat
           icon={Clock3}
           tone="yellow"
           label="PENDING"
-          value={loading ? '—' : totals.pending}
+          value={loading ? '—' : summary?.pending_count ?? (serverTotal > appointments.length ? '—' : totals.pending)}
         />
 
         <Stat
           icon={CalendarCheck2}
           tone="green"
           label="SERVED"
-          value={loading ? '—' : totals.served}
+          value={loading ? '—' : summary?.served_count ?? (serverTotal > appointments.length ? '—' : totals.served)}
         />
 
         <Stat
           icon={UserX}
           tone="red"
           label="NO SHOW"
-          value={loading ? '—' : totals.noShow}
+          value={loading ? '—' : summary?.no_show_count ?? (serverTotal > appointments.length ? '—' : totals.noShow)}
         />
       </section>
 
@@ -915,7 +921,7 @@ export default function AppointmentsPage() {
                           onClick={
                             filtered
                               ? clearFilters
-                              : () => setFormOpen(true)
+                              : openNew
                           }
                         >
                           {filtered
@@ -926,7 +932,7 @@ export default function AppointmentsPage() {
                     </td>
                   </tr>
                 ) : (
-                  visible.map((item, index) => {
+                  visible.slice((page-1)*20,page*20).map((item, index) => {
                     const id = bookingId(item);
                     const date = bookingDate(item);
 
@@ -989,40 +995,7 @@ export default function AppointmentsPage() {
                         </td>
 
                         <td>
-                          <select
-                            className="ap-action-select"
-                            aria-label={`Change status for ${customerName(item)}`}
-                            value=""
-                            onChange={(event) =>
-                              changeStatus(
-                                item,
-                                event.target.value
-                              )
-                            }
-                            disabled={
-                              changingId === String(id) ||
-                              id == null
-                            }
-                          >
-                            <option value="">
-                              {changingId === String(id)
-                                ? 'Saving...'
-                                : 'Actions'}
-                            </option>
-
-                            {STATUSES.filter(
-                              (status) =>
-                                status !== 'All' &&
-                                status !== currentStatus
-                            ).map((status) => (
-                              <option
-                                key={status}
-                                value={status}
-                              >
-                                {status}
-                              </option>
-                            ))}
-                          </select>
+                          <button type="button" className="ap-action-select" onClick={() => openDetails(item)}>View / Update</button>
                         </td>
                       </tr>
                     );
@@ -1031,6 +1004,7 @@ export default function AppointmentsPage() {
               </tbody>
             </table>
           </div>
+          <DashboardPagination page={page} total={visible.length} onChange={setPage} disabled={loading}/>
         </section>
       ) : (
         /* CALENDAR VIEW */
@@ -1158,6 +1132,12 @@ export default function AppointmentsPage() {
 
       {/* NEW APPOINTMENT MODAL */}
 
+      {details && <Modal title="Appointment details" error={detailError} onClose={()=>!changingId && setDetails(null)} footer={<><button type="button" className="dp-secondary-button" disabled={!!changingId} onClick={openReschedule}>Reschedule</button><button type="button" className="dp-primary-button" disabled={!!changingId} onClick={()=>detailStatus==='cancelled' && statusValue(normalizeStatus(details.status))!=='cancelled' ? setConfirmCancel(true):saveDetail()}>Save changes</button></>}>
+        <p>{customerName(details)} · {details.phone || '—'}</p><p>{serviceName(details,services)} · {bookingDate(details)?.toLocaleString() || '—'}</p>
+        <FormField label="Notes"><FieldTextarea value={detailNotes} onChange={e=>setDetailNotes(e.target.value)}/></FormField>
+        <FormField label="Status"><select value={detailStatus} onChange={e=>setDetailStatus(e.target.value)}>{[...new Set([statusValue(normalizeStatus(details.status)),...(Array.isArray(details.allowed_transitions)?details.allowed_transitions.filter(v=>typeof v==='string'):[])])].map(v=><option key={v} value={v}>{normalizeStatus(v)}</option>)}</select></FormField>
+      </Modal>}
+      {confirmCancel && <ConfirmAction title="Cancel appointment?" description="The reserved slot will be released." busy={!!changingId} error={detailError} onClose={()=>setConfirmCancel(false)} onConfirm={saveDetail}/>}
       {formOpen && (
         <div
           className="ap-modal-backdrop"
@@ -1179,7 +1159,7 @@ export default function AppointmentsPage() {
           >
             <header className="ap-modal-header">
               <h2 id="ap-booking-title">
-                New Appointment
+                {editing ? "Reschedule Appointment" : "New Appointment"}
               </h2>
 
               <button
@@ -1198,6 +1178,8 @@ export default function AppointmentsPage() {
               id="ap-booking-form"
               onSubmit={saveAppointment}
             >
+              {formError && <p role="alert" className="dp-field-error">{formError}</p>}
+              {Object.entries(fieldErrors).map(([field,error])=>error && <p key={field} className="dp-field-error">{field.replaceAll('_',' ')}: {error}</p>)}
               <div className="ap-modal-fields">
                 <label className="ap-field">
                   Customer Name <b>*</b>
@@ -1208,6 +1190,7 @@ export default function AppointmentsPage() {
                     required
                     maxLength={150}
                     value={form.customer_name}
+                    disabled={!!editing}
                     onChange={(event) =>
                       updateForm(
                         'customer_name',
@@ -1226,6 +1209,7 @@ export default function AppointmentsPage() {
                     maxLength={32}
                     placeholder="Phone number"
                     value={form.phone}
+                    disabled={!!editing}
                     onChange={(event) =>
                       updateForm(
                         'phone',
@@ -1241,6 +1225,7 @@ export default function AppointmentsPage() {
                   <select
                     required
                     value={form.service_id}
+                    disabled={!!editing}
                     onChange={(event) =>
                       updateForm(
                         'service_id',
@@ -1252,6 +1237,7 @@ export default function AppointmentsPage() {
                       Select service...
                     </option>
 
+                    {editing && !services.some(service=>String(service.id ?? service.service_id)===String(form.service_id)) && <option value={form.service_id}>{selectedService?.name || serviceName(editing,services)}</option>}
                     {services.map((service) => (
                       <option
                         key={
@@ -1286,7 +1272,7 @@ export default function AppointmentsPage() {
                       Any staff
                     </option>
 
-                    {staff.map((person) => (
+                    {staff.filter(person=>!selectedService?.assigned_staff_ids?.length || selectedService.assigned_staff_ids.includes(person.id ?? person.staff_id)).map((person) => (
                       <option
                         key={
                           person.id ??
@@ -1304,13 +1290,15 @@ export default function AppointmentsPage() {
                   </select>
                 </label>
 
+                <label className="ap-field">Location<select disabled={!!editing} value={form.location_id} onChange={e=>updateForm('location_id',e.target.value)}><option value="">Default location</option>{locations.map(location=><option key={location.id ?? location.location_id} value={location.id ?? location.location_id}>{location.name || 'Location'}</option>)}</select></label>
+                {selectedService?.pricing_options?.some(option=>option.id ?? option.pricing_option_id) && <label className="ap-field">Pricing package<select disabled={!!editing} value={form.pricing_option_id} onChange={e=>updateForm('pricing_option_id',e.target.value)}><option value="">Select package</option>{selectedService.pricing_options.filter(option=>option.id ?? option.pricing_option_id).map(option=><option key={option.id ?? option.pricing_option_id} value={option.id ?? option.pricing_option_id}>{option.name}</option>)}</select></label>}
+                {!editing && (selectedService?.intake_fields || []).filter(field=>typeof field==='string').map(field=><label className="ap-field" key={field}>{field}<input value={form.intake_answers[field] || ''} onChange={e=>updateForm('intake_answers',{...form.intake_answers,[field]:e.target.value})}/></label>)}
                 <label className="ap-field">
                   Date <b>*</b>
 
                   <input
                     type="date"
                     required
-                    min={today}
                     value={form.date}
                     onChange={(event) =>
                       updateForm(
@@ -1324,17 +1312,13 @@ export default function AppointmentsPage() {
                 <label className="ap-field">
                   Time <b>*</b>
 
-                  <input
-                    type="time"
-                    required
-                    value={form.time}
-                    onChange={(event) =>
-                      updateForm(
-                        'time',
-                        event.target.value
-                      )
-                    }
-                  />
+                  <select required value={form.time} disabled={slotsLoading || !slots.length} onChange={e=>updateForm('time',e.target.value)}>
+                    <option value="">{slotsLoading?'Checking availability…':'Select available time'}</option>
+                    {slots.map(slot=><option key={slot.start_at} value={slot.start_at}>{new Date(slot.start_at).toLocaleString(undefined,{hour:'numeric',minute:'2-digit',...(timezone?{timeZone:timezone}:{})})}</option>)}
+                  </select>
+                  {timezone && <small>Timezone: {timezone}</small>}
+                  {slotsError && <small role="alert">{slotsError}</small>}
+                  {!slotsLoading && !slotsError && form.date && form.service_id && !slots.length && <small>No available slots.</small>}
                 </label>
 
                 <label className="ap-field ap-field-full">
@@ -1370,13 +1354,13 @@ export default function AppointmentsPage() {
                   type="submit"
                   className="ap-primary"
                   disabled={
-                    saving ||
-                    services.length === 0
+                    saving || slotsLoading || !selectedService || !form.time ||
+                    (!editing && services.length === 0)
                   }
                 >
                   {saving
-                    ? 'Booking...'
-                    : 'Book'}
+                    ? 'Saving...'
+                    : editing ? 'Reschedule' : 'Book'}
                 </button>
               </div>
 

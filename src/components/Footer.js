@@ -1,4 +1,3 @@
-
 import { Link } from 'react-router-dom';
 
 import {
@@ -212,24 +211,19 @@ export default function Footer() {
           </p>
 
           <div className="footer-legal-links">
-            <a
-              href="https://cybersol360.com/terms-conditions"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Terms of Service
-            </a>
+  <Link to="/terms-of-service">
+    Terms of Service
+  </Link>
 
-            <span className="footer-legal-divider" />
+  <span
+    className="footer-legal-divider"
+    aria-hidden="true"
+  />
 
-            <a
-              href="https://cybersol360.com/privacy-policy"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Privacy Policy
-            </a>
-          </div>
+  <Link to="/privacy-policy">
+    Privacy Policy
+  </Link>
+</div>
 
           <button
             type="button"
