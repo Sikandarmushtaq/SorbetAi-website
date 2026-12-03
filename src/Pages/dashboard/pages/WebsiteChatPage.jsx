@@ -1,149 +1,1648 @@
-import './WebsiteChatPage.css';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Copy, MessageCircle, RefreshCw, Save, Trash2, Upload } from 'lucide-react';
-import { websiteChatApi as api } from '../../../services/dashboard/website-chat.api';
-import { getCurrentWorkspace } from '../../../services/apiClient';
-import { Modal, useNotice } from '../../../components/dashboard/common/DashboardUI';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
-const defaults = { name: '', domains: '', enabled: true, ai_enabled: true, greeting: 'Hi! How can we help you today?', expected_reply_time: '', brand_color: '#173F32', quick_replies: [] };
-const fromWidget = w => ({ ...defaults, name: w.name, domains: w.domains.map(d => d.hostname).join(', '), enabled: w.enabled, ai_enabled: w.ai_enabled, ...w.settings, expected_reply_time: w.settings.expected_reply_time || '' });
-const domainsOf = value => [...new Set(value.split(',').map(x => x.trim()).filter(Boolean))];
-const installText = { not_installed: 'Not detected yet. Paste the code on your website.', detected: 'Widget detected on your site.', verified: 'Working: messages received.', disabled: 'Switched off.', error: 'A website outside your allowed domains tried to load this widget.' };
-const guides = {
-  WordPress: 'Use a footer code plugin and paste the snippet in the footer.',
-  Shopify: 'Open the theme layout (theme.liquid) and paste before the closing body tag.',
-  Wix: 'Open Settings → Custom Code and add the snippet at Body - end.',
-  Squarespace: 'Open Code Injection and paste the snippet in Footer.',
-  'Custom / Developer': 'Paste the snippet before the closing body tag in your shared HTML layout.',
+import {
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
+
+import {
+  ArrowLeft,
+  Copy,
+  MessageCircle,
+  RefreshCw,
+  Save,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+
+import {
+  websiteChatApi as api,
+} from '../../../services/dashboard/website-chat.api';
+
+import {
+  getCurrentWorkspace,
+} from '../../../services/apiClient';
+
+import {
+  Modal,
+  useNotice,
+} from '../../../components/dashboard/common/DashboardUI';
+
+import {
+  CONTACT_FIELDS,
+  REQUIRED_PRECHAT,
+  normalizePrechat,
+  validHex,
+} from '../../../utils/widgetPrechat';
+
+import {
+  websiteWidgetGuides as guides,
+} from '../../../utils/websiteWidgetGuides';
+
+import WebsiteWidgetPreview from './WebsiteWidgetPreview';
+
+import './WebsiteChatPage.css';
+import './WebsiteChatEnhancements.css';
+
+const defaults = () => ({
+  name: '',
+  domains: '',
+  enabled: false,
+  ai_enabled: true,
+  greeting: 'Hi! How can we help you today?',
+  expected_reply_time: '',
+  brand_color: '#173F32',
+  quick_replies: [],
+  prechat_fields: { ...REQUIRED_PRECHAT },
+});
+
+const fromWidget = widget => ({
+  ...defaults(),
+  ...widget.settings,
+  name: widget.name || '',
+  domains:
+    widget.domains?.[0]?.hostname || '',
+  enabled: widget.enabled,
+  ai_enabled: widget.ai_enabled,
+  expected_reply_time:
+    widget.settings?.expected_reply_time || '',
+  quick_replies:
+    widget.settings?.quick_replies || [],
+  prechat_fields: normalizePrechat(
+    widget.settings?.prechat_fields
+  ),
+});
+
+const installText = {
+  not_installed:
+    'Not detected yet. Paste the code on your website.',
+  detected:
+    'Widget detected on your website.',
+  verified:
+    'Working: messages received.',
+  disabled:
+    'Widget is switched off.',
+  error:
+    'A website outside your allowed domain tried to load this widget.',
 };
-const messageOf = e => e?.message || 'Request failed.';
+
+function getDomain(value) {
+  const raw = String(value || '').trim();
+
+  if (!raw) return '';
+
+  if (/[,;*\s]/.test(raw)) {
+    throw new Error(
+      'Enter only one website domain.'
+    );
+  }
+
+  const url = new URL(
+    /^https?:\/\//i.test(raw)
+      ? raw
+      : `https://${raw}`
+  );
+
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    !url.hostname ||
+    url.username ||
+    url.password
+  ) {
+    throw new Error(
+      'Enter a valid website domain.'
+    );
+  }
+
+  return url.hostname.toLowerCase();
+}
+
+const same = (a, b) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 export default function WebsiteChatPage() {
   const navigate = useNavigate();
+
+  const [searchParams] = useSearchParams();
+
+  const requestedId =
+    searchParams.get('widget_id') || '';
+
   const { Notice, showNotice } = useNotice();
-  const [list, setList] = useState({ items: [], widget_limit: 0, widgets_used: 0 });
-  const [widget, setWidget] = useState(null);
-  const [form, setForm] = useState(defaults);
+
+  const [list, setList] = useState({
+    items: [],
+    widgets_used: 0,
+    widget_limit: 0,
+  });
+
+  const [widget, setWidget] =
+    useState(null);
+
+  const [form, setForm] =
+    useState(defaults);
+
   const [role, setRole] = useState('');
   const [embed, setEmbed] = useState(null);
   const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(null);
-  const [confirmError, setConfirmError] = useState('');
-  const [reply, setReply] = useState('');
-  const [platform, setPlatform] = useState('WordPress');
-  const [domain, setDomain] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [fieldErrors, setFieldErrors] =
+    useState({});
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [busy, setBusy] =
+    useState(false);
+
+  const [creating, setCreating] =
+    useState(false);
+
+  const [confirm, setConfirm] =
+    useState(null);
+
+  const [confirmError, setConfirmError] =
+    useState('');
+
+  const [reply, setReply] =
+    useState('');
+
+  const [platform, setPlatform] =
+    useState('WordPress');
+
+  const [localIcon, setLocalIcon] =
+    useState('');
+
   const lock = useRef(false);
   const fileRef = useRef(null);
-  const canManage = ['owner', 'admin'].includes(role);
-  const disabled = busy || loading || !canManage;
-  const change = (key, value) => setForm(f => ({ ...f, [key]: value }));
-  const fieldError = name => fieldErrors.filter(e => String(e.field || '').split('.').includes(name)).map(e => e.message).join(' · ');
-  const apply = useCallback(w => { setWidget(w); setForm(w ? fromWidget(w) : defaults); setEmbed(null); }, []);
-  const read = useCallback(async (id) => {
-    const result = await api.list(); setList(result);
-    const item = result.items.find(w => w.id === id) || result.items[0];
-    if (!item) { apply(null); return; }
-    const fresh = await api.get(item.id); apply(fresh);
-    setEmbed(await api.embed(fresh.id));
-  }, [apply]);
-  const load = useCallback(async (id) => {
-    setLoading(true); setError('');
-    try {
-      const ws = await getCurrentWorkspace();
-      setRole(String(ws.my_role || ws.workspace?.my_role || ws.role || ws.workspace?.role || '').toLowerCase());
-      await read(id);
-    } catch (e) { setError(messageOf(e)); }
-    finally { setLoading(false); }
-  }, [read]);
-  useEffect(() => { load(); }, [load]);
-  const run = async (fn, success) => {
-    if (lock.current || !canManage) return;
-    lock.current = true; setBusy(true); setError(''); setFieldErrors([]); setConfirmError('');
-    try {
-      const result = await fn();
-      if (result?.status === 'disconnected') { setCreating(false); setWidget(null); setEmbed(null); }
-      else if (result?.id) { apply(result); setCreating(false); }
-      setConfirm(null); showNotice(success, 'success');
-      try { await read(result?.status === 'disconnected' ? undefined : result?.id || widget?.id); }
-      catch (e) { setError(`Saved, but refresh failed: ${messageOf(e)}`); }
-    } catch (e) {
-      setError(messageOf(e)); setConfirmError(messageOf(e)); setFieldErrors(Array.isArray(e.errors) ? e.errors : []); showNotice(messageOf(e), 'error');
-      if (e.code === 'CHANNEL_409_VERSION' || e.code === 'CHANNEL_404') {
-        setConfirm(null);
-        try { await read(widget?.id); setError('Widget changed on the server. Review the latest settings and retry.'); } catch (refreshError) { setError(messageOf(refreshError)); }
-      }
-    } finally { lock.current = false; setBusy(false); }
-  };
-  const save = e => {
-    e.preventDefault();
-    const domains = domainsOf(form.domains);
-    const settings = { greeting: form.greeting.trim(), expected_reply_time: form.expected_reply_time.trim() || null, brand_color: form.brand_color, quick_replies: form.quick_replies };
-    if (!form.name.trim() || !settings.greeting || domains.length > 20 || settings.quick_replies.length > 5 || (!creating && widget && form.enabled && !domains.length)) { setError('Enter a name and greeting, use at most 20 domains and 5 quick replies, and add a domain before enabling.'); return; }
-    const body = { name: form.name.trim(), domains, enabled: Boolean(form.enabled && domains.length), ai_enabled: form.ai_enabled, settings };
-    if (!widget || creating) { run(() => api.create(body), 'Widget created.'); return; }
-    const old = fromWidget(widget);
-    const patch = { expected_version: widget.settings_version };
-    ['name', 'enabled', 'ai_enabled'].forEach(k => { if (body[k] !== old[k]) patch[k] = body[k]; });
-    if (JSON.stringify(domains) !== JSON.stringify(domainsOf(old.domains))) patch.domains = domains;
-    const changed = Object.fromEntries(Object.entries(settings).filter(([k,v]) => JSON.stringify(v) !== JSON.stringify(widget.settings[k])));
-    if (Object.keys(changed).length) patch.settings = changed;
-    const removed = widget.domains.some(d => !domains.includes(d.hostname));
-    if ((removed && patch.domains) || widget.settings.quick_replies.some(r => !settings.quick_replies.includes(r))) setConfirm({ title: 'Confirm settings removal?', text: 'Removed domains or quick replies will no longer be available.', action: () => run(() => api.update(widget.id, patch), 'Settings saved.') });
-    else run(() => api.update(widget.id, patch), 'Settings saved.');
-  };
-  const ask = (title, text, fn, success) => { setConfirmError(''); setConfirm({ title, text, action: () => run(fn, success) }); };
-  const upload = e => {
-    const file = e.target.files?.[0]; e.target.value = '';
-    if (!file || !widget) return;
-    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || !file.size || file.size > 4 * 1024 * 1024) { setError('Choose a PNG, JPEG or WebP image up to 4 MB.'); return; }
-    run(() => api.uploadIcon(widget.id, file), 'Icon uploaded.');
-  };
-  const copy = async () => { try { await navigator.clipboard.writeText(embed.snippet); showNotice('Embed code copied.', 'success'); } catch { setError('Copy the snippet manually.'); } };
-  const addReply = () => { const text = reply.trim(); if (text && text.length <= 40 && form.quick_replies.length < 5 && !form.quick_replies.includes(text)) change('quick_replies', [...form.quick_replies, text]); setReply(''); };
-  const hasForm = widget || (canManage && list.widgets_used < list.widget_limit);
-  const active = widget && !creating;
-  const invalid = name => fieldError(name) ? <small role="alert">{fieldError(name)}</small> : null;
 
-  return <div className="wc-page">
-    {Notice}
-    <button className="wc-back" onClick={() => navigate('/dashboard/channels')}><ArrowLeft size={16}/> Back to channels</button>
-    <header className="wc-page-header"><div><h1>Website Chat</h1><p>Manage and embed your AI assistant on your website.</p></div><button className="wc-outline-button" disabled={busy || loading} onClick={() => { setCreating(false); load(widget?.id); }}><RefreshCw size={15}/> Refresh</button></header>
-    {error && <div className="wc-error" role="alert">{error}{fieldErrors.map((e,i) => <div key={i}>{e.field}: {e.message}</div>)}</div>}
-    {loading ? <div className="wc-loading">Loading website widgets…</div> : <>
-      <section className="wc-panel"><h2>Website widgets · {list.widgets_used}/{list.widget_limit}</h2>
-        {list.items.length > 0 && <select aria-label="Select widget" disabled={busy} value={creating ? '' : widget?.id || ''} onChange={e => { if (e.target.value) { setCreating(false); load(e.target.value); } }}><option value="" disabled>Select widget</option>{list.items.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}
-        {canManage && list.widgets_used < list.widget_limit && !creating && widget && <button className="wc-outline-button" disabled={busy} onClick={() => { setCreating(true); setForm(defaults); setEmbed(null); }}>Create another widget</button>}
-        {!canManage && <p className="wc-help-text">Read-only access. Only workspace owners and admins can manage widgets.</p>}
-      </section>
-      {!hasForm ? <p className="wc-help-text">No widget available. Contact your workspace owner or backend team.</p> : <div className="wc-layout">
-        <div className="wc-left-column">
-          <section className="wc-panel wc-enable-panel"><div className="wc-enable-copy"><h2>Enable widget</h2><p>Save settings to apply changes.</p></div><label className="wc-enable-control"><input type="checkbox" checked={Boolean(form.enabled && domainsOf(form.domains).length)} disabled={disabled || !domainsOf(form.domains).length} onChange={e => change('enabled', e.target.checked)}/><span className={`wc-state ${form.enabled && domainsOf(form.domains).length ? 'on' : ''}`}>{form.enabled && domainsOf(form.domains).length ? 'On' : 'Off'}</span></label></section>
-          {active && <>
-            <section className="wc-panel"><h2>Chat bubble icon</h2><div className="wc-icon-upload-row"><div className="wc-icon-preview">{widget.icon_url ? <img src={widget.icon_url} alt="Widget icon"/> : <MessageCircle/>}</div><input className="wc-hidden-file" ref={fileRef} type="file" accept=".png,.jpg,.jpeg,.webp" onChange={upload}/><button className="wc-outline-button" disabled={disabled} onClick={() => fileRef.current.click()}><Upload size={15}/> Upload icon</button>{widget.icon_url && <button className="wc-danger-button" disabled={disabled} onClick={() => ask('Remove icon?', 'The default icon will be restored.', () => api.removeIcon(widget.id), 'Icon removed.')}><Trash2 size={15}/> Remove</button>}</div><p className="wc-file-hint">PNG, JPEG or WebP · Maximum 4 MB</p></section>
-            <section className="wc-panel"><h2>Installation status</h2><p className="wc-help-text">{installText[widget.install?.state] || 'Status unavailable'}</p>{widget.install?.last_seen_at && <p className="wc-help-text">Last seen: {new Date(widget.install.last_seen_at).toLocaleString()}</p>}{widget.install?.state === 'error' && widget.install.last_refused_origin && <><p>{widget.install.last_refused_origin}</p><button className="wc-outline-button" disabled={disabled} onClick={() => run(() => api.addDomain(widget.id, widget.install.last_refused_origin), 'Domain added.')}>Add this domain</button></>}<p className="wc-help-text">Paste the snippet before the closing body tag on every page.</p><div className="wc-snippet-row"><code className="wc-snippet-code">{embed?.snippet || 'Embed code unavailable'}</code><button className="wc-outline-button" disabled={!embed?.snippet || busy} onClick={copy}><Copy size={15}/> Copy</button></div>{embed?.csp_hint && <details><summary>CSP instructions</summary><code style={{ overflowWrap: 'anywhere' }}>{embed.csp_hint}</code></details>}<div className="wc-key-footer"><span>Public key: <strong>{widget.public_key}</strong></span><button className="wc-danger-link" disabled={disabled} onClick={() => ask('Rotate public key?', 'The old snippet stops working immediately. Replace it on every website.', () => api.rotate(widget.id), 'Public key rotated.')}>Rotate key</button></div></section>
-            <section className="wc-panel wc-install-panel"><h2>Installation guide</h2><div className="wc-platform-tabs">{Object.keys(guides).map(p => <button key={p} className={p === platform ? 'active' : ''} onClick={() => setPlatform(p)}>{p}</button>)}</div><p className="wc-help-text">{guides[platform]}</p><button className="wc-outline-button" onClick={() => navigate('/dashboard/support')}>Contact support</button></section>
-            <section className="wc-panel"><h2>Allowed domains</h2>{widget.domains.map(d => <div className="wc-quick-reply-row" key={d.id}><span>{d.hostname}</span>{canManage && <button disabled={busy || (widget.enabled && widget.domains.length === 1)} aria-label={`Remove ${d.hostname}`} onClick={() => ask('Remove domain?', `${d.hostname} will no longer be allowed.`, () => api.removeDomain(widget.id, d.id), 'Domain removed.')}><Trash2 size={14}/></button>}</div>)}{canManage && <div className="wc-add-reply"><input aria-label="New domain" value={domain} onChange={e => setDomain(e.target.value)} placeholder="example.com"/><button disabled={busy || !domain.trim() || widget.domains.length >= 20} onClick={() => run(async () => { const result = await api.addDomain(widget.id, domain.trim()); setDomain(''); return result; }, 'Domain added.')}>+</button></div>}</section>
-            <section className="wc-panel"><h2>Conversations</h2><button className="wc-outline-button" disabled={!widget.endpoint_id} onClick={() => navigate(`/dashboard/website-chat/inbox?endpoint_id=${encodeURIComponent(widget.endpoint_id)}`)}>Open website inbox</button></section>
-            {canManage && <section className="wc-panel"><h2>Danger zone</h2><button className="wc-danger-button" disabled={busy} onClick={() => ask('Disconnect widget?', 'The widget will stop working permanently. Existing conversations remain in the inbox.', () => api.disconnect(widget.id, widget.settings_version), 'Widget disconnected.')}>Disconnect widget</button></section>}
-          </>}
+  const canManage =
+    ['owner', 'admin'].includes(role);
+
+  const active = Boolean(
+    widget && !creating
+  );
+
+  const disabled =
+    loading || busy || !canManage;
+
+  const change = (key, value) => {
+    setForm(old => ({
+      ...old,
+      [key]: value,
+      ...(key === 'domains' && !value.trim()
+        ? { enabled: false }
+        : {}),
+    }));
+
+    setFieldErrors(old => ({
+      ...old,
+      [key]: '',
+    }));
+  };
+
+  const apply = useCallback(
+    (value, preserveDraft = false) => {
+      setWidget(value);
+
+      if (!preserveDraft) {
+        setForm(
+          value
+            ? fromWidget(value)
+            : defaults()
+        );
+      }
+    },
+    []
+  );
+
+  const read = useCallback(
+    async (
+      selectedId,
+      preserveDraft = false
+    ) => {
+      const data = await api.list();
+
+      if (!Array.isArray(data.items)) {
+        throw new Error(
+          'Unexpected website widget response.'
+        );
+      }
+
+      setList(data);
+
+      const item =
+        data.items.find(
+          row => row.id === selectedId
+        ) || data.items[0];
+
+      if (!item) {
+        apply(null);
+        setEmbed(null);
+        return;
+      }
+
+      const fresh = await api.get(item.id);
+
+      apply(fresh, preserveDraft);
+
+      setEmbed(
+        await api.embed(fresh.id)
+      );
+    },
+    [apply]
+  );
+
+  const load = useCallback(
+    async selectedId => {
+      setLoading(true);
+      setError('');
+      setFieldErrors({});
+
+      try {
+        const workspace =
+          await getCurrentWorkspace();
+
+        setRole(
+          String(
+            workspace.my_role ||
+            workspace.workspace?.my_role ||
+            workspace.role ||
+            workspace.workspace?.role ||
+            ''
+          ).toLowerCase()
+        );
+
+        await read(selectedId);
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [read]
+  );
+
+  useEffect(() => {
+    load(requestedId);
+  }, [load, requestedId]);
+
+  useEffect(() => {
+    return () => {
+      if (localIcon) {
+        URL.revokeObjectURL(localIcon);
+      }
+    };
+  }, [localIcon]);
+
+  const assignErrors = e => {
+    const mapped = {};
+
+    if (Array.isArray(e.errors)) {
+      e.errors.forEach(item => {
+        const field = String(
+          item.field || ''
+        ).replace(/^settings\./, '');
+
+        mapped[field] = item.message;
+      });
+    }
+
+    setFieldErrors(mapped);
+  };
+
+  const run = async (
+    action,
+    success,
+    preserveDraft = false
+  ) => {
+    if (
+      lock.current ||
+      !canManage
+    ) return false;
+
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setFieldErrors({});
+    setConfirmError('');
+
+    try {
+      const result = await action();
+
+      const disconnected =
+        result?.status === 'disconnected';
+
+      if (result?.id && !disconnected) {
+        apply(result, preserveDraft);
+      }
+
+      setCreating(false);
+      setConfirm(null);
+
+      showNotice(success, 'success');
+
+      try {
+        await read(
+          disconnected
+            ? undefined
+            : result?.id || widget?.id,
+          preserveDraft && !disconnected
+        );
+      } catch (e) {
+        setError(
+          `Changes saved, but refreshing failed: ${e.message}`
+        );
+      }
+
+      return true;
+    } catch (e) {
+      assignErrors(e);
+      setError(e.message);
+      setConfirmError(e.message);
+      showNotice(e.message, 'error');
+
+      if (
+        [
+          'CHANNEL_409_VERSION',
+          'CHANNEL_404',
+        ].includes(e.code)
+      ) {
+        setConfirm(null);
+
+        try {
+          await read(widget?.id);
+
+          setError(
+            'Widget settings changed on the server. Review the latest values before saving again.'
+          );
+        } catch (refreshError) {
+          setError(refreshError.message);
+        }
+      }
+
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+
+  const ask = (
+    title,
+    description,
+    action,
+    success,
+    preserveDraft = false
+  ) => {
+    setConfirmError('');
+
+    setConfirm({
+      title,
+      description,
+      action: () =>
+        run(
+          action,
+          success,
+          preserveDraft
+        ),
+    });
+  };
+
+  const save = event => {
+    event.preventDefault();
+
+    const errors = {};
+    let domain = '';
+
+    try {
+      domain = getDomain(form.domains);
+    } catch {
+      errors.domains =
+        'Enter one valid website domain.';
+    }
+
+    if (!form.name.trim()) {
+      errors.name =
+        'Widget name is required.';
+    }
+
+    if (
+      !form.greeting.trim() ||
+      form.greeting.length > 300
+    ) {
+      errors.greeting =
+        'Enter a greeting between 1 and 300 characters.';
+    }
+
+    if (
+      form.expected_reply_time.length > 80
+    ) {
+      errors.expected_reply_time =
+        'Use a maximum of 80 characters.';
+    }
+
+    if (!validHex(form.brand_color)) {
+      errors.brand_color =
+        'Enter a valid HEX color, e.g. #173F32.';
+    }
+
+    if (form.enabled && !domain) {
+      errors.domains =
+        'A website domain is required before enabling the widget.';
+    }
+
+    setFieldErrors(errors);
+
+    if (Object.keys(errors).length) {
+      showNotice(
+        'Review the highlighted widget settings.',
+        'error'
+      );
+      return;
+    }
+
+    const domains = domain
+      ? [domain]
+      : [];
+
+    const settings = {
+      greeting: form.greeting.trim(),
+      expected_reply_time:
+        form.expected_reply_time.trim() || null,
+      brand_color:
+        form.brand_color.toUpperCase(),
+      quick_replies:
+        form.quick_replies,
+      prechat_fields:
+        normalizePrechat(
+          form.prechat_fields
+        ),
+    };
+
+    const body = {
+      name: form.name.trim(),
+      domains,
+      enabled: Boolean(
+        form.enabled && domain
+      ),
+      ai_enabled: form.ai_enabled,
+      settings,
+    };
+
+    if (!active) {
+      run(
+        () => api.create(body),
+        'Website widget created.'
+      );
+      return;
+    }
+
+    const patch = {
+      expected_version:
+        widget.settings_version,
+    };
+
+    const old = fromWidget(widget);
+
+    [
+      'name',
+      'enabled',
+      'ai_enabled',
+    ].forEach(key => {
+      if (body[key] !== old[key]) {
+        patch[key] = body[key];
+      }
+    });
+
+    if (
+      !same(
+        domains,
+        old.domains ? [old.domains] : []
+      )
+    ) {
+      patch.domains = domains;
+    }
+
+    const changed = {};
+
+    Object.entries(settings)
+      .forEach(([key, value]) => {
+        if (
+          !same(
+            value,
+            widget.settings?.[key]
+          )
+        ) {
+          changed[key] = value;
+        }
+      });
+
+    if (Object.keys(changed).length) {
+      patch.settings = {
+        ...changed,
+        prechat_fields:
+          settings.prechat_fields,
+      };
+    }
+
+    if (
+      Object.keys(patch).length === 1
+    ) {
+      showNotice(
+        'No settings have changed.',
+        'info'
+      );
+      return;
+    }
+
+    const removesDomain =
+      old.domains &&
+      old.domains !== domain;
+
+    const removesReply =
+      old.quick_replies.some(
+        value =>
+          !settings.quick_replies.includes(value)
+      );
+
+    const disablesWidget =
+      widget.enabled && !body.enabled;
+
+    const disablesAI =
+      widget.ai_enabled && !body.ai_enabled;
+
+    if (
+      removesDomain ||
+      removesReply ||
+      disablesWidget ||
+      disablesAI
+    ) {
+      ask(
+        'Confirm widget changes?',
+        'These changes may remove existing quick replies, change website access, disable the widget, or pause AI responses in open conversations.',
+        () =>
+          api.update(widget.id, patch),
+        'Widget settings saved.'
+      );
+
+      return;
+    }
+
+    run(
+      () =>
+        api.update(widget.id, patch),
+      'Widget settings saved.'
+    );
+  };
+
+  const upload = async e => {
+    const file = e.target.files?.[0];
+
+    e.target.value = '';
+
+    if (!file || !widget) return;
+
+    if (
+      ![
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+      ].includes(file.type) ||
+      !file.size ||
+      file.size > 4 * 1024 * 1024
+    ) {
+      showNotice(
+        'Choose a PNG, JPEG or WebP image up to 4 MB.',
+        'error'
+      );
+      return;
+    }
+
+    setLocalIcon(
+      URL.createObjectURL(file)
+    );
+
+    await run(
+      () => api.uploadIcon(widget.id, file),
+      'Chat bubble icon uploaded.',
+      true
+    );
+
+    setLocalIcon('');
+  };
+
+  const copy = async () => {
+    if (!embed?.snippet) return;
+
+    try {
+      await navigator.clipboard.writeText(
+        embed.snippet
+      );
+
+      showNotice(
+        'Embed code copied.',
+        'success'
+      );
+    } catch {
+      showNotice(
+        'Select and copy the embed code manually.',
+        'error'
+      );
+    }
+  };
+
+  const addReply = () => {
+    const value = reply.trim();
+
+    if (
+      !value ||
+      value.length > 40 ||
+      form.quick_replies.length >= 5 ||
+      form.quick_replies.includes(value)
+    ) return;
+
+    change(
+      'quick_replies',
+      [...form.quick_replies, value]
+    );
+
+    setReply('');
+  };
+
+  const useRefusedDomain = () => {
+    try {
+      const domain = getDomain(
+        widget.install.last_refused_origin
+      );
+
+      if (!widget.domains.length) {
+        run(
+          () =>
+            api.addDomain(widget.id, domain),
+          'Website domain added.'
+        );
+
+        return;
+      }
+
+      ask(
+        'Replace website domain?',
+        'The widget will stop working on the previous website. The new website will be allowed instead.',
+        () =>
+          api.update(widget.id, {
+            expected_version:
+              widget.settings_version,
+            domains: [domain],
+          }),
+        'Website domain replaced.'
+      );
+    } catch (e) {
+      showNotice(e.message, 'error');
+    }
+  };
+
+  const fieldError = key => {
+    const entry =
+      fieldErrors[key] ||
+      Object.entries(fieldErrors)
+        .find(([name]) =>
+          name.startsWith(`${key}.`)
+        )?.[1];
+
+    return entry ? (
+      <small
+        className="wc-field-error"
+        role="alert"
+      >
+        {entry}
+      </small>
+    ) : null;
+  };
+
+  const hasForm =
+    widget ||
+    (
+      canManage &&
+      list.widgets_used < list.widget_limit
+    );
+
+  const color = validHex(form.brand_color)
+    ? form.brand_color
+    : '#173F32';
+
+  const iconUrl =
+    localIcon ||
+    (active ? widget.icon_url : '');
+
+  return (
+    <main className="wc-page">
+      {Notice}
+
+      <button
+        className="wc-back"
+        onClick={() =>
+          navigate('/dashboard/channels')
+        }
+      >
+        <ArrowLeft size={16} />
+        Back to channels
+      </button>
+
+      <header className="wc-page-header">
+        <div>
+          <h1>Website Chat</h1>
+          <p>
+            Create, personalize and install your
+            AI assistant on your business website.
+          </p>
         </div>
-        <aside className="wc-right-column"><form className="wc-panel wc-configuration" onSubmit={save}><h2>{active ? 'Configuration' : 'Create widget'}</h2><fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'grid', gap: 14 }}>
-          <div className="wc-form-field"><label htmlFor="wc-name">Widget name</label><input id="wc-name" required value={form.name} onChange={e => change('name', e.target.value)}/>{invalid('name')}</div>
-          <div className="wc-form-field"><label htmlFor="wc-domains">Allowed domains</label><input id="wc-domains" value={form.domains} onChange={e => change('domains', e.target.value)} placeholder="example.com, www.example.com"/><small>Comma-separated. Required before enabling.</small>{invalid('domains')}</div>
-          <div className="wc-form-field"><label htmlFor="wc-greeting">Greeting</label><input id="wc-greeting" required maxLength={300} value={form.greeting} onChange={e => change('greeting', e.target.value)}/>{invalid('greeting')}</div>
-          <div className="wc-form-field"><label htmlFor="wc-time">Expected reply time</label><input id="wc-time" maxLength={80} value={form.expected_reply_time} onChange={e => change('expected_reply_time', e.target.value)}/><small>Leave blank to hide.</small>{invalid('expected_reply_time')}</div>
-          <div className="wc-form-field"><label htmlFor="wc-color">Brand color</label><div className="wc-color-row"><input id="wc-color" type="color" value={form.brand_color} onChange={e => change('brand_color', e.target.value)}/><span>{form.brand_color}</span></div>{invalid('brand_color')}</div>
-          <label><input type="checkbox" checked={form.ai_enabled} onChange={e => change('ai_enabled', e.target.checked)}/> Let the AI answer</label>
-          <div className="wc-form-field"><label>Quick replies ({form.quick_replies.length}/5)</label>{form.quick_replies.map((r,i) => <div className="wc-quick-reply-row" key={r}><span>{r}</span><button type="button" aria-label={`Remove ${r}`} onClick={() => change('quick_replies', form.quick_replies.filter((_,j) => i !== j))}><Trash2 size={14}/></button></div>)}<div className="wc-add-reply"><input aria-label="New quick reply" maxLength={40} value={reply} onChange={e => setReply(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addReply(); } }}/><button type="button" onClick={addReply} disabled={!reply.trim() || form.quick_replies.length >= 5}>+</button></div>{invalid('quick_replies')}</div>
-          {canManage && <button className="wc-primary-button" type="submit" disabled={busy}><Save size={15}/>{busy ? 'Saving…' : active ? 'Save Settings' : 'Create Widget'}</button>}
-        </fieldset></form><section className="wc-panel wc-preview-panel"><h2>Preview</h2><div className="wc-chat-preview"><div className="wc-chat-preview-header" style={{ backgroundColor: form.brand_color }}>{active && widget.icon_url ? <img src={widget.icon_url} alt=""/> : <MessageCircle size={17}/>}<strong>Bellbee Assistant</strong></div><div className="wc-chat-preview-body"><div className="wc-chat-bubble" style={{ background: '#f3ede1', color: '#10372a' }}>{form.greeting}</div><small>{form.expected_reply_time}</small><div className="wc-preview-quick-replies">{form.quick_replies.map(r => <span key={r}>{r}</span>)}</div></div></div><p className="wc-preview-note">AI answers business information only. No orders, bookings or request capture.</p></section></aside>
-      </div>}
-    </>}
-    {confirm && <Modal title={confirm.title} description={confirm.text} error={confirmError} onClose={() => { if (!busy) setConfirm(null); }} footer={<><button className="wc-outline-button" disabled={busy} onClick={() => setConfirm(null)}>Cancel</button><button className="wc-danger-button" disabled={busy} onClick={confirm.action}>{busy ? 'Working…' : 'Confirm'}</button></>}/>}
-  </div>;
+
+        <button
+          className="wc-outline-button"
+          disabled={loading || busy}
+          onClick={() => {
+            setCreating(false);
+            load(widget?.id);
+          }}
+        >
+          <RefreshCw size={15} />
+          Refresh
+        </button>
+      </header>
+
+      {error && (
+        <div className="wc-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="wc-loading">
+          Loading website widgets…
+        </div>
+      ) : (
+        <>
+          <section className="wc-panel wc-widget-selector">
+            <div>
+              <h2>Website widgets</h2>
+
+              <p className="wc-help-text">
+                {list.widgets_used} of
+                {' '}
+                {list.widget_limit} available
+              </p>
+            </div>
+
+            <div className="wc-selector-actions">
+              {!!list.items.length && (
+                <select
+                  aria-label="Select website widget"
+                  disabled={busy}
+                  value={
+                    creating
+                      ? ''
+                      : widget?.id || ''
+                  }
+                  onChange={e => {
+                    if (e.target.value) {
+                      setCreating(false);
+                      load(e.target.value);
+                    }
+                  }}
+                >
+                  <option value="" disabled>
+                    Select widget
+                  </option>
+
+                  {list.items.map(row => (
+                    <option
+                      key={row.id}
+                      value={row.id}
+                    >
+                      {row.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {canManage &&
+                active &&
+                list.widgets_used <
+                  list.widget_limit && (
+                  <button
+                    className="wc-outline-button"
+                    disabled={busy}
+                    onClick={() => {
+                      setCreating(true);
+                      setForm(defaults());
+                      setEmbed(null);
+                    }}
+                  >
+                    Create another widget
+                  </button>
+                )}
+            </div>
+
+            {!canManage && (
+              <p className="wc-help-text">
+                Read-only access. Only workspace
+                owners and admins can manage widgets.
+              </p>
+            )}
+          </section>
+
+          {!hasForm ? (
+            <section className="wc-panel">
+              No available website widget slots.
+            </section>
+          ) : (
+            <div className="wc-layout">
+              <div className="wc-left-column">
+                <section className="wc-panel wc-enable-panel">
+                  <div className="wc-enable-copy">
+                    <h2>Enable website widget</h2>
+                    <p>
+                      Save your settings to apply
+                      the new widget status.
+                    </p>
+                  </div>
+
+                  <label className="wc-enable-control">
+                    <input
+                      type="checkbox"
+                      disabled={
+                        disabled ||
+                        !form.domains.trim()
+                      }
+                      checked={form.enabled}
+                      onChange={e =>
+                        change(
+                          'enabled',
+                          e.target.checked
+                        )
+                      }
+                    />
+
+                    <span
+                      className={`wc-state ${
+                        form.enabled
+                          ? 'on'
+                          : ''
+                      }`}
+                    >
+                      {form.enabled ? 'On' : 'Off'}
+                    </span>
+                  </label>
+                </section>
+
+                {active && (
+                  <>
+                    <section className="wc-panel">
+                      <h2>Chat bubble icon</h2>
+
+                      <div className="wc-icon-upload-row">
+                        <div className="wc-icon-preview">
+                          {iconUrl ? (
+                            <img
+                              src={iconUrl}
+                              alt="Widget icon"
+                            />
+                          ) : (
+                            <MessageCircle />
+                          )}
+                        </div>
+
+                        <input
+                          className="wc-hidden-file"
+                          ref={fileRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={upload}
+                        />
+
+                        <button
+                          className="wc-outline-button"
+                          disabled={disabled}
+                          onClick={() =>
+                            fileRef.current?.click()
+                          }
+                        >
+                          <Upload size={15} />
+                          Upload icon
+                        </button>
+
+                        {widget.icon_url && (
+                          <button
+                            className="wc-danger-button"
+                            disabled={disabled}
+                            onClick={() =>
+                              ask(
+                                'Remove chat bubble icon?',
+                                'The default Bellbee icon will be restored.',
+                                () =>
+                                  api.removeIcon(widget.id),
+                                'Chat bubble icon removed.',
+                                true
+                              )
+                            }
+                          >
+                            <Trash2 size={15} />
+                            Remove
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="wc-file-hint">
+                        PNG, JPEG or WebP · Maximum 4 MB
+                      </p>
+
+                      {fieldError('file')}
+                    </section>
+
+                    <section className="wc-panel">
+                      <h2>Installation status</h2>
+
+                      <p className="wc-help-text">
+                        {
+                          installText[
+                            widget.install?.state
+                          ] || 'Status unavailable.'
+                        }
+                      </p>
+
+                      {widget.install?.last_seen_at && (
+                        <p className="wc-help-text">
+                          Last seen:
+                          {' '}
+                          {new Date(
+                            widget.install.last_seen_at
+                          ).toLocaleString()}
+                        </p>
+                      )}
+
+                      {widget.install?.state === 'error' &&
+                        widget.install.last_refused_origin && (
+                          <div className="wc-warning">
+                            <p>
+                              Refused website:
+                              {' '}
+                              {widget.install.last_refused_origin}
+                            </p>
+
+                            <button
+                              className="wc-outline-button"
+                              disabled={disabled}
+                              onClick={useRefusedDomain}
+                            >
+                              Use this domain
+                            </button>
+                          </div>
+                        )}
+
+                      <h3>Your embed code</h3>
+
+                      <p className="wc-help-text">
+                        Copy this snippet to install
+                        the widget on your allowed website.
+                      </p>
+
+                      <div className="wc-snippet-row">
+                        <code className="wc-snippet-code">
+                          {embed?.snippet ||
+                            'Embed code unavailable'}
+                        </code>
+
+                        <button
+                          className="wc-outline-button"
+                          disabled={
+                            busy || !embed?.snippet
+                          }
+                          onClick={copy}
+                        >
+                          <Copy size={15} />
+                          Copy
+                        </button>
+                      </div>
+
+                      {embed?.csp_hint && (
+                        <details className="wc-csp">
+                          <summary>
+                            Content Security Policy
+                          </summary>
+
+                          <code>
+                            {embed.csp_hint}
+                          </code>
+
+                          <p>
+                            Merge these origins into
+                            your existing policy.
+                            Do not replace unrelated
+                            security directives.
+                          </p>
+                        </details>
+                      )}
+
+                      <div className="wc-warning">
+                        <strong>
+                          Replace your embed code
+                          when rotating the key
+                        </strong>
+
+                        <p>
+                          Rotating the key immediately
+                          invalidates the previous embed
+                          code and existing visitor tokens.
+                          Copy the new snippet, replace
+                          the old snippet on your website,
+                          and publish your changes.
+                        </p>
+
+                        <button
+                          className="wc-danger-button"
+                          disabled={disabled}
+                          onClick={() =>
+                            ask(
+                              'Rotate widget key?',
+                              'The existing embed code will stop working immediately. You must install the new code on your website.',
+                              () => api.rotate(widget.id),
+                              'Widget key rotated. Copy the new embed code.',
+                              true
+                            )
+                          }
+                        >
+                          Rotate key
+                        </button>
+                      </div>
+                    </section>
+
+                    <section className="wc-panel wc-install-panel">
+                      <h2>Installation guide</h2>
+
+                      <p className="wc-help-text">
+                        Select your website platform
+                        and follow the steps below.
+                      </p>
+
+                      <div className="wc-platform-tabs">
+                        {Object.keys(guides).map(value => (
+                          <button
+                            key={value}
+                            className={
+                              value === platform
+                                ? 'active'
+                                : ''
+                            }
+                            onClick={() =>
+                              setPlatform(value)
+                            }
+                          >
+                            {value}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="wc-guide-content">
+                        <h3>Install on {platform}</h3>
+
+                        <p>
+                          Add your website domain in
+                          Configuration before publishing
+                          the widget.
+                        </p>
+
+                        <ol>
+                          {guides[platform].map(
+                            (step, index) => (
+                              <li key={index}>
+                                {step}
+                              </li>
+                            )
+                          )}
+                        </ol>
+
+                        {platform === 'Next.js' &&
+                          embed?.loader_url &&
+                          widget.public_key && (
+                            <pre>
+                              {`import Script from 'next/script';
+
+<Script
+  src="${embed.loader_url}"
+  data-bellbee-widget="${widget.public_key}"
+  strategy="afterInteractive"
+/>`}
+                            </pre>
+                          )}
+                      </div>
+
+                      <div className="wc-guide-actions">
+                        <button
+                          className="wc-primary-button"
+                          disabled={!embed?.snippet}
+                          onClick={copy}
+                        >
+                          <Copy size={15} />
+                          Copy embed code
+                        </button>
+
+                        <button
+                          className="wc-outline-button"
+                          onClick={() =>
+                            navigate('/dashboard/support')
+                          }
+                        >
+                          Contact support
+                        </button>
+                      </div>
+
+                      <details className="wc-csp">
+                        <summary>
+                          Widget not appearing?
+                        </summary>
+
+                        <p>
+                          Confirm your widget is enabled,
+                          the domain matches the published
+                          website, the current snippet is
+                          installed, and your CSP allows
+                          the loader and widget frame.
+                          Clear cached pages and test again.
+                        </p>
+                      </details>
+                    </section>
+
+                    <section className="wc-panel">
+                      <h2>Connected website</h2>
+
+                      {widget.domains.length ? (
+                        widget.domains.map(domain => (
+                          <div
+                            className="wc-quick-reply-row"
+                            key={domain.id}
+                          >
+                            <span>{domain.hostname}</span>
+
+                            {canManage && (
+                              <button
+                                disabled={busy}
+                                aria-label="Remove website domain"
+                                onClick={() =>
+                                  ask(
+                                    'Remove website domain?',
+                                    'The widget will be disabled and the existing website will no longer be allowed.',
+                                    () =>
+                                      widget.enabled
+                                        ? api.update(
+                                            widget.id,
+                                            {
+                                              expected_version:
+                                                widget.settings_version,
+                                              enabled: false,
+                                              domains: [],
+                                            }
+                                          )
+                                        : api.removeDomain(
+                                            widget.id,
+                                            domain.id
+                                          ),
+                                    'Website domain removed.'
+                                  )
+                                }
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
+                          </div>
+                        ))
+                      ) : (
+                        <p>
+                          No website domain has been
+                          connected yet.
+                        </p>
+                      )}
+
+                      <p className="wc-help-text">
+                        One website per widget.
+                        The www and non-www variants
+                        of the same hostname are
+                        automatically allowed.
+                      </p>
+                    </section>
+
+                    <section className="wc-panel">
+                      <h2>Conversations</h2>
+
+                      <p className="wc-help-text">
+                        Open this widget’s conversations
+                        in your shared inbox.
+                      </p>
+
+                      <button
+                        className="wc-outline-button"
+                        disabled={!widget.endpoint_id}
+                        onClick={() =>
+                          navigate(
+                            `/dashboard/chats?endpoint_id=${encodeURIComponent(widget.endpoint_id)}`
+                          )
+                        }
+                      >
+                        <MessageCircle size={16} />
+                        Open website inbox
+                      </button>
+                    </section>
+
+                    {canManage && (
+                      <section className="wc-panel">
+                        <h2>Danger zone</h2>
+
+                        <button
+                          className="wc-danger-button"
+                          disabled={busy}
+                          onClick={() =>
+                            ask(
+                              'Disconnect website widget?',
+                              'The current widget will permanently stop working. Existing conversations will remain available in your inbox.',
+                              () =>
+                                api.disconnect(
+                                  widget.id,
+                                  widget.settings_version
+                                ),
+                              'Website widget disconnected.'
+                            )
+                          }
+                        >
+                          Disconnect widget
+                        </button>
+                      </section>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <aside className="wc-right-column">
+                <form
+                  className="wc-panel wc-configuration"
+                  onSubmit={save}
+                  noValidate
+                >
+                  <h2>
+                    {active
+                      ? 'Widget configuration'
+                      : 'Create website widget'}
+                  </h2>
+
+                  <fieldset
+                    disabled={disabled}
+                    className="wc-settings-fields"
+                  >
+                    <div className="wc-form-field">
+                      <label htmlFor="wc-name">
+                        Widget name
+                        <b className="wc-required">
+                          {' '}*
+                        </b>
+                      </label>
+
+                      <input
+                        id="wc-name"
+                        required
+                        value={form.name}
+                        onChange={e =>
+                          change('name', e.target.value)
+                        }
+                      />
+
+                      <small>
+                        Internal name for your dashboard.
+                      </small>
+
+                      {fieldError('name')}
+                    </div>
+
+                    <div className="wc-form-field">
+                      <label htmlFor="wc-domains">
+                        Website domain
+                        <b className="wc-required">
+                          {' '}*
+                        </b>
+                      </label>
+
+                      <input
+                        id="wc-domains"
+                        value={form.domains}
+                        placeholder="example.com"
+                        onChange={e =>
+                          change(
+                            'domains',
+                            e.target.value
+                          )
+                        }
+                      />
+
+                      <small>
+                        One domain only. Required before
+                        the widget can go live.
+                      </small>
+
+                      {fieldError('domains')}
+                    </div>
+
+                    <div className="wc-form-field">
+                      <label htmlFor="wc-greeting">
+                        Greeting message
+                        <b className="wc-required">
+                          {' '}*
+                        </b>
+                      </label>
+
+                      <textarea
+                        id="wc-greeting"
+                        required
+                        maxLength={300}
+                        value={form.greeting}
+                        onChange={e =>
+                          change(
+                            'greeting',
+                            e.target.value
+                          )
+                        }
+                      />
+
+                      <small>
+                        {form.greeting.length}/300
+                      </small>
+
+                      {fieldError('greeting')}
+                    </div>
+
+                    <div className="wc-form-field">
+                      <label htmlFor="wc-time">
+                        Expected reply time
+                      </label>
+
+                      <input
+                        id="wc-time"
+                        maxLength={80}
+                        value={form.expected_reply_time}
+                        placeholder="Usually replies in minutes"
+                        onChange={e =>
+                          change(
+                            'expected_reply_time',
+                            e.target.value
+                          )
+                        }
+                      />
+
+                      <small>
+                        Leave blank to hide.
+                      </small>
+
+                      {fieldError('expected_reply_time')}
+                    </div>
+
+                    <div className="wc-form-field">
+                      <label htmlFor="wc-color">
+                        Brand color
+                      </label>
+
+                      <div className="wc-color-controls">
+                        <input
+                          id="wc-color"
+                          type="color"
+                          value={color}
+                          onChange={e =>
+                            change(
+                              'brand_color',
+                              e.target.value.toUpperCase()
+                            )
+                          }
+                        />
+
+                        <input
+                          type="text"
+                          aria-label="HEX brand color"
+                          maxLength={7}
+                          value={form.brand_color}
+                          placeholder="#173F32"
+                          onChange={e =>
+                            change(
+                              'brand_color',
+                              e.target.value.toUpperCase()
+                            )
+                          }
+                        />
+                      </div>
+
+                      <small>
+                        Used on the chat bubble and
+                        window header.
+                      </small>
+
+                      {fieldError('brand_color')}
+                    </div>
+
+                    <div className="wc-prechat-settings">
+                      <h3>Pre-chat form</h3>
+
+                      <p>
+                        Choose the information visitors
+                        provide before starting a chat.
+                      </p>
+
+                      {CONTACT_FIELDS.map(field => (
+                        <label
+                          className="wc-prechat-setting"
+                          key={field.key}
+                        >
+                          <span>{field.label}</span>
+
+                          <select
+                            value={
+                              form.prechat_fields[field.key]
+                            }
+                            onChange={e =>
+                              change(
+                                'prechat_fields',
+                                {
+                                  ...form.prechat_fields,
+                                  [field.key]:
+                                    e.target.value,
+                                }
+                              )
+                            }
+                          >
+                            <option value="required">
+                              Required
+                            </option>
+
+                            <option value="optional">
+                              Optional
+                            </option>
+
+                            <option value="off">
+                              Off
+                            </option>
+                          </select>
+                        </label>
+                      ))}
+
+                      {fieldError('prechat_fields')}
+                    </div>
+
+                    <label className="wc-ai-toggle">
+                      <input
+                        type="checkbox"
+                        checked={form.ai_enabled}
+                        onChange={e =>
+                          change(
+                            'ai_enabled',
+                            e.target.checked
+                          )
+                        }
+                      />
+
+                      <span>
+                        Let the AI answer
+                        <small>
+                          When disabled, conversations
+                          wait for your team.
+                        </small>
+                      </span>
+                    </label>
+
+                    <div className="wc-form-field">
+                      <label>
+                        Quick replies
+                        {' '}
+                        ({form.quick_replies.length}/5)
+                      </label>
+
+                      {form.quick_replies.map(
+                        (value, index) => (
+                          <div
+                            className="wc-quick-reply-row"
+                            key={value}
+                          >
+                            <span>{value}</span>
+
+                            <button
+                              type="button"
+                              aria-label={`Remove ${value}`}
+                              onClick={() =>
+                                change(
+                                  'quick_replies',
+                                  form.quick_replies
+                                    .filter(
+                                      (_, i) => i !== index
+                                    )
+                                )
+                              }
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        )
+                      )}
+
+                      <div className="wc-add-reply">
+                        <input
+                          aria-label="New quick reply"
+                          maxLength={40}
+                          value={reply}
+                          placeholder="Delivery information"
+                          onChange={e =>
+                            setReply(e.target.value)
+                          }
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              addReply();
+                            }
+                          }}
+                        />
+
+                        <button
+                          type="button"
+                          disabled={
+                            !reply.trim() ||
+                            form.quick_replies.length >= 5
+                          }
+                          onClick={addReply}
+                        >
+                          +
+                        </button>
+                      </div>
+
+                      {fieldError('quick_replies')}
+                    </div>
+
+                    {canManage && (
+                      <button
+                        className="wc-primary-button"
+                        type="submit"
+                        disabled={busy}
+                      >
+                        <Save size={16} />
+
+                        {busy
+                          ? 'Saving…'
+                          : active
+                            ? 'Save settings'
+                            : 'Create widget'}
+                      </button>
+                    )}
+                  </fieldset>
+                </form>
+
+                <WebsiteWidgetPreview
+                  settings={form}
+                  iconUrl={iconUrl}
+                />
+              </aside>
+            </div>
+          )}
+        </>
+      )}
+
+      {confirm && (
+        <Modal
+          title={confirm.title}
+          description={confirm.description}
+          error={confirmError}
+          onClose={() => {
+            if (!busy) setConfirm(null);
+          }}
+          footer={
+            <>
+              <button
+                className="wc-outline-button"
+                disabled={busy}
+                onClick={() =>
+                  setConfirm(null)
+                }
+              >
+                Cancel
+              </button>
+
+              <button
+                className="wc-danger-button"
+                disabled={busy}
+                onClick={confirm.action}
+              >
+                {busy
+                  ? 'Working…'
+                  : 'Confirm'}
+              </button>
+            </>
+          }
+        />
+      )}
+    </main>
+  );
 }

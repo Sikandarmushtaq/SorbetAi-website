@@ -22,7 +22,9 @@ function url(key, suffix) {
     !/^\/(?!\/)/.test(path) ||
     !base
   ) {
-    throw new Error('Invalid widget configuration.');
+    throw new Error(
+      'Invalid widget configuration.'
+    );
   }
 
   return `${path}/${encodeURIComponent(key)}/${suffix}`;
@@ -36,7 +38,9 @@ async function request(key, suffix, options) {
     });
 
     if (response.data?.success !== true) {
-      throw new Error('Unexpected widget response.');
+      throw new Error(
+        'Unexpected widget response.'
+      );
     }
 
     return response.data.data;
@@ -69,9 +73,19 @@ export const publicWebchatApi = {
     token,
     text,
     idempotencyKey,
-    signal
-  ) =>
-    request(key, 'messages', {
+    signal,
+    contact
+  ) => {
+    const data = { text };
+
+    if (
+      contact &&
+      Object.keys(contact).length
+    ) {
+      data.contact = contact;
+    }
+
+    return request(key, 'messages', {
       method: 'POST',
 
       headers: {
@@ -79,9 +93,10 @@ export const publicWebchatApi = {
         'Idempotency-Key': idempotencyKey,
       },
 
-      data: { text },
+      data,
       signal,
-    }),
+    });
+  },
 
   messages: (key, token, after, signal) =>
     request(key, 'messages', {

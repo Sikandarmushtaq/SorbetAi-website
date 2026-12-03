@@ -1,672 +1,423 @@
-
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   Bell,
-  Bot,
-  CalendarDays,
   CheckCheck,
-  CreditCard,
-  MessageSquare,
-  Package,
+  ChevronRight,
   RefreshCw,
-  Settings,
+  Settings2,
 } from 'lucide-react';
 
 import {
-  notificationsApi,
-} from '../../../services/dashboard/notifications.api.js';
+  useNavigate,
+} from 'react-router-dom';
 
 import {
-  getCurrentWorkspace,
-} from '../../../services/dashboardApi';
-
-import {
-  EmptyState,
   PageHeader,
-  Panel,
-  Tabs,
+  useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
 import {
-  useDashboardToast,
-} from '../../../components/dashboard/common/DashboardToastProvider';
+  notificationsApi,
+} from '../../../services/dashboard/notifications.api';
 
-import './NotificationsPage.css';
+import {
+  useNotifications,
+} from '../../../context/NotificationContext';
 
-const categories = [
-  'All',
-  'Orders',
-  'Appointments',
-  'AI',
-  'Billing',
-  'WhatsApp',
-  'System',
-];
+import {
+  resolveNotificationGoto,
+} from '../../../utils/notificationNavigation';
 
-const categoryIcons = {
-  Orders: Package,
-  Appointments: CalendarDays,
-  AI: Bot,
-  Billing: CreditCard,
-  WhatsApp: MessageSquare,
-  System: Settings,
-};
+import './NotificationSystem.css';
 
-function notificationRecords(response) {
-  const data = response?.data || response;
+const LIMIT = 20;
 
-  const records = Array.isArray(data)
-    ? data
-    : data?.items ||
-      data?.results ||
-      data?.notifications ||
-      [];
-
-  return Array.isArray(records)
-    ? records
-    : [];
+function invalidateGeneration(ref) {
+  ref.current += 1;
 }
 
-function notificationDestination(notification) {
-  const category = String(
-    notification.category ||
-      notification.type ||
-      ''
-  ).toLowerCase();
-
-  if (category.includes('order')) {
-    return `/dashboard/orders${
-      notification.order_id
-        ? `?order=${encodeURIComponent(
-            notification.order_id
-          )}`
-        : ''
-    }`;
-  }
-
-  if (
-    category.includes('appointment') ||
-    category.includes('booking')
-  ) {
-    return `/dashboard/appointments${
-      notification.appointment_id
-        ? `?appointment=${encodeURIComponent(
-            notification.appointment_id
-          )}`
-        : ''
-    }`;
-  }
-
-  if (
-    category.includes('billing') ||
-    category.includes('payment')
-  ) {
-    return '/dashboard/billing';
-  }
-
-  if (
-    category.includes('whatsapp') ||
-    category.includes('channel')
-  ) {
-    return '/dashboard/whatsapp';
-  }
-
-  if (category.includes('ai')) {
-    return '/dashboard/brain';
-  }
-
-  return '/dashboard';
-}
-
-function relativeTime(value) {
-  if (!value) return '';
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
-
-  const seconds = Math.max(
-    0,
-    Math.floor(
-      (Date.now() - date.getTime()) / 1000
-    )
-  );
-
-  if (seconds < 60) return 'Just now';
-
-  if (seconds < 3600) {
-    return `${Math.floor(seconds / 60)}m ago`;
-  }
-
-  if (seconds < 86400) {
-    return `${Math.floor(seconds / 3600)}h ago`;
-  }
-
-  if (seconds < 604800) {
-    return `${Math.floor(seconds / 86400)}d ago`;
-  }
-
-  return date.toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-  });
-}
-
-function notificationId(notification) {
-  return (
-    notification.id ||
-    notification.notification_id
-  );
-}
-
-function unread(notification) {
-  return (
-    !notification.is_read &&
-    !notification.read_at
-  );
+function merge(previous, incoming) {
+  return [
+    ...new Map(
+      [...previous, ...incoming]
+        .map(row => [row.id, row])
+    ).values(),
+  ];
 }
 
 export default function NotificationsPage() {
-  const [
-    searchParams,
-    setSearchParams,
-  ] = useSearchParams();
-
   const navigate = useNavigate();
 
-  const toast = useDashboardToast();
+  const { Notice, showNotice } = useNotice();
 
-  const category = categories.includes(
-    searchParams.get('category')
-  )
-    ? searchParams.get('category')
-    : 'All';
+  const {
+    owner,
+    roleLoading,
+    unreadCount,
+    revision,
+    status,
+    markRead,
+    markAllRead,
+  } = useNotifications();
 
-  const unreadOnly =
-    searchParams.get('unread') === 'true';
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
 
-  const [
-    notifications,
-    setNotifications,
-  ] = useState([]);
+  const [unreadOnly, setUnreadOnly] =
+    useState(false);
 
-  const [
-    isLoading,
-    setIsLoading,
-  ] = useState(true);
+  const [loading, setLoading] =
+    useState(true);
 
-  const [
-    loadError,
-    setLoadError,
-  ] = useState('');
+  const [loadingMore, setLoadingMore] =
+    useState(false);
 
-  const [
-    appName,
-    setAppName,
-  ] = useState('Bellbee');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [refresh, setRefresh] = useState(0);
 
-  const [
-    markingAll,
-    setMarkingAll,
-  ] = useState(false);
-
-  const [
-    openingId,
-    setOpeningId,
-  ] = useState(null);
-
-  const loadNotifications = useCallback(
-    async ({ notify = false } = {}) => {
-      if (!notificationsApi.isConfigured()) {
-        setIsLoading(false);
-
-        setLoadError(
-          'Notifications API is not configured.'
-        );
-
-        if (notify) {
-          toast.warning(
-            'Notifications unavailable',
-            'Configure the existing notifications API endpoint.'
-          );
-        }
-
-        return;
-      }
-
-      setIsLoading(true);
-      setLoadError('');
-
-      try {
-        const response =
-          await notificationsApi.request({
-            query: {
-              category:
-                category === 'All'
-                  ? undefined
-                  : category,
-
-              unread_only: unreadOnly,
-            },
-          });
-
-        setNotifications(
-          notificationRecords(response)
-        );
-
-        if (notify) {
-          toast.success(
-            'Notifications refreshed',
-            'Latest notifications have been loaded.'
-          );
-        }
-      } catch (error) {
-        setLoadError(
-          error?.message ||
-            'Unable to load notifications.'
-        );
-
-        if (notify) {
-          toast.error(
-            'Could not refresh notifications',
-            error?.message ||
-              'Please try again.'
-          );
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [category, unreadOnly, toast]
-  );
+  const generation = useRef(0);
 
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+    if (!owner) return undefined;
 
-  useEffect(() => {
-    let active = true;
+    const id = ++generation.current;
 
-    getCurrentWorkspace()
-      .then((workspace) => {
+    const controller =
+      new AbortController();
+
+    setLoading(true);
+    setLoadingMore(false);
+    setError('');
+
+    notificationsApi.list({
+      limit: LIMIT,
+      offset: 0,
+      unread_only: unreadOnly,
+      signal: controller.signal,
+    })
+      .then(data => {
+        if (id !== generation.current) return;
+
         if (
-          active &&
-          workspace?.name
+          !Array.isArray(data.notifications)
         ) {
-          setAppName(workspace.name);
+          throw new Error(
+            'Unexpected notifications response.'
+          );
+        }
+
+        setRows(data.notifications);
+        setTotal(data.total);
+        setOffset(data.notifications.length);
+      })
+      .catch(e => {
+        if (
+          id === generation.current &&
+          !controller.signal.aborted
+        ) {
+          setError(e.message);
         }
       })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const changeFilter = (key, value) => {
-    const params = new URLSearchParams(
-      searchParams
-    );
-
-    if (!value) {
-      params.delete(key);
-    } else {
-      params.set(key, value);
-    }
-
-    setSearchParams(params, {
-      replace: true,
-    });
-  };
-
-  const openNotification = async (
-    notification
-  ) => {
-    const id = notificationId(notification);
-
-    if (openingId !== null) return;
-
-    if (
-      unread(notification) &&
-      id &&
-      notificationsApi.isConfigured()
-    ) {
-      setOpeningId(String(id));
-
-      try {
-        await notificationsApi.request({
-          method: 'PATCH',
-          id,
-          action: 'read',
-          body: {
-            is_read: true,
-          },
-        });
-
-        setNotifications((current) =>
-          current.map((item) =>
-            String(notificationId(item)) ===
-            String(id)
-              ? {
-                  ...item,
-                  is_read: true,
-                  read_at:
-                    new Date().toISOString(),
-                }
-              : item
-          )
-        );
-
-        window.dispatchEvent(
-          new Event(
-            'bellbee:notifications-updated'
-          )
-        );
-      } catch (error) {
-        toast.error(
-          'Could not mark notification as read',
-          error?.message ||
-            'Please try again.'
-        );
-      } finally {
-        setOpeningId(null);
-      }
-    }
-
-    navigate(
-      notificationDestination(notification)
-    );
-  };
-
-  const markAllRead = async () => {
-    if (markingAll) return;
-
-    if (!notificationsApi.isConfigured()) {
-      toast.warning(
-        'Notifications unavailable',
-        'The notifications API endpoint is not configured.'
-      );
-
-      return;
-    }
-
-    setMarkingAll(true);
-
-    const pendingId = toast.loading(
-      'Marking notifications as read',
-      'Updating your notifications…'
-    );
-
-    try {
-      await notificationsApi.request({
-        method: 'POST',
-        action: 'read-all',
-        body: {},
+      .finally(() => {
+        if (
+          id === generation.current &&
+          !controller.signal.aborted
+        ) {
+          setLoading(false);
+        }
       });
 
-      setNotifications((current) =>
-        current.map((item) => ({
-          ...item,
-          is_read: true,
+    return () => {
+      invalidateGeneration(generation);
 
-          read_at:
-            item.read_at ||
-            new Date().toISOString(),
+      controller.abort();
+    };
+  }, [
+    owner,
+    unreadOnly,
+    revision,
+    refresh,
+  ]);
+
+  const loadMore = async () => {
+    if (
+      loading ||
+      loadingMore ||
+      offset >= total
+    ) return;
+
+    const id = generation.current;
+
+    setLoadingMore(true);
+
+    try {
+      const data =
+        await notificationsApi.list({
+          limit: LIMIT,
+          offset,
+          unread_only: unreadOnly,
+        });
+
+      if (id !== generation.current) return;
+
+      setRows(old =>
+        merge(old, data.notifications)
+      );
+
+      setTotal(data.total);
+
+      setOffset(old =>
+        old + data.notifications.length
+      );
+    } catch (e) {
+      if (id === generation.current) {
+        setError(e.message);
+      }
+    } finally {
+      if (id === generation.current) {
+        setLoadingMore(false);
+      }
+    }
+  };
+
+  const open = async row => {
+    if (busy) return;
+
+    setBusy(row.id);
+
+    try {
+      await markRead(row.id);
+
+      navigate(
+        resolveNotificationGoto(
+          row.data?.goto
+        )
+      );
+    } catch (e) {
+      showNotice(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const readAll = async () => {
+    if (busy) return;
+
+    setBusy('all');
+
+    try {
+      await markAllRead();
+
+      setRows(old =>
+        old.map(row => ({
+          ...row,
+          is_read: true,
         }))
       );
 
-      window.dispatchEvent(
-        new Event(
-          'bellbee:notifications-updated'
-        )
+      showNotice(
+        'All notifications marked as read.',
+        'success'
       );
-
-      toast.update(
-        pendingId,
-        'success',
-        'All caught up',
-        'Your notifications were marked as read.'
-      );
-    } catch (error) {
-      toast.update(
-        pendingId,
-        'error',
-        'Could not update notifications',
-        error?.message ||
-          'Please try again.'
-      );
+    } catch (e) {
+      showNotice(e.message, 'error');
     } finally {
-      setMarkingAll(false);
+      setBusy('');
     }
   };
 
-  const unreadCount =
-    notifications.filter(unread).length;
-
   return (
-    <main className="bb-notifications-premium">
+    <main className="bn-page">
+      {Notice}
+
       <PageHeader
-        eyebrow="YOUR WORKSPACE ACTIVITY"
         title="Notifications"
-        description="Important updates from your customers, orders, bookings and AI assistant."
+        description="Stay on top of important activity across your business."
         actions={
-          <div className="bb-notifications-actions">
-            <button
-              type="button"
-              className="dp-secondary-button"
-              onClick={() =>
-                loadNotifications({
-                  notify: true,
-                })
-              }
-              disabled={isLoading}
-            >
-              <RefreshCw size={15} />
-
-              {isLoading
-                ? 'Refreshing…'
-                : 'Refresh'}
-            </button>
-
-            <button
-              type="button"
-              className="dp-primary-button"
-              onClick={markAllRead}
-              disabled={
-                markingAll ||
-                isLoading ||
-                unreadCount === 0
-              }
-            >
-              <CheckCheck size={15} />
-
-              {markingAll
-                ? 'Updating…'
-                : 'Mark all as read'}
-            </button>
-          </div>
+          <button
+            className="bn-secondary"
+            onClick={() =>
+              navigate(
+                '/dashboard/settings/notifications'
+              )
+            }
+          >
+            <Settings2 size={16} />
+            Notification settings
+          </button>
         }
       />
 
-      {loadError && (
-        <div
-          className="dp-inline-notice dp-api-error"
-          role="alert"
-        >
-          {loadError}
+      {roleLoading ? (
+        <div className="bn-card">
+          Checking permissions…
         </div>
-      )}
-
-      <Panel className="dp-notifications-panel">
-        <div className="bb-notifications-intro">
-          <div>
-            <span className="bb-notifications-kicker">
-              LATEST UPDATES
+      ) : !owner ? (
+        <div className="bn-card">
+          Notifications are available to
+          workspace owners only.
+        </div>
+      ) : (
+        <>
+          <section className="bn-banner">
+            <span className="bn-banner-icon">
+              <Bell size={26} />
             </span>
 
-            <h2>
-              Stay close to what matters
-            </h2>
+            <div>
+              <h2>
+                {unreadCount} unread notification
+                {unreadCount === 1 ? '' : 's'}
+              </h2>
 
-            <p>
-              Choose a category or view just
-              the updates you haven't read.
-            </p>
-          </div>
+              <p>
+                {status === 'connected'
+                  ? 'Live notifications connected'
+                  : 'Live connection unavailable. Using REST fallback.'}
+              </p>
+            </div>
+          </section>
 
-          <span className="bb-notifications-counter">
-            {unreadCount} unread
-          </span>
-        </div>
+          <section className="bn-card">
+            <div className="bn-toolbar">
+              <div className="bn-tabs">
+                <button
+                  className={
+                    !unreadOnly ? 'active' : ''
+                  }
+                  onClick={() =>
+                    setUnreadOnly(false)
+                  }
+                >
+                  All notifications
+                </button>
 
-        <div className="dp-notification-tabs-row">
-          <Tabs
-            items={categories}
-            active={category}
-            onChange={(value) =>
-              changeFilter(
-                'category',
-                value === 'All'
-                  ? ''
-                  : value
-              )
-            }
-          />
+                <button
+                  className={
+                    unreadOnly ? 'active' : ''
+                  }
+                  onClick={() =>
+                    setUnreadOnly(true)
+                  }
+                >
+                  Unread
+                </button>
+              </div>
 
-          <label className="dp-unread-filter">
-            <input
-              type="checkbox"
-              checked={unreadOnly}
-              onChange={(event) =>
-                changeFilter(
-                  'unread',
-                  event.target.checked
-                    ? 'true'
-                    : ''
-                )
-              }
-            />
+              <button
+                className="bn-secondary"
+                onClick={() =>
+                  setRefresh(old => old + 1)
+                }
+                disabled={loading}
+                aria-label="Refresh notifications"
+              >
+                <RefreshCw size={16} />
+              </button>
 
-            <span>Unread only</span>
-          </label>
-        </div>
+              <button
+                className="bn-secondary"
+                disabled={
+                  Boolean(busy) ||
+                  unreadCount === 0
+                }
+                onClick={readAll}
+              >
+                <CheckCheck size={16} />
+                Mark all as read
+              </button>
+            </div>
 
-        {isLoading ? (
-          <div
-            className="dp-api-empty-state"
-            role="status"
-          >
-            Loading notifications…
-          </div>
-        ) : notifications.length ? (
-          <div className="dp-notification-list">
-            {notifications.map(
-              (notification) => {
-                const rawCategory = String(
-                  notification.category ||
-                    notification.type ||
-                    'System'
-                );
+            {error && (
+              <div
+                className="bn-error"
+                role="alert"
+              >
+                {error}
+              </div>
+            )}
 
-                const recordCategory =
-                  categories.find(
-                    (item) =>
-                      item.toLowerCase() ===
-                      rawCategory.toLowerCase()
-                  ) || 'System';
+            {loading && !rows.length && (
+              <div className="bn-empty">
+                Loading notifications…
+              </div>
+            )}
 
-                const Icon =
-                  categoryIcons[recordCategory] ||
-                  Bell;
+            {!loading &&
+              !error &&
+              !rows.length && (
+                <div className="bn-empty">
+                  <Bell size={35} />
 
-                const isUnread =
-                  unread(notification);
+                  <h3>You're all caught up</h3>
 
-                const id =
-                  notificationId(notification);
+                  <p>
+                    New notifications will
+                    appear here.
+                  </p>
+                </div>
+              )}
 
-                return (
-                  <button
-                    type="button"
-                    className={`dp-notification-row ${
-                      isUnread
-                        ? 'unread'
-                        : ''
-                    }`}
-                    key={
-                      id ||
-                      `${notification.title}-${notification.created_at}`
-                    }
-                    disabled={
-                      openingId !== null
-                    }
-                    onClick={() =>
-                      openNotification(
-                        notification
-                      )
-                    }
-                  >
-                    <span className="dp-notification-category-icon">
-                      <Icon size={18} />
-                    </span>
+            <div aria-live="polite">
+              {rows.map(row => (
+                <button
+                  key={row.id}
+                  type="button"
+                  className={`bn-notification-row ${
+                    row.is_read
+                      ? ''
+                      : 'is-unread'
+                  }`}
+                  disabled={Boolean(busy)}
+                  onClick={() => open(row)}
+                >
+                  <span className="bn-row-icon">
+                    <Bell size={19} />
+                  </span>
 
-                    <span className="dp-notification-copy">
-                      <strong>
-                        {notification.title ||
-                          'Notification'}
-                      </strong>
+                  <div className="bn-row-copy">
+                    <strong>{row.title}</strong>
 
-                      <small>
-                        {notification.message ||
-                          notification.description ||
-                          ''}
-                      </small>
-                    </span>
+                    <p>{row.message}</p>
 
                     <time>
-                      {relativeTime(
-                        notification.created_at ||
-                          notification.sent_at
-                      )}
+                      {new Date(
+                        row.updated_at ||
+                        row.created_at
+                      ).toLocaleString()}
                     </time>
+                  </div>
 
-                    <span
-                      className="dp-notification-unread-dot"
-                      aria-label={
-                        isUnread
-                          ? 'Unread'
-                          : 'Read'
-                      }
-                    />
-                  </button>
-                );
-              }
+                  {!row.is_read && (
+                    <i className="bn-unread-dot" />
+                  )}
+
+                  <ChevronRight size={17} />
+                </button>
+              ))}
+            </div>
+
+            {offset < total && (
+              <button
+                className="bn-secondary bn-load-more"
+                disabled={loadingMore || loading}
+                onClick={loadMore}
+              >
+                {loadingMore
+                  ? 'Loading…'
+                  : 'Load more notifications'}
+              </button>
             )}
-          </div>
-        ) : loadError ? (
-          <div className="dp-api-empty-state">
-            <Bell size={25} />
-
-            <strong>
-              Notifications couldn't be loaded
-            </strong>
-
-            <p>
-              Use Refresh to try again.
-            </p>
-          </div>
-        ) : (
-          <EmptyState
-            icon={Bell}
-            title="You're all caught up"
-            description={`Nothing here yet. Updates will appear as you use ${appName}.`}
-          />
-        )}
-      </Panel>
+          </section>
+        </>
+      )}
     </main>
   );
 }

@@ -1,39 +1,42 @@
-
-import "./DashboardLayout.css";
-import "../styles/DashboardShared.css";
-import "../styles/DashboardPremium.css";
+import './DashboardLayout.css';
+import '../styles/DashboardShared.css';
+import '../styles/DashboardPremium.css';
 
 import {
   useEffect,
   useState,
-} from "react";
+} from 'react';
 
 import {
   Outlet,
   useLocation,
-} from "react-router-dom";
+} from 'react-router-dom';
 
 import {
   Sparkles,
-} from "lucide-react";
+} from 'lucide-react';
 
 import {
   useAuth,
-} from "../../../context/AuthContext";
+} from '../../../context/AuthContext';
+
+import {
+  NotificationProvider,
+} from '../../../context/NotificationContext';
 
 import {
   DashboardToastProvider,
-} from "../common/DashboardToastProvider";
+} from '../common/DashboardToastProvider';
 
 import {
   FreePlanProvider,
-} from "../common/FreePlanContext";
+} from '../common/FreePlanContext';
 
-import Sidebar from "./Sidebar";
-import Header from "./Header";
-import GlobalAlerts from "./GlobalAlerts";
-import MobileBottomNav from "./MobileBottomNav";
-import MobileMoreMenu from "./MobileMoreMenu";
+import Sidebar from './Sidebar';
+import Header from './Header';
+import GlobalAlerts from './GlobalAlerts';
+import MobileBottomNav from './MobileBottomNav';
+import MobileMoreMenu from './MobileMoreMenu';
 
 function DashboardWelcome() {
   const { user } = useAuth();
@@ -44,22 +47,24 @@ function DashboardWelcome() {
     user ||
     {};
 
-  const first = String(
-    person.first_name || ""
-  ).trim();
+  const first =
+    String(
+      person.first_name || ''
+    ).trim();
 
-  const last = String(
-    person.last_name || ""
-  ).trim();
+  const last =
+    String(
+      person.last_name || ''
+    ).trim();
 
   const full =
     [first, last]
       .filter(Boolean)
-      .join(" ") ||
+      .join(' ') ||
     String(
       person.full_name ||
-        person.name ||
-        ""
+      person.name ||
+      ''
     ).trim();
 
   return (
@@ -70,14 +75,18 @@ function DashboardWelcome() {
       <div className="bb-user-welcome-content">
         <span className="bb-user-welcome-eyebrow">
           <Sparkles size={15} />
+
           YOUR BELLBEE WORKSPACE
         </span>
 
         <h1>
           Welcome
-          {full
-            ? `, ${full}`
-            : " to Bellbee"}
+
+          {
+            full
+              ? `, ${full}`
+              : ' to Bellbee'
+          }
 
           <span className="bb-user-welcome-dot">
             .
@@ -110,64 +119,68 @@ export default function DashboardLayout() {
   const location = useLocation();
 
   const isHome =
-    location.pathname.replace(/\/+$/, "") ===
-    "/dashboard";
+    location.pathname.replace(/\/+$/, '') ===
+    '/dashboard';
 
   useEffect(() => {
     setMobileMoreOpen(false);
-  }, [location.pathname]);
+  }, [
+    location.pathname,
+  ]);
 
   return (
     <DashboardToastProvider>
       <FreePlanProvider>
-        <div className="bellbee-dashboard bb-user-premium">
-          <Sidebar />
+        <NotificationProvider>
+          <div className="bellbee-dashboard bb-user-premium">
+            <Sidebar />
 
-          <div className="db-main">
-            <Header />
+            <div className="db-main">
+              <Header />
 
-            <GlobalAlerts />
+              <GlobalAlerts />
 
-            {mobileMoreOpen ? (
-              <MobileMoreMenu
-                onNavigate={() =>
-                  setMobileMoreOpen(false)
-                }
-              />
-            ) : (
-              <main
-                className="db-page-content bb-user-stage"
-                key={location.pathname}
-              >
-                <div
-                  className="bb-user-ambient"
-                  aria-hidden="true"
+              {mobileMoreOpen ? (
+                <MobileMoreMenu
+                  onNavigate={() =>
+                    setMobileMoreOpen(false)
+                  }
+                />
+              ) : (
+                <main
+                  className="db-page-content bb-user-stage"
+                  key={location.pathname}
                 >
-                  <span />
-                  <span />
-                  <span />
-                </div>
+                  <div
+                    className="bb-user-ambient"
+                    aria-hidden="true"
+                  >
+                    <span />
+                    <span />
+                    <span />
+                  </div>
 
-                <div className="bb-user-stage-inner">
-                  {isHome && (
-                    <DashboardWelcome />
-                  )}
+                  <div className="bb-user-stage-inner">
+                    {isHome && (
+                      <DashboardWelcome />
+                    )}
 
-                  <Outlet />
-                </div>
-              </main>
-            )}
+                    <Outlet />
+                  </div>
+                </main>
+              )}
+            </div>
+
+            <MobileBottomNav
+              moreOpen={mobileMoreOpen}
+              onMoreClick={() =>
+                setMobileMoreOpen(
+                  old => !old
+                )
+              }
+            />
           </div>
-
-          <MobileBottomNav
-            moreOpen={mobileMoreOpen}
-            onMoreClick={() =>
-              setMobileMoreOpen(
-                (open) => !open
-              )
-            }
-          />
-        </div>
+        </NotificationProvider>
       </FreePlanProvider>
     </DashboardToastProvider>
   );

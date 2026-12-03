@@ -1,0 +1,126 @@
+.bw-prechat-form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  background: #fffaf0;
+  border: 1px solid #10372a1c;
+  border-radius: 14px;
+  min-width: 0;
+}
+
+.bw-prechat-form h2 {
+  font-size: 17px;
+  color: #10372a;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.bw-prechat-form p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #61786e;
+  margin: 0;
+}
+
+.bw-prechat-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #10372a;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.bw-prechat-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #10372a26;
+  border-radius: 10px;
+  background: #fff;
+  color: #10372a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  box-sizing: border-box;
+}
+
+.bw-prechat-form input:focus-visible,
+.bw-start-button:focus-visible {
+  outline: 2px solid #ff7a59;
+  outline-offset: 2px;
+}
+
+.bw-prechat-form input[aria-invalid="true"] {
+  border-color: #bd3535;
+}
+
+.bw-prechat-form small {
+  color: #61786e;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.bw-required,
+.bw-prechat-form .bw-field-error {
+  color: #b72b2b;
+}
+
+.bw-start-button {
+  min-height: 43px;
+  padding: 11px 13px;
+  border: 1px solid #10372a;
+  border-radius: 10px;
+  background: #10372a;
+  color: #fffaf0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.bw-start-button:hover:not(:disabled) {
+  background: #1b5140;
+}
+
+.bw-start-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.bw-connection-message {
+  color: #61786e;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.bw-header strong,
+.bw-header small,
+.bw-greeting,
+.bw-message,
+.bw-message div,
+.bw-quick button {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.bw-header > div {
+  min-width: 0;
+}
+
+.bw-header > div:nth-child(2) {
+  flex: 1 1 auto;
+}
+
+.bw-header .bw-avatar {
+  flex: none;
+}
+
+.bw-messages {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}

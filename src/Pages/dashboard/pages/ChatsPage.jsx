@@ -1,739 +1,761 @@
-
-import './ChatsPage.css';
-
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 
-import { useSearchParams } from 'react-router-dom';
+import {
+  useSearchParams,
+} from 'react-router-dom';
 
 import {
   ArrowLeft,
-  FileText,
   MessageCircle,
-  Paperclip,
+  RefreshCw,
   Search,
   Send,
-  X,
 } from 'lucide-react';
 
-import { chatsApi } from '../../../services/dashboard/chats.api.js';
+import {
+  chatsApi as api,
+} from '../../../services/dashboard/chats.api';
 
 import {
   useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
-const CHANNEL_TABS = [
+import './ChatsPage.css';
+import './SharedInbox.css';
+
+const channels = [
   { label: 'All', value: 'all' },
   { label: 'WhatsApp', value: 'whatsapp' },
-  { label: 'Website Chat', value: 'website' },
+  { label: 'Website Chat', value: 'webchat' },
+  { label: 'Facebook', value: 'facebook' },
+  { label: 'Instagram', value: 'instagram' },
 ];
 
-/* ==========================================
-   API RESPONSE HELPERS
-========================================== */
-
-function unwrapResponse(response) {
-  return response?.data?.data ?? response?.data ?? response;
+function invalidateGeneration(ref) {
+  ref.current += 1;
 }
 
-function getChatRecords(response) {
-  const data = unwrapResponse(response);
-
-  if (Array.isArray(data)) return data;
-
-  const records =
-    data?.items ??
-    data?.results ??
-    data?.conversations ??
-    data?.chats ??
-    [];
-
-  return Array.isArray(records) ? records : [];
-}
-
-function getChatDetails(response) {
-  const data = unwrapResponse(response);
-
-  return data?.conversation ?? data?.chat ?? data ?? {};
-}
-
-function getChatId(chat) {
-  return String(
-    chat?.id ??
-    chat?.chat_id ??
-    chat?.conversation_id ??
-    ''
+const customerName = row =>
+  row?.customer?.display_name ||
+  row?.customer?.full_name ||
+  row?.customer?.name ||
+  row?.customer_name ||
+  (
+    row?.channel === 'webchat'
+      ? 'Website visitor'
+      : 'Customer'
   );
-}
 
-function getCustomerId(chat) {
-  return String(
-    chat?.customer_id ??
-    chat?.customer?.id ??
-    ''
-  );
-}
-
-function getCustomerName(chat) {
-  return (
-    chat?.customer_name ||
-    chat?.customer?.full_name ||
-    chat?.customer?.name ||
-    chat?.name ||
-    'Customer'
-  );
-}
-
-function getCustomerInitial(chat) {
-  const name = getCustomerName(chat);
-  return name.trim().charAt(0).toUpperCase() || 'C';
-}
-
-function messageContent(message) {
-  if (typeof message === 'string') return message;
-
-  const content =
-    message?.text ??
-    message?.body ??
-    message?.content ??
-    message?.message ??
-    '';
-
-  return typeof content === 'string' ? content : '';
-}
-
-function getLastMessage(chat) {
-  const messages = Array.isArray(chat?.messages)
-    ? chat.messages
-    : [];
-
-  const last =
-    chat?.last_message ??
-    chat?.latest_message ??
-    messages[messages.length - 1];
-
-  return (
-    messageContent(last) ||
-    (last?.attachment ? 'Attachment' : 'No messages yet')
-  );
-}
-
-function getChatChannel(chat) {
-  const source =
-    chat?.channel ??
-    chat?.channel_type ??
-    chat?.provider ??
-    '';
-
-  return String(
-    typeof source === 'object'
-      ? source?.type || source?.name || ''
-      : source
-  ).toLowerCase();
-}
-
-function formatTime(value) {
+const dateText = value => {
   if (!value) return '';
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleString();
+};
+
+function getRows(data) {
+  const rows =
+    data?.items ||
+    data?.conversations ||
+    data?.messages;
+
+  if (!Array.isArray(rows)) {
+    throw new Error(
+      'Unexpected conversation API response.'
+    );
   }
 
-  return date.toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return rows;
 }
 
-function getMessages(conversation) {
-  const records =
-    conversation?.messages ??
-    conversation?.message_items ??
-    [];
-
-  return Array.isArray(records) ? records : [];
+function mergeRows(previous, incoming) {
+  return [
+    ...new Map(
+      [...previous, ...incoming]
+        .map(row => [row.id, row])
+    ).values(),
+  ];
 }
 
-/* ==========================================
-   EMPTY STATES
-========================================== */
-
-function NoChatsState({ error }) {
-  return (
-    <div className="dp-chat-empty-list">
-      <div className="dp-chat-empty-icon">
-        <MessageCircle size={23} strokeWidth={1.7} />
-      </div>
-
-      <h3>
-        {error ? 'Chats unavailable' : 'No chats yet'}
-      </h3>
-
-      <p>
-        {error ||
-          'Customer chats from your connected channels show up here.'}
-      </p>
-    </div>
+function mergeMessages(previous, incoming) {
+  return mergeRows(
+    previous,
+    incoming
+  ).sort(
+    (a, b) => Number(a.seq) - Number(b.seq)
   );
 }
-
-function NoConversationState() {
-  return (
-    <div className="dp-chat-placeholder">
-      <div className="dp-chat-placeholder-icon">
-        <MessageCircle size={27} strokeWidth={1.8} />
-      </div>
-
-      <h3>Select a conversation</h3>
-
-      <p>
-        Pick a chat from the list to start replying
-      </p>
-    </div>
-  );
-}
-
-/* ==========================================
-   MAIN CHATS PAGE
-========================================== */
 
 export default function ChatsPage() {
-  const [searchParams, setSearchParams] =
+  const [params, setParams] =
     useSearchParams();
 
-  const requestedChannel =
-    searchParams.get('channel') || 'all';
+  const endpoint =
+    params.get('endpoint_id') || '';
 
-  const channel = CHANNEL_TABS.some(
-    (tab) => tab.value === requestedChannel
-  )
-    ? requestedChannel
-    : 'all';
+  const selectedId =
+    params.get('conversation_id') || '';
 
-  const query = searchParams.get('q') || '';
+  const { Notice, showNotice } =
+    useNotice();
 
-  const selectedChatId =
-    searchParams.get('chat') || '';
-
-  const requestedCustomerId =
-    searchParams.get('customer') || '';
-
-  const [conversations, setConversations] =
+  const [rows, setRows] =
     useState([]);
 
-  const [selectedDetails, setSelectedDetails] =
+  const [channel, setChannel] =
+    useState('all');
+
+  const [search, setSearch] =
+    useState('');
+
+  const [nextCursor, setNextCursor] =
     useState(null);
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setLoading] =
+    useState(true);
 
-  const [isDetailLoading, setIsDetailLoading] =
+  const [loadingMore, setLoadingMore] =
     useState(false);
 
-  const [isSending, setIsSending] = useState(false);
+  const [listError, setListError] =
+    useState('');
 
-  const [loadError, setLoadError] = useState('');
+  const [detail, setDetail] =
+    useState(null);
 
-  const [sendError, setSendError] = useState('');
+  const [messages, setMessages] =
+    useState([]);
 
-  const [messageText, setMessageText] = useState('');
+  const [detailLoading, setDetailLoading] =
+    useState(false);
 
-  const [attachment, setAttachment] = useState(null);
+  const [detailError, setDetailError] =
+    useState('');
 
-  const attachmentInputRef = useRef(null);
+  const [olderAvailable, setOlderAvailable] =
+    useState(false);
 
-  const messagesContainerRef = useRef(null);
+  const [loadingOlder, setLoadingOlder] =
+    useState(false);
 
-  const { Notice, showNotice } = useNotice();
+  const [draft, setDraft] =
+    useState('');
 
-  /* ========================================
-     LOAD CUSTOMER CONVERSATIONS
-  ======================================== */
+  const [sending, setSending] =
+    useState(false);
 
-  const loadChats = useCallback(async () => {
-    if (!chatsApi.isConfigured()) {
-      setConversations([]);
-      setLoadError(
-        'Connect the Chats API to load customer conversations.'
-      );
-      setIsLoading(false);
-      return;
+  const [sendError, setSendError] =
+    useState('');
+
+  const [refresh, setRefresh] =
+    useState(0);
+
+  const listVersion = useRef(0);
+  const detailVersion = useRef(0);
+  const olderPagesLoaded = useRef(false);
+
+  const afterSeq = useRef(0);
+  const lastRead = useRef(0);
+  const reading = useRef(false);
+
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+
+  const requestKey = useRef(null);
+  const sendingLock = useRef(false);
+
+  const scrollRef = useRef(null);
+  const stickToBottom = useRef(true);
+  const wake = useRef(() => {});
+
+  const selectConversation = id => {
+    const next = new URLSearchParams(params);
+
+    if (id) {
+      next.set('conversation_id', id);
+    } else {
+      next.delete('conversation_id');
     }
 
-    setIsLoading(true);
-    setLoadError('');
-
-    try {
-      const response = await chatsApi.request({
-        query: {
-          channel:
-            channel === 'all' ? undefined : channel,
-          search: query || undefined,
-          customer_id:
-            requestedCustomerId || undefined,
-        },
-      });
-
-      setConversations(getChatRecords(response));
-    } catch (error) {
-      setLoadError(error.message);
-      setConversations([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [channel, query, requestedCustomerId]);
-
-  useEffect(() => {
-    loadChats();
-  }, [loadChats]);
-
-  /* ========================================
-     FILTER CONVERSATIONS
-  ======================================== */
-
-  const visibleConversations = useMemo(() => {
-    const normalizedQuery = query
-      .trim()
-      .toLowerCase();
-
-    return conversations.filter((chat) => {
-      const chatChannel = getChatChannel(chat);
-
-      let matchesChannel = true;
-
-      if (channel !== 'all' && chatChannel) {
-        if (channel === 'website') {
-          matchesChannel =
-            chatChannel.includes('website') ||
-            chatChannel.includes('webchat') ||
-            chatChannel.includes('web_chat');
-        } else {
-          matchesChannel =
-            chatChannel.includes(channel);
-        }
-      }
-
-      const searchable = [
-        getCustomerName(chat),
-        getLastMessage(chat),
-        chat?.phone,
-        chat?.customer?.phone,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-
-      const matchesSearch =
-        !normalizedQuery ||
-        searchable.includes(normalizedQuery);
-
-      return matchesChannel && matchesSearch;
-    });
-  }, [conversations, channel, query]);
-
-  /* ========================================
-     AUTO SELECT CUSTOMER FROM URL
-  ======================================== */
-
-  useEffect(() => {
-    if (
-      !requestedCustomerId ||
-      selectedChatId ||
-      conversations.length === 0
-    ) {
-      return;
-    }
-
-    const matchingChat = conversations.find(
-      (chat) =>
-        getCustomerId(chat) === requestedCustomerId
-    );
-
-    if (!matchingChat || !getChatId(matchingChat)) {
-      return;
-    }
-
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-
-        next.set('chat', getChatId(matchingChat));
-
-        return next;
-      },
-      { replace: true }
-    );
-  }, [
-    conversations,
-    requestedCustomerId,
-    selectedChatId,
-    setSearchParams,
-  ]);
-
-  /* ========================================
-     UPDATE URL FILTER
-  ======================================== */
-
-  const updateFilter = (key, value) => {
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-
-        if (
-          !value ||
-          (key === 'channel' && value === 'all')
-        ) {
-          next.delete(key);
-        } else {
-          next.set(key, value);
-        }
-
-        if (key === 'channel' || key === 'q') {
-          next.delete('chat');
-          next.delete('customer');
-        }
-
-        return next;
-      },
-      { replace: true }
-    );
+    setParams(next);
   };
-
-  /* ========================================
-     SELECT A CONVERSATION
-  ======================================== */
-
-  const selectConversation = (chat) => {
-    const id = getChatId(chat);
-
-    if (!id) {
-      showNotice(
-        'This conversation has no valid ID.'
-      );
-      return;
-    }
-
-    setSelectedDetails(null);
-    setSendError('');
-    setAttachment(null);
-    setMessageText('');
-
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-
-        next.set('chat', id);
-
-        if (getCustomerId(chat)) {
-          next.set('customer', getCustomerId(chat));
-        } else {
-          next.delete('customer');
-        }
-
-        return next;
-      },
-      { replace: true }
-    );
-  };
-
-  const backToChats = () => {
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-
-        next.delete('chat');
-        next.delete('customer');
-
-        return next;
-      },
-      { replace: true }
-    );
-  };
-
-  /* ========================================
-     SELECTED CHAT
-  ======================================== */
-
-  const selectedConversation = useMemo(() => {
-    return (
-      conversations.find(
-        (chat) =>
-          getChatId(chat) === selectedChatId
-      ) || null
-    );
-  }, [conversations, selectedChatId]);
-
-  /* ========================================
-     LOAD SELECTED CHAT DETAILS
-  ======================================== */
 
   useEffect(() => {
     let active = true;
+    let timer;
+    let running = false;
 
-    setSelectedDetails(null);
+    const generation =
+      ++listVersion.current;
+
+    const controller =
+      new AbortController();
+
+    olderPagesLoaded.current = false;
+
+    setRows([]);
+    setNextCursor(null);
+    setLoading(true);
+    setListError('');
+    setLoadingMore(false);
+
+    async function load() {
+      if (!active || running) return;
+
+      running = true;
+
+      try {
+        const data = await api.list({
+          endpoint_id:
+            endpoint || undefined,
+          signal: controller.signal,
+        });
+
+        if (
+          !active ||
+          generation !== listVersion.current
+        ) return;
+
+        const incoming = getRows(data);
+
+        setRows(old =>
+          olderPagesLoaded.current
+            ? mergeRows(
+                incoming,
+                old.filter(
+                  row =>
+                    !incoming.some(
+                      item => item.id === row.id
+                    )
+                )
+              )
+            : incoming
+        );
+
+        if (!olderPagesLoaded.current) {
+          setNextCursor(
+            data.next_cursor || null
+          );
+        }
+
+        setListError('');
+      } catch (e) {
+        if (active) {
+          setListError(e.message);
+        }
+      } finally {
+        running = false;
+
+        if (active) {
+          setLoading(false);
+
+          timer = setTimeout(
+            load,
+            document.visibilityState === 'visible'
+              ? 5000
+              : 20000
+          );
+        }
+      }
+    }
+
+    load();
+
+    return () => {
+      active = false;
+
+      invalidateGeneration(listVersion);
+
+      clearTimeout(timer);
+
+      controller.abort();
+    };
+  }, [endpoint, refresh]);
+
+  const loadMore = async () => {
+    if (
+      !nextCursor ||
+      loadingMore ||
+      loading
+    ) return;
+
+    const generation =
+      listVersion.current;
+
+    setLoadingMore(true);
+
+    try {
+      const data = await api.list({
+        endpoint_id:
+          endpoint || undefined,
+        cursor: nextCursor,
+      });
+
+      if (
+        generation !== listVersion.current
+      ) return;
+
+      olderPagesLoaded.current = true;
+
+      setRows(old =>
+        mergeRows(old, getRows(data))
+      );
+
+      setNextCursor(
+        data.next_cursor || null
+      );
+    } catch (e) {
+      if (
+        generation === listVersion.current
+      ) {
+        setListError(e.message);
+      }
+    } finally {
+      if (
+        generation === listVersion.current
+      ) {
+        setLoadingMore(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const generation =
+      ++detailVersion.current;
+
+    let active = true;
+    let timer;
+    let running = false;
+
+    const controller =
+      new AbortController();
+
+    setDetail(null);
+    setMessages([]);
+    setDetailError('');
     setSendError('');
+    setDraft('');
+    setSending(false);
+    setLoadingOlder(false);
 
-    if (!selectedChatId || !chatsApi.isConfigured()) {
-      setIsDetailLoading(false);
+    requestKey.current = null;
+
+    sendingLock.current = false;
+    reading.current = false;
+    afterSeq.current = 0;
+    lastRead.current = 0;
+    stickToBottom.current = true;
+
+    setOlderAvailable(false);
+
+    if (!selectedId) {
+      setDetailLoading(false);
+
       return undefined;
     }
 
-    setIsDetailLoading(true);
+    setDetailLoading(true);
 
-    chatsApi
-      .request({ id: selectedChatId })
-      .then((response) => {
-        if (!active) return;
+    async function poll() {
+      if (!active || running) return;
 
-        const details = getChatDetails(response);
+      running = true;
 
-        setSelectedDetails({
-          ...details,
-          id: getChatId(details) || selectedChatId,
-        });
-      })
-      .catch((error) => {
-        if (active) {
-          setSendError(error.message);
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsDetailLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedChatId]);
-
-  const activeConversation = selectedChatId
-    ? (
-        selectedDetails &&
-        getChatId(selectedDetails) === selectedChatId
-          ? {
-              ...selectedConversation,
-              ...selectedDetails,
-            }
-          : selectedConversation
-      )
-    : null;
-
-  const messages = getMessages(activeConversation);
-
-  /* ========================================
-     SCROLL TO LATEST MESSAGE
-  ======================================== */
-
-  useEffect(() => {
-    const container = messagesContainerRef.current;
-
-    if (!container) return;
-
-    container.scrollTop = container.scrollHeight;
-  }, [selectedChatId, messages.length]);
-
-  /* ========================================
-     REFRESH INCOMING MESSAGES
-  ======================================== */
-
-  useEffect(() => {
-    if (!chatsApi.isConfigured()) return undefined;
-
-    let active = true;
-
-    const refresh = async () => {
-      if (document.visibilityState !== 'visible') {
-        return;
-      }
+      let interval =
+        document.visibilityState === 'visible'
+          ? 3000
+          : 20000;
 
       try {
-        const [listResponse, detailResponse] =
+        const [header, data] =
           await Promise.all([
-            chatsApi.request({
-              query: {
-                channel:
-                  channel === 'all'
-                    ? undefined
-                    : channel,
-                search: query || undefined,
-                customer_id:
-                  requestedCustomerId || undefined,
-              },
-            }),
-
-            selectedChatId
-              ? chatsApi.request({
-                  id: selectedChatId,
-                })
-              : Promise.resolve(null),
+            api.get(
+              selectedId,
+              controller.signal
+            ),
+            api.messages(
+              selectedId,
+              {
+                after_seq:
+                  afterSeq.current || undefined,
+                limit: 50,
+                signal: controller.signal,
+              }
+            ),
           ]);
 
-        if (!active) return;
+        if (
+          !active ||
+          generation !== detailVersion.current
+        ) return;
 
-        setConversations(
-          getChatRecords(listResponse)
+        const incoming = getRows(data);
+
+        const headerRow =
+          header.conversation || header;
+
+        setDetail(headerRow);
+
+        lastRead.current = Math.max(
+          lastRead.current,
+          Number(headerRow.last_read_seq) || 0
         );
 
-        if (detailResponse && selectedChatId) {
-          const details =
-            getChatDetails(detailResponse);
-
-          setSelectedDetails({
-            ...details,
-            id:
-              getChatId(details) ||
-              selectedChatId,
-          });
+        if (afterSeq.current === 0) {
+          setOlderAvailable(
+            incoming.length === 50
+          );
         }
-      } catch {
-        // Keep the latest successfully loaded data.
+
+        setMessages(old =>
+          mergeMessages(old, incoming)
+        );
+
+        incoming.forEach(message => {
+          afterSeq.current = Math.max(
+            afterSeq.current,
+            Number(message.seq) || 0
+          );
+        });
+
+        setDetailError('');
+
+        if (
+          incoming.length === 50 &&
+          data.has_more === true
+        ) {
+          interval = 0;
+        }
+      } catch (e) {
+        if (active) {
+          setDetailError(e.message);
+
+          interval = 10000;
+        }
+      } finally {
+        running = false;
+
+        if (active) {
+          setDetailLoading(false);
+
+          timer = setTimeout(
+            poll,
+            interval
+          );
+        }
       }
+    }
+
+    wake.current = () => {
+      clearTimeout(timer);
+
+      if (!running) poll();
     };
 
-    const interval = window.setInterval(
-      refresh,
-      30000
+    const listener = wake.current;
+
+    document.addEventListener(
+      'visibilitychange',
+      listener
     );
+
+    window.addEventListener(
+      'online',
+      listener
+    );
+
+    poll();
 
     return () => {
       active = false;
-      window.clearInterval(interval);
+
+      invalidateGeneration(detailVersion);
+
+      clearTimeout(timer);
+
+      controller.abort();
+
+      document.removeEventListener(
+        'visibilitychange',
+        listener
+      );
+
+      window.removeEventListener(
+        'online',
+        listener
+      );
+
+      wake.current = () => {};
     };
-  }, [
-    channel,
-    query,
-    requestedCustomerId,
-    selectedChatId,
-  ]);
+  }, [selectedId]);
 
-  /* ========================================
-     ATTACH FILE
-  ======================================== */
+  const markVisibleRead = async () => {
+    if (
+      !selectedId ||
+      !messages.length ||
+      !stickToBottom.current ||
+      reading.current ||
+      document.visibilityState !== 'visible'
+    ) return;
 
-  const chooseAttachment = (event) => {
-    const file = event.target.files?.[0] || null;
+    const maxSeq = Math.max(
+      ...messages.map(
+        message => Number(message.seq) || 0
+      )
+    );
 
-    if (!file) return;
-
-    const maximumSize = 10 * 1024 * 1024;
-
-    if (file.size > maximumSize) {
-      showNotice(
-        'Maximum attachment size is 10 MB.'
-      );
-
-      event.target.value = '';
+    if (maxSeq <= lastRead.current) {
       return;
     }
 
-    const allowedTypes = [
-      'application/pdf',
-      'text/plain',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    ];
+    const generation =
+      detailVersion.current;
 
-    const isImage = file.type.startsWith('image/');
+    reading.current = true;
 
-    const allowed =
-      isImage || allowedTypes.includes(file.type);
-
-    if (!allowed) {
-      showNotice(
-        'Select an image, PDF, TXT, DOC or DOCX file.'
+    try {
+      await api.markRead(
+        selectedId,
+        maxSeq
       );
 
-      event.target.value = '';
-      return;
-    }
+      if (
+        generation !== detailVersion.current
+      ) return;
 
-    setAttachment(file);
+      lastRead.current = maxSeq;
+
+      setRows(old =>
+        old.map(row =>
+          row.id === selectedId
+            ? {
+                ...row,
+                unread_count: 0,
+                last_read_seq: maxSeq,
+              }
+            : row
+        )
+      );
+    } catch {
+      // Keep the actual unread count unchanged.
+      // The next inbox refresh can retry.
+    } finally {
+      if (
+        generation === detailVersion.current
+      ) {
+        reading.current = false;
+      }
+    }
   };
 
-  /* ========================================
-     SEND MESSAGE
-  ======================================== */
-
-  const sendMessage = async (event) => {
-    event.preventDefault();
-
-    const text = messageText.trim();
-
+  useEffect(() => {
     if (
-      (!text && !attachment) ||
-      !selectedChatId ||
-      isSending
+      stickToBottom.current &&
+      scrollRef.current
     ) {
-      return;
+      scrollRef.current.scrollTop =
+        scrollRef.current.scrollHeight;
     }
 
-    setIsSending(true);
+    markVisibleRead();
+
+    // Re-run when server messages or the
+    // selected conversation change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, selectedId]);
+
+  const loadOlder = async () => {
+    if (
+      !selectedId ||
+      !messages.length ||
+      loadingOlder
+    ) return;
+
+    const generation =
+      detailVersion.current;
+
+    const before = Math.min(
+      ...messages.map(
+        message => Number(message.seq)
+      )
+    );
+
+    const element = scrollRef.current;
+
+    const previousHeight =
+      element?.scrollHeight || 0;
+
+    const previousTop =
+      element?.scrollTop || 0;
+
+    stickToBottom.current = false;
+
+    setLoadingOlder(true);
+
+    try {
+      const data =
+        await api.messages(
+          selectedId,
+          {
+            before_seq: before,
+            limit: 50,
+          }
+        );
+
+      if (
+        generation !== detailVersion.current
+      ) return;
+
+      const incoming = getRows(data);
+
+      setMessages(old =>
+        mergeMessages(old, incoming)
+      );
+
+      setOlderAvailable(
+        incoming.length === 50
+      );
+
+      requestAnimationFrame(() => {
+        if (element) {
+          element.scrollTop =
+            previousTop +
+            element.scrollHeight -
+            previousHeight;
+        }
+      });
+    } catch (e) {
+      showNotice(e.message, 'error');
+    } finally {
+      if (
+        generation === detailVersion.current
+      ) {
+        setLoadingOlder(false);
+      }
+    }
+  };
+
+  const send = async e => {
+    e.preventDefault();
+
+    const text = draft.trim();
+
+    if (
+      !selectedId ||
+      !detail ||
+      !text ||
+      sendingLock.current
+    ) return;
+
+    const id = selectedId;
+
+    const generation =
+      detailVersion.current;
+
+    if (
+      requestKey.current?.text !== text ||
+      requestKey.current?.conversation !== id
+    ) {
+      requestKey.current = {
+        text,
+        conversation: id,
+        id: crypto.randomUUID(),
+      };
+    }
+
+    sendingLock.current = true;
+
+    setSending(true);
     setSendError('');
 
     try {
-      let body;
+      await api.sendMessage(
+        id,
+        {
+          client_message_id:
+            requestKey.current.id,
+          text,
+        }
+      );
 
-      if (attachment) {
-        body = new FormData();
+      if (
+        generation !== detailVersion.current
+      ) return;
 
-        body.append('text', text);
-        body.append('attachment', attachment);
-      } else {
-        body = { text };
-      }
+      setDraft('');
 
-      await chatsApi.request({
-        method: 'POST',
-        id: selectedChatId,
-        action: 'messages',
-        body,
-      });
+      requestKey.current = null;
 
-      setMessageText('');
-      setAttachment(null);
+      stickToBottom.current = true;
 
-      if (attachmentInputRef.current) {
-        attachmentInputRef.current.value = '';
-      }
+      wake.current();
 
-      try {
-        const response = await chatsApi.request({
-          id: selectedChatId,
-        });
+      showNotice(
+        'Message accepted.',
+        'success'
+      );
+    } catch (e) {
+      if (
+        generation === detailVersion.current
+      ) {
+        setSendError(e.message);
 
-        const details = getChatDetails(response);
-
-        setSelectedDetails({
-          ...details,
-          id:
-            getChatId(details) ||
-            selectedChatId,
-        });
-      } catch {
         showNotice(
-          'Message sent. The conversation will refresh shortly.'
+          e.message,
+          'error'
         );
       }
-    } catch (error) {
-      setSendError(
-        error.message || 'Unable to send message.'
-      );
     } finally {
-      setIsSending(false);
+      if (
+        generation === detailVersion.current
+      ) {
+        sendingLock.current = false;
+
+        setSending(false);
+      }
     }
   };
 
-  /* ========================================
-     RENDER
-  ======================================== */
+  const visible = useMemo(
+    () =>
+      rows.filter(row => {
+        const matchChannel =
+          channel === 'all' ||
+          row.channel === channel;
+
+        const matchSearch =
+          [
+            customerName(row),
+            row.customer?.phone_masked,
+            row.channel,
+            row.status,
+            row.last_message?.text,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(
+              search.trim().toLowerCase()
+            );
+
+        return matchChannel && matchSearch;
+      }),
+    [rows, channel, search]
+  );
+
+  const current =
+    detail ||
+    rows.find(
+      row => row.id === selectedId
+    );
 
   return (
     <div className="dp-chats-screen">
@@ -741,25 +763,51 @@ export default function ChatsPage() {
 
       <div
         className={`dp-chat-layout ${
-          selectedChatId
+          selectedId
             ? 'has-chat-selection'
             : ''
         }`}
       >
-        {/* LEFT SIDE: CHAT LIST */}
-
         <aside className="dp-chat-list">
           <div className="dp-chat-list-heading">
             <h2>Chats</h2>
 
-            <span>
-              {isLoading
-                ? '...'
-                : `${visibleConversations.length} total`}
-            </span>
+            <button
+              className="dp-secondary-button"
+              aria-label="Refresh chats"
+              onClick={() =>
+                setRefresh(old => old + 1)
+              }
+              disabled={loading}
+            >
+              <RefreshCw size={15} />
+            </button>
           </div>
 
-          {/* SEARCH */}
+          {endpoint && (
+            <div className="si-filter-banner">
+              <span>
+                Website widget conversations
+              </span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next =
+                    new URLSearchParams(params);
+
+                  next.delete('endpoint_id');
+                  next.delete('conversation_id');
+
+                  setChannel('all');
+
+                  setParams(next);
+                }}
+              >
+                Show all inboxes
+              </button>
+            </div>
+          )}
 
           <div className="dp-chat-search-area">
             <label className="dp-chat-search">
@@ -767,337 +815,331 @@ export default function ChatsPage() {
 
               <input
                 type="search"
-                placeholder="Search customers..."
-                value={query}
-                onChange={(event) =>
-                  updateFilter(
-                    'q',
-                    event.target.value
-                  )
+                placeholder="Search loaded conversations"
+                value={search}
+                onChange={e =>
+                  setSearch(e.target.value)
                 }
-                aria-label="Search customers"
               />
             </label>
           </div>
 
-          {/* CHANNEL FILTERS */}
-
-          <div
-            className="dp-chat-channel-tabs"
-            role="tablist"
-            aria-label="Chat channels"
-          >
-            {CHANNEL_TABS.map((tab) => (
+          <div className="dp-chat-channel-tabs">
+            {channels.map(item => (
               <button
-                type="button"
-                role="tab"
-                key={tab.value}
-                aria-selected={
-                  channel === tab.value
-                }
+                key={item.value}
                 className={
-                  channel === tab.value
+                  channel === item.value
                     ? 'active'
                     : ''
                 }
                 onClick={() =>
-                  updateFilter(
-                    'channel',
-                    tab.value
-                  )
+                  setChannel(item.value)
                 }
               >
-                {tab.label}
+                {item.label}
               </button>
             ))}
           </div>
 
-          {/* CONVERSATION RECORDS */}
-
           <div className="dp-chat-rows">
-            {isLoading ? (
+            {listError && (
+              <p className="si-error" role="alert">
+                {listError}
+              </p>
+            )}
+
+            {loading && (
               <div className="dp-chat-loading">
-                Loading conversations...
+                Loading conversations…
               </div>
-            ) : loadError ? (
-              <NoChatsState error={loadError} />
-            ) : visibleConversations.length === 0 ? (
-              <NoChatsState />
-            ) : (
-              visibleConversations.map((chat, index) => {
-                const id = getChatId(chat);
+            )}
 
-                const unread =
-                  Number(chat?.unread_count || 0) > 0 ||
-                  chat?.is_read === false;
+            {!loading &&
+              !visible.length && (
+                <div className="dp-chat-empty-list">
+                  <MessageCircle size={32} />
 
-                const active =
-                  id === selectedChatId;
+                  <h3>No conversations</h3>
 
-                return (
-                  <button
-                    type="button"
-                    key={id || `chat-${index}`}
-                    className={`dp-chat-row ${
-                      active ? 'active' : ''
-                    }`}
-                    onClick={() =>
-                      selectConversation(chat)
+                  <p>
+                    Customer conversations
+                    will appear here.
+                  </p>
+                </div>
+              )}
+
+            {visible.map(row => (
+              <button
+                type="button"
+                key={row.id}
+                className={`dp-chat-row ${
+                  row.id === selectedId
+                    ? 'active'
+                    : ''
+                }`}
+                onClick={() =>
+                  selectConversation(row.id)
+                }
+              >
+                <span className="dp-chat-avatar">
+                  {customerName(row)
+                    .charAt(0)
+                    .toUpperCase()}
+                </span>
+
+                <span className="dp-chat-row-copy">
+                  <strong>
+                    {customerName(row)}
+                  </strong>
+
+                  <small>
+                    {
+                      row.last_message?.text ||
+                      row.customer?.phone_masked ||
+                      row.channel ||
+                      'Conversation'
                     }
-                  >
-                    <span className="dp-chat-avatar">
-                      {getCustomerInitial(chat)}
+                  </small>
+                </span>
+
+                <span className="dp-chat-row-meta">
+                  <small>
+                    {row.status}
+                  </small>
+
+                  {row.unread_count > 0 && (
+                    <span className="si-unread">
+                      {row.unread_count}
                     </span>
+                  )}
+                </span>
+              </button>
+            ))}
 
-                    <span className="dp-chat-row-copy">
-                      <strong>
-                        {getCustomerName(chat)}
-                      </strong>
-
-                      <small>
-                        {getLastMessage(chat)}
-                      </small>
-                    </span>
-
-                    <span className="dp-chat-row-meta">
-                      <time>
-                        {formatTime(
-                          chat?.last_message_at ||
-                          chat?.updated_at ||
-                          chat?.created_at
-                        )}
-                      </time>
-
-                      {unread && (
-                        <i
-                          aria-label="Unread message"
-                        />
-                      )}
-                    </span>
-                  </button>
-                );
-              })
+            {nextCursor && (
+              <button
+                type="button"
+                className="dp-secondary-button si-more"
+                disabled={loadingMore}
+                onClick={loadMore}
+              >
+                {loadingMore
+                  ? 'Loading…'
+                  : 'Load more conversations'}
+              </button>
             )}
           </div>
         </aside>
 
-        {/* RIGHT SIDE: CONVERSATION */}
-
         <main className="dp-chat-conversation">
-          {!selectedChatId ? (
-            <NoConversationState />
-          ) : activeConversation ? (
+          {selectedId ? (
             <div className="dp-chat-active-view">
-              {/* CUSTOMER HEADER */}
-
               <header className="dp-chat-active-header">
                 <button
-                  type="button"
                   className="dp-chat-back-button"
-                  onClick={backToChats}
-                  aria-label="Back to chats"
+                  aria-label="Back to conversations"
+                  onClick={() =>
+                    selectConversation('')
+                  }
                 >
-                  <ArrowLeft size={19} />
+                  <ArrowLeft size={18} />
                 </button>
 
                 <span className="dp-chat-avatar">
-                  {getCustomerInitial(
-                    activeConversation
-                  )}
+                  {customerName(current)
+                    .charAt(0)
+                    .toUpperCase()}
                 </span>
 
                 <div className="dp-chat-header-user">
                   <strong>
-                    {getCustomerName(
-                      activeConversation
-                    )}
+                    {customerName(current)}
                   </strong>
 
                   <small>
-                    {activeConversation?.phone ||
-                      activeConversation?.customer
-                        ?.phone ||
-                      getChatChannel(
-                        activeConversation
-                      ) ||
-                      'Customer conversation'}
+                    {current?.channel}
+                    {' · '}
+                    {current?.status}
+                    {' · '}
+                    {String(
+                      current?.control_mode || ''
+                    ).replaceAll('_', ' ')}
                   </small>
+
+                  {detail?.customer?.email && (
+                    <small>
+                      {detail.customer.email}
+                    </small>
+                  )}
+
+                  {detail?.customer?.phone && (
+                    <small>
+                      {detail.customer.phone}
+                    </small>
+                  )}
                 </div>
               </header>
 
-              {/* MESSAGES */}
-
-              <div
+              <section
                 className="dp-chat-message-list"
-                ref={messagesContainerRef}
+                ref={scrollRef}
+                onScroll={e => {
+                  const element = e.currentTarget;
+
+                  stickToBottom.current =
+                    element.scrollHeight -
+                    element.scrollTop -
+                    element.clientHeight < 60;
+
+                  if (
+                    stickToBottom.current
+                  ) {
+                    markVisibleRead();
+                  }
+                }}
               >
-                {isDetailLoading &&
-                  messages.length === 0 && (
-                    <div className="dp-chat-loading">
-                      Loading messages...
-                    </div>
-                  )}
+                {olderAvailable && (
+                  <button
+                    className="dp-secondary-button si-more"
+                    disabled={loadingOlder}
+                    onClick={loadOlder}
+                  >
+                    {loadingOlder
+                      ? 'Loading…'
+                      : 'Load older messages'}
+                  </button>
+                )}
 
-                {!isDetailLoading &&
-                  messages.length === 0 && (
+                {detailLoading && (
+                  <p>
+                    Loading conversation…
+                  </p>
+                )}
+
+                {detailError && (
+                  <p
+                    className="si-error"
+                    role="alert"
+                  >
+                    {detailError}
+                  </p>
+                )}
+
+                {!detailLoading &&
+                  !messages.length &&
+                  !detailError && (
                     <div className="dp-chat-message-empty">
-                      <MessageCircle size={29} />
-
-                      <h3>No messages yet</h3>
+                      <MessageCircle size={30} />
 
                       <p>
-                        Customer messages will appear
-                        here.
+                        No messages in this conversation.
                       </p>
                     </div>
                   )}
 
-                {messages.map((message, index) => {
-                  const outbound =
-                    message?.direction ===
-                      'outbound' ||
-                    message?.role ===
-                      'assistant' ||
-                    message?.role === 'agent' ||
-                    message?.is_from_business ===
-                      true;
+                {messages.map(message => {
+                  const inbound = [
+                    'visitor',
+                    'customer',
+                    'user',
+                    'inbound',
+                  ].includes(
+                    message.role ||
+                    message.sender_type ||
+                    message.direction
+                  );
+
+                  const role =
+                    message.role ||
+                    message.sender_type ||
+                    message.direction;
 
                   return (
                     <article
-                      key={
-                        message?.id ||
-                        message?.message_id ||
-                        `message-${index}`
-                      }
+                      key={message.id}
                       className={`dp-chat-message-bubble ${
-                        outbound
-                          ? 'outbound'
-                          : 'inbound'
+                        inbound
+                          ? ''
+                          : 'outbound'
                       }`}
                     >
+                      <small className="si-message-role">
+                        {role}
+                      </small>
+
                       <p>
-                        {messageContent(message) ||
-                          (message?.attachment
-                            ? 'Attachment'
-                            : '')}
+                        {message.text ||
+                          message.content ||
+                          message.body ||
+                          ''}
                       </p>
 
                       <time>
-                        {formatTime(
-                          message?.created_at ||
-                          message?.sent_at
+                        {dateText(
+                          message.created_at
                         )}
                       </time>
                     </article>
                   );
                 })}
-              </div>
-
-              {/* ATTACHMENT PREVIEW */}
-
-              {attachment && (
-                <div className="dp-chat-file-pill">
-                  <FileText size={16} />
-
-                  <span>{attachment.name}</span>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAttachment(null)
-                    }
-                    aria-label="Remove attachment"
-                  >
-                    <X size={17} />
-                  </button>
-                </div>
-              )}
-
-              {/* MESSAGE COMPOSER */}
-
-              <form
-                className="dp-chat-compose"
-                onSubmit={sendMessage}
-              >
-                <input
-                  ref={attachmentInputRef}
-                  type="file"
-                  className="dp-chat-hidden-input"
-                  accept="image/*,.pdf,.txt,.doc,.docx"
-                  onChange={chooseAttachment}
-                />
-
-                <button
-                  type="button"
-                  className="dp-chat-attach-button"
-                  title="Attach file"
-                  aria-label="Attach file"
-                  onClick={() =>
-                    attachmentInputRef.current?.click()
-                  }
-                >
-                  <Paperclip size={18} />
-                </button>
-
-                <input
-                  type="text"
-                  value={messageText}
-                  onChange={(event) =>
-                    setMessageText(
-                      event.target.value
-                    )
-                  }
-                  placeholder="Write a reply..."
-                  aria-label="Write a reply"
-                />
-
-                <button
-                  type="submit"
-                  className="dp-chat-send-button"
-                  disabled={
-                    isSending ||
-                    (!messageText.trim() &&
-                      !attachment)
-                  }
-                  aria-label="Send message"
-                >
-                  {isSending ? (
-                    <span className="dp-chat-sending">
-                      ...
-                    </span>
-                  ) : (
-                    <Send size={19} />
-                  )}
-                </button>
-              </form>
+              </section>
 
               {sendError && (
-                <div
+                <p
                   className="dp-chat-send-error"
                   role="alert"
                 >
                   {sendError}
-                </div>
+                </p>
               )}
+
+              <form
+                className="dp-chat-compose"
+                onSubmit={send}
+              >
+                <input
+                  type="text"
+                  placeholder="Write a reply…"
+                  aria-label="Reply message"
+                  maxLength={2000}
+                  value={draft}
+                  disabled={
+                    sending ||
+                    !detail ||
+                    detail.status === 'closed'
+                  }
+                  onChange={e =>
+                    setDraft(e.target.value)
+                  }
+                />
+
+                <button
+                  className="dp-chat-send-button"
+                  aria-label="Send reply"
+                  disabled={
+                    sending ||
+                    !detail ||
+                    detail.status === 'closed' ||
+                    !draft.trim()
+                  }
+                >
+                  <Send size={18} />
+                </button>
+              </form>
             </div>
           ) : (
             <div className="dp-chat-placeholder">
-              <MessageCircle size={29} />
+              <div className="dp-chat-placeholder-icon">
+                <MessageCircle size={32} />
+              </div>
 
-              <h3>Conversation unavailable</h3>
+              <h3>Select a conversation</h3>
 
               <p>
-                {sendError ||
-                  'Unable to load this conversation.'}
+                View your customer messages
+                and respond from one inbox.
               </p>
-
-              <button
-                type="button"
-                className="dp-chat-back-inline"
-                onClick={backToChats}
-              >
-                Back to chats
-              </button>
             </div>
           )}
         </main>

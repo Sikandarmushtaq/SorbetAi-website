@@ -8,23 +8,41 @@ const base = () =>
   );
 
 const path = (id, suffix = '') =>
-  `${base()}${id ? `/${encodeURIComponent(id)}` : ''}${suffix}`;
+  `${base()}${
+    id ? `/${encodeURIComponent(id)}` : ''
+  }${suffix}`;
 
-const request = (method, id, suffix, body) =>
+const request = (
+  method,
+  id,
+  suffix = '',
+  body,
+  expectedStatus
+) =>
   apiRequest(path(id, suffix), {
     method,
     body,
+    expectedStatus,
     requireSuccess: true,
   });
 
 export const websiteChatApi = {
   isConfigured: () =>
-    Boolean(process.env.REACT_APP_API_WEBSITE_CHAT_PATH),
+    Boolean(
+      process.env.REACT_APP_API_WEBSITE_CHAT_PATH
+    ),
 
-  list: () => request('GET'),
+  list: () =>
+    request('GET'),
 
   create: body =>
-    request('POST', null, '', body),
+    request(
+      'POST',
+      null,
+      '',
+      body,
+      201
+    ),
 
   get: id =>
     request('GET', id),
@@ -36,7 +54,12 @@ export const websiteChatApi = {
     request('GET', id, '/embed'),
 
   addDomain: (id, domain) =>
-    request('POST', id, '/domains', { domain }),
+    request(
+      'POST',
+      id,
+      '/domains',
+      { domain }
+    ),
 
   removeDomain: (id, domainId) =>
     request(
@@ -50,7 +73,12 @@ export const websiteChatApi = {
 
     body.append('file', file);
 
-    return request('POST', id, '/icon', body);
+    return request(
+      'POST',
+      id,
+      '/icon',
+      body
+    );
   },
 
   removeIcon: id =>
@@ -60,23 +88,12 @@ export const websiteChatApi = {
     request('POST', id, '/rotate-key'),
 
   disconnect: (id, version) =>
-    request('POST', id, '/disconnect', {
-      expected_version: version,
-    }),
-
-  conversations: endpointId => {
-    const basePath = requiredApiPath(
-      process.env.REACT_APP_API_WEBCHAT_CONVERSATIONS_PATH,
-      'REACT_APP_API_WEBCHAT_CONVERSATIONS_PATH'
-    );
-
-    return apiRequest(
-      `${basePath}?${new URLSearchParams({
-        endpoint_id: endpointId,
-      })}`,
+    request(
+      'POST',
+      id,
+      '/disconnect',
       {
-        requireSuccess: true,
+        expected_version: version,
       }
-    );
-  },
+    ),
 };

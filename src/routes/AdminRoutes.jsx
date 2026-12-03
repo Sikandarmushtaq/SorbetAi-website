@@ -10,9 +10,7 @@ import AdminProtectedRoute from "../components/admin/AdminProtectedRoute";
 import AdminShell from "../components/admin/AdminShell";
 
 import AdminHomePage from "../Pages/admin/AdminHomePage";
-
 import AdminUsersPage from "../Pages/admin/AdminUsersPage";
-
 import AdminUserDetailsPage from "../Pages/admin/AdminUserDetailsPage";
 
 import AdminModulePage, {
@@ -20,40 +18,51 @@ import AdminModulePage, {
 } from "../Pages/admin/AdminModulePage";
 
 import AdminRecordPage from "../Pages/admin/AdminRecordPage";
-
 import AdminContactMessagesPage from "../Pages/admin/AdminContactMessagesPage";
 
-import { AdminBrainPage, AdminBellbeeChannelsPage, AdminSupportInboxPage, AdminAutomationPage, AdminAiUsagePage, AdminProfilePage } from "../Pages/admin/AdminBusinessPages";
+import {
+  AdminBrainPage,
+  AdminBellbeeChannelsPage,
+  AdminSupportInboxPage,
+  AdminAutomationPage,
+  AdminAiUsagePage,
+  AdminProfilePage,
+} from "../Pages/admin/AdminBusinessPages";
 
 import AdminDeletionRequestsPage from "../Pages/admin/AdminDeletionRequestsPage";
-
 import AdminSuggestionsPage from "../Pages/admin/AdminSuggestionsPage";
 import AdminSupportTicketsPage from "../Pages/admin/AdminSupportTicketsPage";
+
+// Product announcements
+import AdminAnnouncementsPage from "../Pages/admin/AdminAnnouncementsPage";
 
 const routeNames = {
   businesses: "businesses",
 
   "website-leads": "leads",
 
-  "website-conversations":
-    "conversations",
+  "website-conversations": "conversations",
 
   billing: "billing",
 
   "ai-monitoring": "ai",
 
   channels: "channels",
+
   orders: "orders",
 
   appointments: "appointments",
 
   campaigns: "campaigns",
+
   templates: "templates",
 
   analytics: "analytics",
+
   referrals: "referrals",
 
   system: "system",
+
   audit: "audit",
 };
 
@@ -84,67 +93,112 @@ export default function AdminRoutes() {
 
         <Route
           path="contact-messages"
-          element={
-            <AdminContactMessagesPage />
-          }
+          element={<AdminContactMessagesPage />}
         />
 
-        <Route path="brain" element={<AdminBrainPage />} />
-        <Route path="bellbee-channels" element={<AdminBellbeeChannelsPage />} />
-        <Route path="support-inbox" element={<AdminSupportInboxPage />} />
-        <Route path="automation" element={<AdminAutomationPage />} />
-        <Route path="ai-usage" element={<AdminAiUsagePage />} />
-        <Route path="profile" element={<AdminProfilePage />} />
-        <Route path="deletion-requests" element={<AdminDeletionRequestsPage />} />
+        <Route
+          path="brain"
+          element={<AdminBrainPage />}
+        />
 
-        <Route path="suggestions" element={<AdminSuggestionsPage />} />
-        <Route path="support" element={<AdminSupportTicketsPage />} />
+        <Route
+          path="bellbee-channels"
+          element={<AdminBellbeeChannelsPage />}
+        />
 
-        {Object.entries(
-          routeNames
-        ).map(([segment, key]) => (
+        <Route
+          path="support-inbox"
+          element={<AdminSupportInboxPage />}
+        />
+
+        <Route
+          path="automation"
+          element={<AdminAutomationPage />}
+        />
+
+        <Route
+          path="ai-usage"
+          element={<AdminAiUsagePage />}
+        />
+
+        <Route
+          path="profile"
+          element={<AdminProfilePage />}
+        />
+
+        <Route
+          path="deletion-requests"
+          element={<AdminDeletionRequestsPage />}
+        />
+
+        <Route
+          path="suggestions"
+          element={<AdminSuggestionsPage />}
+        />
+
+        <Route
+          path="support"
+          element={<AdminSupportTicketsPage />}
+        />
+
+        {/* Product announcements - Superadmin only */}
+
+        <Route
+          path="announcements"
+          element={<AdminAnnouncementsPage />}
+        />
+
+        {/* Existing admin modules */}
+
+        {Object.entries(routeNames).map(([segment, key]) => (
           <Route
             key={segment}
             path={segment}
             element={
               <AdminModulePage
                 moduleKey={key}
-                definition={
-                  MODULES[key]
-                }
+                definition={MODULES[key]}
               />
             }
           />
         ))}
 
-        <Route path="orders/:recordId" element={<AdminCommerceRecordPage type="orders"/>}/>
-        <Route path="appointments/:recordId" element={<AdminCommerceRecordPage type="appointments"/>}/>
+        <Route
+          path="orders/:recordId"
+          element={
+            <AdminCommerceRecordPage type="orders" />
+          }
+        />
+
+        <Route
+          path="appointments/:recordId"
+          element={
+            <AdminCommerceRecordPage type="appointments" />
+          }
+        />
+
         <Route
           path="businesses/:recordId"
           element={
-            <AdminRecordPage
-              type="businesses"
-            />
+            <AdminRecordPage type="businesses" />
           }
         />
 
         <Route
           path="website-leads/:recordId"
           element={
-            <AdminRecordPage
-              type="leads"
-            />
+            <AdminRecordPage type="leads" />
           }
         />
 
         <Route
           path="website-conversations/:recordId"
           element={
-            <AdminRecordPage
-              type="conversations"
-            />
+            <AdminRecordPage type="conversations" />
           }
         />
+
+        {/* Fallback */}
 
         <Route
           path="*"
