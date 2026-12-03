@@ -7,25 +7,27 @@ const root = ReactDOM.createRoot(
 
 const widgetOrigin = String(
   process.env.REACT_APP_WEBCHAT_WIDGET_ORIGIN || ''
-).replace(/\/+$/, '');
+).trim().replace(/\/+$/, '');
 
-const widgetDeployment = Boolean(
-  widgetOrigin &&
-  window.location.origin === widgetOrigin
+const params = new URLSearchParams(
+  window.location.search
 );
 
-if (widgetDeployment) {
-  // Dedicated website widget deployment.
+const isWidgetRequest =
+  window.location.origin === widgetOrigin &&
+  window.location.pathname === '/' &&
+  params.has('key');
 
-  if (window.location.pathname === '/') {
-    import('./Pages/widget/WebChatWidget')
-      .then(({ default: Widget }) => {
-        root.render(<Widget />);
-      });
-  }
+if (isWidgetRequest) {
+  // Render only the embeddable chatbot.
+
+  import('./Pages/widget/WebChatWidget')
+    .then(({ default: WebChatWidget }) => {
+      root.render(<WebChatWidget />);
+    });
+
 } else {
-  // Existing Bellbee application.
-  // Authentication and public chatbot unchanged.
+  // Render the complete existing Bellbee website.
 
   Promise.all([
     import('./index.css'),
