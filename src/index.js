@@ -1,17 +1,49 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import './index.css';
-import App from './App';
-import reportWebVitals from './reportWebVitals';
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
+const root = ReactDOM.createRoot(
+  document.getElementById('root')
 );
 
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
-reportWebVitals();
+const widgetOrigin = String(
+  process.env.REACT_APP_WEBCHAT_WIDGET_ORIGIN || ''
+).replace(/\/+$/, '');
+
+const widgetDeployment = Boolean(
+  widgetOrigin &&
+  window.location.origin === widgetOrigin
+);
+
+if (widgetDeployment) {
+  // Dedicated website widget deployment.
+
+  if (window.location.pathname === '/') {
+    import('./Pages/widget/WebChatWidget')
+      .then(({ default: Widget }) => {
+        root.render(<Widget />);
+      });
+  }
+} else {
+  // Existing Bellbee application.
+  // Authentication and public chatbot unchanged.
+
+  Promise.all([
+    import('./index.css'),
+    import('./App'),
+    import('./reportWebVitals'),
+  ]).then(
+    ([
+      ,
+      { default: App },
+      { default: reportWebVitals },
+    ]) => {
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      );
+
+      reportWebVitals();
+    }
+  );
+}

@@ -1,0 +1,101 @@
+import axios from 'axios';
+
+const base = String(
+  process.env.REACT_APP_API_BASE_URL ||
+  process.env.REACT_APP_API_URL ||
+  ''
+).trim().replace(/\/+$/, '');
+
+const path = String(
+  process.env.REACT_APP_API_WEBCHAT_PUBLIC_PATH || ''
+).trim().replace(/\/+$/, '');
+
+const http = axios.create({
+  baseURL: base,
+  withCredentials: false,
+  timeout: 20000,
+});
+
+function url(key, suffix) {
+  if (
+    !/^bb_pub_[A-Za-z0-9_-]+$/.test(key) ||
+    !/^\/(?!\/)/.test(path) ||
+    !base
+  ) {
+    throw new Error('Invalid widget configuration.');
+  }
+
+  return `${path}/${encodeURIComponent(key)}/${suffix}`;
+}
+
+async function request(key, suffix, options) {
+  try {
+    const response = await http.request({
+      url: url(key, suffix),
+      ...options,
+    });
+
+    if (response.data?.success !== true) {
+      throw new Error('Unexpected widget response.');
+    }
+
+    return response.data.data;
+  } catch (error) {
+    const data = error.response?.data;
+
+    const failure = new Error(
+      data?.message ||
+      error.message ||
+      'Connection failed.'
+    );
+
+    failure.status = error.response?.status || 0;
+    failure.code = data?.code;
+    failure.errors = data?.errors;
+
+    throw failure;
+  }
+}
+
+export const publicWebchatApi = {
+  config: (key, signal) =>
+    request(key, 'config', {
+      method: 'GET',
+      signal,
+    }),
+
+  send: (
+    key,
+    token,
+    text,
+    idempotencyKey,
+    signal
+  ) =>
+    request(key, 'messages', {
+      method: 'POST',
+
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Idempotency-Key': idempotencyKey,
+      },
+
+      data: { text },
+      signal,
+    }),
+
+  messages: (key, token, after, signal) =>
+    request(key, 'messages', {
+      method: 'GET',
+
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+
+      params: {
+        after_seq: after,
+        limit: 50,
+      },
+
+      signal,
+    }),
+};

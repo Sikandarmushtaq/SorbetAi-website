@@ -24,6 +24,7 @@ import {
 } from "../../../components/dashboard/common/DashboardToastProvider";
 
 import "./ChannelsPage.css";
+import { websiteChatApi } from "../../../services/dashboard/website-chat.api";
 
 function WhatsAppMark() {
   return (
@@ -183,6 +184,9 @@ export default function ChannelsPage() {
 
   const toast = useDashboardToast();
 
+  const [websiteStatus, setWebsiteStatus] = useState("Checking status…");
+  const [websiteLoading, setWebsiteLoading] = useState(true);
+
   const [channels, setChannels] =
     useState([]);
 
@@ -200,6 +204,13 @@ export default function ChannelsPage() {
       notify = false,
       isActive = () => true,
     } = {}) => {
+      setWebsiteLoading(true);
+      setWebsiteStatus("Checking status…");
+      const websiteTask = websiteChatApi.list().then(result => {
+        if (!isActive()) return;
+        const items = result.items || [];
+        setWebsiteStatus(items.some(w => w.enabled && ["detected", "verified"].includes(w.install?.state)) ? "Connected" : items.some(w => w.enabled) ? "Awaiting installation" : items.length ? "Disabled" : "Not configured");
+      }).catch(() => { if (isActive()) setWebsiteStatus("Status unavailable"); }).finally(() => { if (isActive()) setWebsiteLoading(false); });
       if (!channelsApi.isConfigured()) {
         if (!isActive()) return;
 
@@ -207,16 +218,17 @@ export default function ChannelsPage() {
         setLoaded(false);
 
         setError(
-          "Channel status API is not configured."
+          "Other channel status APIs are not configured."
         );
 
         if (notify) {
           toast.warning(
             "Channel status unavailable",
-            "The channel status endpoint is not configured."
+            "WhatsApp and social channel status endpoint is not configured."
           );
         }
 
+        await websiteTask;
         return;
       }
 
@@ -258,6 +270,7 @@ export default function ChannelsPage() {
           );
         }
       } finally {
+        await websiteTask;
         if (isActive()) {
           setLoading(false);
         }
@@ -281,11 +294,6 @@ export default function ChannelsPage() {
   const whatsapp = findChannel(
     channels,
     ["whatsapp"]
-  );
-
-  const website = findChannel(
-    channels,
-    ["website", "web chat", "webchat"]
   );
 
   const facebook = findChannel(
@@ -317,31 +325,6 @@ export default function ChannelsPage() {
         : "Not connected";
     }
 
-    if (type === "website") {
-      const subscribed =
-        channel?.is_subscribed ??
-        channel?.subscribed ??
-        channel?.addon_active;
-
-      const subscriptionStatus = String(
-        channel?.subscription_status ||
-          channel?.addon_status ||
-          ""
-      ).toLowerCase();
-
-      if (
-        subscribed === false ||
-        [
-          "not_subscribed",
-          "inactive",
-          "cancelled",
-        ].includes(subscriptionStatus) ||
-        !channel
-      ) {
-        return "Not subscribed";
-      }
-    }
-
     if (isConnected(channel)) {
       return "Connected";
     }
@@ -363,8 +346,8 @@ export default function ChannelsPage() {
       key: "website",
       title: "Website Chat",
       description:
-        "Embed the same AI assistant directly on your website to capture leads and resolve queries instantly.",
-      status: statusFor(website, "website"),
+        "Embed your AI assistant on your website to answer business information and support questions.",
+      status: websiteStatus,
       route: "/dashboard/website-chat",
       button: "Manage Widget",
     },
@@ -398,7 +381,7 @@ export default function ChannelsPage() {
           <button
             type="button"
             className="dp-secondary-button bb-channel-refresh"
-            disabled={loading}
+            disabled={loading || websiteLoading}
             onClick={() =>
               fetchChannels({
                 notify: true,
@@ -407,14 +390,14 @@ export default function ChannelsPage() {
           >
             <RefreshCw
               className={
-                loading
+                (loading || websiteLoading)
                   ? "bb-channel-spinning"
                   : ""
               }
               size={16}
             />
 
-            {loading
+            {(loading || websiteLoading)
               ? "Checking…"
               : "Refresh status"}
           </button>

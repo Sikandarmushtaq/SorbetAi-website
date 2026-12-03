@@ -28,6 +28,7 @@ import ChoosePlanPage from '../Pages/dashboard/pages/ChoosePlanPage';
 import PaymentCollectionPage from '../Pages/dashboard/pages/PaymentCollectionPage';
 import WhatsAppConnectionPage from '../Pages/dashboard/pages/WhatsAppConnectionPage';
 import WebsiteChatPage from '../Pages/dashboard/pages/WebsiteChatPage';
+import WebsiteWidgetInbox from '../Pages/dashboard/pages/WebsiteWidgetInbox';
 import FacebookInstagramPage from '../Pages/dashboard/pages/FacebookInstagramPage';
 
 export default function DashboardRoutes() {
@@ -51,6 +52,7 @@ export default function DashboardRoutes() {
         <Route path="channels" element={<ChannelsPage />} />
         <Route path="whatsapp" element={<WhatsAppConnectionPage />} />
         <Route path="website-chat" element={<WebsiteChatPage />} />
+        <Route path="website-chat/inbox" element={<WebsiteWidgetInbox />} />
         <Route path="facebook-instagram" element={<FacebookInstagramPage />} />
         <Route path="support" element={<SupportPage />} />
         <Route path="billing" element={<BillingPage />} />
