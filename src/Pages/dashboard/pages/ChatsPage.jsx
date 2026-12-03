@@ -188,6 +188,8 @@ export default function ChatsPage() {
     setParams(next);
   };
 
+  // Load and refresh conversation list.
+
   useEffect(() => {
     let active = true;
     let timer;
@@ -280,6 +282,8 @@ export default function ChatsPage() {
     };
   }, [endpoint, refresh]);
 
+  // Conversation list pagination.
+
   const loadMore = async () => {
     if (
       !nextCursor ||
@@ -326,6 +330,8 @@ export default function ChatsPage() {
       }
     }
   };
+
+  // Load selected conversation and messages.
 
   useEffect(() => {
     const generation =
@@ -497,6 +503,8 @@ export default function ChatsPage() {
     };
   }, [selectedId]);
 
+  // Mark visible messages as read.
+
   const markVisibleRead = async () => {
     if (
       !selectedId ||
@@ -572,6 +580,8 @@ export default function ChatsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, selectedId]);
 
+  // Load older conversation messages.
+
   const loadOlder = async () => {
     if (
       !selectedId ||
@@ -642,6 +652,8 @@ export default function ChatsPage() {
       }
     }
   };
+
+  // Send manual customer reply.
 
   const send = async e => {
     e.preventDefault();
@@ -724,6 +736,8 @@ export default function ChatsPage() {
     }
   };
 
+  // Channel filter and conversation search.
+
   const visible = useMemo(
     () =>
       rows.filter(row => {
@@ -756,6 +770,15 @@ export default function ChatsPage() {
     rows.find(
       row => row.id === selectedId
     );
+
+  // Full contact information comes from the
+  // authenticated conversation detail API.
+
+  const customerEmail =
+    detail?.customer?.email || '';
+
+  const customerFullPhone =
+    detail?.customer?.phone_e164 || '';
 
   return (
     <div className="dp-chats-screen">
@@ -893,14 +916,25 @@ export default function ChatsPage() {
                     {customerName(row)}
                   </strong>
 
-                  <small>
-                    {
-                      row.last_message?.text ||
-                      row.customer?.phone_masked ||
-                      row.channel ||
-                      'Conversation'
-                    }
-                  </small>
+                  {/* Sidebar: masked phone only. */}
+
+                  {row.customer?.phone_masked && (
+                    <small>
+                      {row.customer.phone_masked}
+                    </small>
+                  )}
+
+                  {/* Preserve the last message preview. */}
+
+                  {row.last_message?.text ? (
+                    <small>
+                      {row.last_message.text}
+                    </small>
+                  ) : !row.customer?.phone_masked ? (
+                    <small>
+                      {row.channel || 'Conversation'}
+                    </small>
+                  ) : null}
                 </span>
 
                 <span className="dp-chat-row-meta">
@@ -967,15 +1001,19 @@ export default function ChatsPage() {
                     ).replaceAll('_', ' ')}
                   </small>
 
-                  {detail?.customer?.email && (
+                  {/* Customer email from detail API. */}
+
+                  {customerEmail && (
                     <small>
-                      {detail.customer.email}
+                      {customerEmail}
                     </small>
                   )}
 
-                  {detail?.customer?.phone && (
+                  {/* Full phone number from detail API. */}
+
+                  {customerFullPhone && (
                     <small>
-                      {detail.customer.phone}
+                      {customerFullPhone}
                     </small>
                   )}
                 </div>
