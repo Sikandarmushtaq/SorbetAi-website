@@ -1,0 +1,476 @@
+/* ==========================================
+   BELLBEE COMMERCE MESSAGE BLOCKS
+
+   Shared by Test AI and Website Widget.
+   ========================================== */
+
+.bb-commerce-blocks {
+  display: grid;
+
+  gap: 12px;
+
+  margin-top: 12px;
+
+  min-width: 0;
+  max-width: 100%;
+
+  white-space: normal;
+
+  font-family: inherit;
+}
+
+.bb-commerce-blocks:empty {
+  display: none;
+}
+
+/* ==========================================
+   PRODUCT AND ORDER CARDS
+   ========================================== */
+
+.bb-commerce-card {
+  display: flex;
+
+  flex-direction: column;
+
+  min-width: 0;
+
+  max-width: 340px;
+
+  overflow: hidden;
+
+  border: 1px solid
+    rgba(16, 55, 42, 0.14);
+
+  border-radius: 15px;
+
+  background:
+    var(--db-white,
+      var(--white, #fffaf0));
+
+  color:
+    var(--db-green,
+      var(--fg, #10372a));
+
+  box-shadow:
+    0 4px 14px
+      rgba(16, 55, 42, 0.05);
+
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.bb-commerce-card:hover {
+  border-color:
+    rgba(16, 55, 42, 0.35);
+
+  box-shadow:
+    0 6px 18px
+      rgba(16, 55, 42, 0.09);
+}
+
+/* ==========================================
+   PRODUCT IMAGES
+   ========================================== */
+
+.bb-commerce-image {
+  display: block;
+
+  width: 100%;
+
+  aspect-ratio: 4 / 3;
+
+  object-fit: contain;
+
+  background:
+    var(--db-cream,
+      var(--bg, #f3ede1));
+}
+
+.bb-commerce-placeholder {
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+
+  aspect-ratio: 4 / 3;
+
+  padding: 14px;
+
+  background:
+    var(--db-cream,
+      var(--bg, #f3ede1));
+
+  font-size: 11px;
+
+  color: inherit;
+
+  opacity: 0.75;
+}
+
+/* ==========================================
+   CARD CONTENT
+   ========================================== */
+
+.bb-commerce-content {
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: flex-start;
+
+  gap: 9px;
+
+  padding: 14px;
+
+  min-width: 0;
+
+  line-height: 1.6;
+
+  overflow-wrap: anywhere;
+}
+
+.bb-commerce-content > strong {
+  font-size: 14px;
+
+  font-weight: 700;
+}
+
+.bb-commerce-content p {
+  margin: 0;
+
+  font-size: 12px;
+
+  opacity: 0.85;
+}
+
+.bb-commerce-content small {
+  font-size: 11px;
+
+  line-height: 1.5;
+}
+
+.bb-commerce-content
+  .bb-commerce-price {
+  font-size: 17px;
+
+  font-weight: 800;
+}
+
+/* ==========================================
+   STOCK STATUS
+   ========================================== */
+
+.bb-commerce-stock {
+  display: inline-flex;
+
+  padding: 5px 9px;
+
+  border-radius: 20px;
+
+  background: #deebdb;
+
+  color: #10372a;
+
+  font-size: 10px;
+
+  font-weight: 700;
+}
+
+.bb-commerce-stock[
+  data-availability="low_stock"
+] {
+  background: #fff0c9;
+
+  color: #765016;
+}
+
+.bb-commerce-stock[
+  data-availability="out_of_stock"
+] {
+  background: #f9dfd9;
+
+  color: #a33828;
+}
+
+/* ==========================================
+   PRODUCT LINK / COMMERCE ACTIONS
+   ========================================== */
+
+.bb-commerce-link {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+
+  padding: 10px 12px;
+
+  border: 1px solid transparent;
+
+  border-radius: 10px;
+
+  background:
+    var(--db-green,
+      var(--fg, #10372a));
+
+  color: #fffaf0;
+
+  font: inherit;
+
+  font-size: 12px;
+
+  font-weight: 600;
+
+  text-decoration: none;
+
+  cursor: pointer;
+
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.bb-commerce-link:hover {
+  opacity: 0.9;
+
+  transform: translateY(-1px);
+}
+
+.bb-commerce-link:focus-visible {
+  outline: 2px solid
+    var(--coral, #ff7a59);
+
+  outline-offset: 3px;
+}
+
+/* ==========================================
+   HORIZONTAL PRODUCT CAROUSEL
+   ========================================== */
+
+.bb-commerce-carousel {
+  display: flex;
+
+  align-items: stretch;
+
+  gap: 12px;
+
+  width: 100%;
+
+  min-width: 0;
+
+  max-width: 100%;
+
+  padding: 4px 2px 10px;
+
+  overflow-x: auto;
+
+  scroll-snap-type: x mandatory;
+
+  scrollbar-width: thin;
+
+  overscroll-behavior-inline: contain;
+}
+
+.bb-commerce-carousel
+  > .bb-commerce-card {
+  flex: 0 0 min(230px, 85%);
+
+  scroll-snap-align: start;
+}
+
+.bb-commerce-carousel
+  .bb-commerce-content {
+  flex: 1;
+}
+
+.bb-commerce-carousel
+  .bb-commerce-link {
+  margin-top: auto;
+}
+
+/* ==========================================
+   ORDER LINE ITEMS
+   ========================================== */
+
+.bb-commerce-line {
+  display: flex;
+
+  align-items: flex-start;
+
+  justify-content: space-between;
+
+  gap: 12px;
+
+  width: 100%;
+
+  padding: 10px 0;
+
+  border-bottom: 1px solid
+    rgba(16, 55, 42, 0.12);
+}
+
+.bb-commerce-line > div {
+  display: grid;
+
+  gap: 4px;
+
+  flex: 1;
+
+  min-width: 0;
+}
+
+.bb-commerce-line strong {
+  font-size: 12px;
+
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================
+   TEST MODE LABEL
+   ========================================== */
+
+.bb-commerce-test-label {
+  display: inline-flex;
+
+  align-items: center;
+
+  padding: 6px 9px;
+
+  border-radius: 7px;
+
+  background:
+    var(--yellow, #f4c95d);
+
+  color: #10372a;
+
+  font-size: 10px;
+
+  font-weight: 700;
+}
+
+/* ==========================================
+   COMMERCE BUTTON GROUPS
+   ========================================== */
+
+.bb-commerce-actions {
+  display: flex;
+
+  align-items: center;
+
+  flex-wrap: wrap;
+
+  gap: 8px;
+}
+
+.bb-commerce-content
+  .bb-commerce-actions {
+  width: 100%;
+}
+
+.bb-commerce-content
+  .bb-commerce-actions
+  > button {
+  flex: 1 1 90px;
+}
+
+.bb-commerce-content
+  .bb-commerce-actions
+  > button:last-child {
+  background: transparent;
+
+  border-color:
+    var(--fg, #10372a);
+
+  color:
+    var(--fg, #10372a);
+}
+
+/* ==========================================
+   TEST AI CHANNEL AND SESSION CONTROLS
+   ========================================== */
+
+.bb-commerce-test-controls {
+  display: grid;
+
+  gap: 12px;
+
+  margin-bottom: 15px;
+
+  padding: 15px;
+
+  border-radius: 14px;
+
+  border: 1px solid
+    rgba(16, 55, 42, 0.13);
+
+  background:
+    var(--db-white,
+      var(--white, #fffaf0));
+
+  color:
+    var(--db-green,
+      var(--fg, #10372a));
+}
+
+.bb-commerce-test-controls > small {
+  font-size: 11px;
+
+  line-height: 1.6;
+
+  opacity: 0.8;
+}
+
+.bb-commerce-test-controls
+  .bb2-control {
+  width: 100%;
+
+  min-width: 0;
+}
+
+.bb2-chat-test
+  .bb2-chat-bubble.assistant {
+  min-width: 0;
+}
+
+/* ==========================================
+   RESPONSIVE
+   ========================================== */
+
+@media (max-width: 600px) {
+  .bb-commerce-test-controls {
+    padding: 12px;
+  }
+
+  .bb-commerce-card {
+    max-width: 100%;
+  }
+
+  .bb-commerce-content {
+    padding: 12px;
+  }
+
+  .bb-commerce-carousel
+    > .bb-commerce-card {
+    flex-basis: min(210px, 88%);
+  }
+
+  .bb2-chat-test
+    .bb2-chat-bubble.assistant {
+    max-width: 94%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-commerce-link,
+  .bb-commerce-card {
+    transition: none;
+  }
+
+  .bb-commerce-link:hover {
+    transform: none;
+  }
+}

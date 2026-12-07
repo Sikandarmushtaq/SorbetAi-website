@@ -1,0 +1,291 @@
+/* ==========================================
+   BELLBEE HUMAN HANDOVER
+   Existing SharedInbox.css remains unchanged.
+   ========================================== */
+
+.si-waiting-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: 7px;
+
+  margin: 12px 14px 6px;
+
+  padding: 10px 12px;
+
+  border: 1px solid rgba(16, 55, 42, 0.16);
+  border-radius: 10px;
+
+  background: var(--white, #fffaf0);
+  color: var(--fg, #10372a);
+
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.si-waiting-toggle:hover {
+  border-color: var(--fg, #10372a);
+}
+
+.si-waiting-toggle[aria-pressed="true"] {
+  background: var(--yellow, #f4c95d);
+  border-color: var(--yellow, #f4c95d);
+}
+
+.si-waiting-label {
+  padding: 3px 6px;
+  border-radius: 6px;
+
+  background: #fff0ce;
+  color: #805913;
+
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   HANDOVER CONTEXT
+   ========================================== */
+
+.si-handover-context {
+  display: grid;
+
+  gap: 10px;
+
+  flex-shrink: 0;
+
+  padding: 12px 15px;
+
+  margin: 8px 14px;
+
+  border: 1px solid rgba(16, 55, 42, 0.14);
+  border-radius: 12px;
+
+  background: var(--white, #fffaf0);
+  color: var(--fg, #10372a);
+
+  max-height: 210px;
+  overflow-y: auto;
+
+  overflow-wrap: anywhere;
+}
+
+.si-handover-context.is-waiting {
+  background: #fff4d8;
+  border-color: rgba(170, 120, 25, 0.25);
+}
+
+.si-handover-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.si-handover-heading > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.si-handover-heading > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.si-handover-heading strong {
+  font-size: 13px;
+}
+
+.si-handover-context small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.si-handover-context p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.si-handover-items {
+  display: grid;
+  gap: 6px;
+
+  padding: 10px;
+
+  border-radius: 8px;
+
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+}
+
+.si-handover-items > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ==========================================
+   ASSIGNMENT PICKER
+   ========================================== */
+
+.si-assignment-picker {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+
+  flex-shrink: 0;
+
+  gap: 8px;
+
+  padding: 8px 14px 12px;
+
+  color: var(--fg, #10372a);
+}
+
+.si-assignment-picker label {
+  display: grid;
+  gap: 6px;
+
+  flex: 1;
+  min-width: 0;
+}
+
+.si-assignment-picker label > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.si-assignment-picker select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+
+  padding: 7px 10px;
+
+  border: 1px solid rgba(16, 55, 42, 0.15);
+  border-radius: 9px;
+
+  background: var(--white, #fffaf0);
+  color: var(--fg, #10372a);
+
+  font: inherit;
+  font-size: 12px;
+
+  outline: none;
+}
+
+.si-assignment-picker select:focus {
+  border-color: var(--fg, #10372a);
+
+  box-shadow:
+    0 0 0 3px rgba(16, 55, 42, 0.07);
+}
+
+.si-assignment-picker > small {
+  width: 100%;
+  font-size: 11px;
+}
+
+.si-assignment-error {
+  color: #b42318;
+}
+
+/* ==========================================
+   MESSAGE HANDOVER TIMELINE
+   ========================================== */
+
+.si-handover-markers {
+  display: grid;
+
+  align-self: center;
+
+  width: 100%;
+
+  gap: 8px;
+
+  padding: 8px 0;
+}
+
+.si-handover-marker {
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 7px;
+
+  margin: 0 auto;
+
+  max-width: 90%;
+
+  padding: 7px 12px;
+
+  border-radius: 10px;
+
+  background: rgba(16, 55, 42, 0.06);
+
+  color: var(--fg, #10372a);
+
+  text-align: center;
+
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.si-handover-marker svg {
+  flex-shrink: 0;
+}
+
+.si-handover-marker > div {
+  display: grid;
+  gap: 3px;
+}
+
+.si-handover-marker small {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+/* ==========================================
+   MOBILE
+   ========================================== */
+
+@media (max-width: 600px) {
+  .si-handover-context {
+    margin: 7px 10px;
+    padding: 10px;
+    max-height: 150px;
+  }
+
+  .si-assignment-picker {
+    padding: 7px 10px;
+  }
+
+  .si-handover-marker {
+    max-width: 95%;
+    padding: 6px 9px;
+  }
+
+  .si-waiting-toggle {
+    margin: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-waiting-toggle {
+    transition: none;
+  }
+}

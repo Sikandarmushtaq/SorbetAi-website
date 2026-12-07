@@ -1,66 +1,84 @@
 const rules = [
   {
+    pattern: /^change-requests\/([\w-]+)$/,
+
+    route: id =>
+      `/dashboard/change-requests/${id}`,
+  },
+
+  {
     pattern: /^conversations\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/chats?conversation_id=${id}`,
   },
 
   {
     pattern: /^orders\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/orders?order_id=${id}`,
   },
 
   {
     pattern: /^appointments\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/appointments?appointment_id=${id}`,
   },
 
   {
     pattern: /^requests\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/requests/${id}`,
   },
 
   {
     pattern: /^knowledge\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/brain?tab=what-ai-knows&knowledge_item_id=${id}#bb2-brain-knowledge-explorer`,
   },
 
   {
     pattern: /^assistant\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/brain?tab=what-ai-knows&session_id=${id}#bb2-brain-assistant-panel`,
   },
 
   {
     pattern: /^ai-settings$/,
+
     route: () =>
       '/dashboard/brain?tab=setup#ai-behaviour',
   },
 
   {
     pattern: /^channels\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/channels?endpoint_id=${id}`,
   },
 
   {
     pattern: /^channels$/,
+
     route: () =>
       '/dashboard/channels',
   },
 
   {
     pattern: /^widgets\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/website-chat?widget_id=${id}`,
   },
 
   {
     pattern: /^announcements\/([\w-]+)$/,
+
     route: id =>
       `/dashboard/announcements/${id}`,
   },

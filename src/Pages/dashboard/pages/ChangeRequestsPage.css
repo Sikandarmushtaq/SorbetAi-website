@@ -1,0 +1,158 @@
+.bb-change-requests {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.bb-cr-panel {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.bb-cr-filters {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.bb-cr-list {
+  display: grid;
+  gap: 10px;
+}
+
+.bb-cr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 12px;
+  padding: 15px;
+
+  border: 1px solid rgba(16, 55, 42, 0.15);
+  border-radius: 14px;
+
+  color: inherit;
+  text-decoration: none;
+
+  min-width: 0;
+
+  background: var(--white, #fffaf0);
+
+  transition:
+    border-color 0.18s,
+    transform 0.18s;
+}
+
+.bb-cr-row:hover,
+.bb-cr-row[aria-current="page"] {
+  border-color: var(--fg, #10372a);
+  transform: translateY(-1px);
+}
+
+.bb-cr-row p,
+.bb-cr-row small {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.bb-cr-row small {
+  opacity: 0.75;
+}
+
+.bb-cr-status {
+  text-transform: capitalize;
+  white-space: nowrap;
+
+  background: var(--bg, #f3ede1);
+
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+
+.bb-cr-status.is-pending {
+  background: var(--yellow, #f4c95d);
+  color: var(--fg, #10372a);
+}
+
+.bb-cr-detail-heading,
+.bb-cr-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bb-cr-detail-heading {
+  justify-content: space-between;
+}
+
+.bb-cr-details {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
+  gap: 14px;
+  margin: 0;
+}
+
+.bb-cr-details div {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg, #f3ede1);
+  min-width: 0;
+}
+
+.bb-cr-details dt {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.bb-cr-details dd {
+  margin: 6px 0 0;
+  font-weight: 600;
+
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bb-cr-warning {
+  padding: 12px;
+
+  border: 1px solid #c08b2c;
+  border-radius: 10px;
+
+  background: #fff4d8;
+  color: #583e13;
+}
+
+.bb-cr-actions a {
+  text-decoration: none;
+}
+
+/* Mobile responsive */
+
+@media (max-width: 640px) {
+  .bb-cr-filters,
+  .bb-cr-details {
+    grid-template-columns: 1fr;
+  }
+
+  .bb-cr-row {
+    align-items: flex-start;
+  }
+
+  .bb-cr-actions > * {
+    flex: 1 1 140px;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-cr-row {
+    transition: none;
+  }
+}

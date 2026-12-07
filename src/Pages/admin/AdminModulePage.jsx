@@ -744,7 +744,7 @@ export default function AdminModulePage({
                               {badge ? (
                                 <AdminStatus
                                   value={
-                                    demoChanges[
+                                    demoChanges[ 
                                       recordId(
                                         r,
                                         index
@@ -773,7 +773,7 @@ export default function AdminModulePage({
                               onChange={(event) =>
                                 updatePreview(
                                   recordId(
-                                    r,
+                                        r,
                                     index
                                   ),
                                   event.target.value

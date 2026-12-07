@@ -82,3 +82,339 @@
 @media(max-width:760px) { .bb-orders-premium .dp-header-actions { width:100%; } .bb-orders-premium .dp-header-actions>button { flex:1 1 135px; } .bb-orders-premium .dp-orders-panel { padding:15px; } .bb-dashboard-modal-portal .dp-order-item-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .bb-dashboard-modal-portal .dp-order-item-grid>button { align-self:stretch; } }
 @media(max-width:430px) { .bb-orders-premium .dp-stat-card { padding:14px; } .bb-orders-premium .dp-header-actions>button { flex:1 1 100%; } .bb-dashboard-modal-portal .dp-order-item-grid { grid-template-columns:1fr; } }
 @media(prefers-reduced-motion:reduce) { .bb-orders-premium .dp-primary-button { transition:none; } }
+
+
+
+
+/* ==========================================
+   ORDERS — BACKEND READINESS UPDATE
+   ========================================== */
+
+.bb-orders-date-filters {
+  display: grid;
+
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    auto;
+
+  align-items: end;
+
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+/* ==========================================
+   CHANGE REQUESTS SUMMARY
+   ========================================== */
+
+.bb-orders-request-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  padding: 16px 18px;
+
+  border: 1px solid rgba(16, 55, 42, 0.14);
+  border-radius: 16px;
+
+  background: var(--white, #fffaf0);
+  color: var(--fg, #10372a);
+
+  text-decoration: none;
+
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.bb-orders-request-summary:hover {
+  border-color: var(--fg, #10372a);
+
+  background: var(--bg, #f3ede1);
+}
+
+.bb-orders-request-summary > div {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.bb-orders-request-summary strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bb-orders-request-summary small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.bb-orders-request-summary > span {
+  flex-shrink: 0;
+
+  padding: 7px 12px;
+
+  border-radius: 30px;
+
+  background: var(--yellow, #f4c95d);
+  color: var(--fg, #10372a);
+
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   ORDER REFERENCES
+   ========================================== */
+
+.bb-order-customer-cell {
+  display: flex;
+  flex-direction: column;
+
+  gap: 4px;
+
+  min-width: 0;
+}
+
+.bb-order-reference {
+  font-size: 11px;
+  font-weight: 700;
+
+  color: var(--fg, #10372a);
+
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================
+   PENDING CHANGE REQUEST BADGE
+   ========================================== */
+
+.bb-order-status-cell {
+  display: flex;
+  flex-direction: column;
+
+  align-items: flex-start;
+
+  gap: 7px;
+}
+
+.bb-order-change-request {
+  display: inline-flex;
+
+  align-items: center;
+  justify-content: flex-start;
+
+  gap: 5px;
+
+  max-width: 100%;
+
+  padding: 5px 8px;
+
+  border: 1px solid rgba(16, 55, 42, 0.12);
+  border-radius: 8px;
+
+  background: #fff1ce;
+  color: var(--fg, #10372a);
+
+  text-decoration: none;
+
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.bb-order-change-request:hover {
+  background: var(--yellow, #f4c95d);
+
+  border-color: var(--fg, #10372a);
+}
+
+.bb-order-change-request svg {
+  flex-shrink: 0;
+}
+
+/* ==========================================
+   ORDER DETAIL SUMMARY
+   ========================================== */
+
+.bb-order-detail-summary {
+  display: grid;
+  gap: 7px;
+
+  padding: 15px;
+
+  border-radius: 12px;
+
+  background: var(--bg, #f3ede1);
+
+  overflow-wrap: anywhere;
+}
+
+.bb-order-detail-summary p {
+  margin: 0;
+}
+
+.bb-order-detail-summary strong {
+  color: var(--fg, #10372a);
+}
+
+/* ==========================================
+   CONVERSATION SELECTOR
+   ========================================== */
+
+.bb-order-conversation-picker {
+  display: grid;
+
+  gap: 12px;
+
+  min-width: 0;
+
+  padding: 15px;
+
+  border: 1px solid rgba(16, 55, 42, 0.14);
+  border-radius: 14px;
+
+  background: var(--white, #fffaf0);
+}
+
+.bb-order-conversation-picker > strong {
+  font-size: 14px;
+  color: var(--fg, #10372a);
+}
+
+.bb-order-conversation-picker .dp-form-note {
+  margin: 0;
+}
+
+.bb-order-conversation-picker > small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.bb-order-conversation-picker
+  .dp-field-control {
+  width: 100%;
+  min-width: 0;
+}
+
+.bb-order-conversation-filters {
+  display: grid;
+
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1.5fr);
+
+  gap: 10px;
+}
+
+.bb-order-conversation-picker
+  > .dp-secondary-button {
+  justify-self: start;
+}
+
+/* ==========================================
+   LINKED CONVERSATION / RECEIPT
+   ========================================== */
+
+.bb-order-receipt-panel {
+  display: grid;
+
+  gap: 14px;
+
+  margin: 12px 0;
+  padding: 15px;
+
+  border: 1px solid rgba(16, 55, 42, 0.14);
+  border-radius: 14px;
+
+  background: var(--bg, #f3ede1);
+}
+
+.bb-order-receipt-panel strong {
+  color: var(--fg, #10372a);
+}
+
+.bb-order-receipt-panel p {
+  margin: 5px 0 0;
+}
+
+.bb-order-receipt-actions {
+  display: flex;
+
+  flex-wrap: wrap;
+
+  gap: 10px;
+}
+
+.bb-order-receipt-actions a {
+  text-decoration: none;
+}
+
+.bb-order-receipt-actions > * {
+  flex: 1 1 130px;
+
+  justify-content: center;
+}
+
+/* ==========================================
+   RESPONSIVE
+   ========================================== */
+
+@media (max-width: 760px) {
+  .bb-orders-date-filters {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .bb-orders-date-filters > button {
+    grid-column: 1 / -1;
+  }
+
+  .bb-orders-request-summary {
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .bb-orders-date-filters,
+  .bb-order-conversation-filters {
+    grid-template-columns:
+      minmax(0, 1fr);
+  }
+
+  .bb-orders-request-summary {
+    gap: 10px;
+  }
+
+  .bb-orders-request-summary > span {
+    font-size: 11px;
+  }
+
+  .bb-order-receipt-actions {
+    flex-direction: column;
+  }
+
+  .bb-order-receipt-actions > * {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+/* ==========================================
+   REDUCED MOTION
+   ========================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-orders-request-summary,
+  .bb-order-change-request {
+    transition: none;
+  }
+}

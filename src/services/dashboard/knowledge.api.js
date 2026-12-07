@@ -9,7 +9,7 @@ const SECTIONS = {
 const id = (value) => encodeURIComponent(String(value));
 const resource = (section) => SECTIONS[section] || section;
 const path = (value) => `${BASE}/${value}`;
-const call = (url, method = 'GET', body) => apiRequest(path(url), { method, body });
+const call = (url, method = 'GET', body, signal) => apiRequest(path(url), { method, body, signal });
 const query = (params) => new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
 
 export const knowledgeApi = {
@@ -30,11 +30,52 @@ export const knowledgeApi = {
   saveWebsite: (url) => call('website/crawl', 'POST', { url }),
   removeWebsite: () => call('website', 'DELETE'),
   // New Phase 2+ knowledge explorer and review endpoints.
-  items: (params = {}) => call(`items?${query({page: 1,page_size: 20,...params})}`),
+  items: ({ signal, ...params } = {}) => call(`items?${query({page: 1,page_size: 20,...params})}`, 'GET', undefined, signal),
   item: (itemId, params = {}) => call(`items/${id(itemId)}?${query(params)}`),
-  search: (searchText, limit = 20) => call('search', 'POST', {query: searchText,limit}),
+  search: (
+    searchText,
+    limit = 20,
+    { source_type, status, signal } = {}
+  ) => {
+    const text =
+      String(searchText || '').trim();
+
+    if (!text || text.length > 200) {
+      throw new Error(
+        'Search must contain 1–200 characters.'
+      );
+    }
+
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 50
+    ) {
+      throw new Error(
+        'Search limit must be 1–50.'
+      );
+    }
+
+    return call(
+      'search',
+      'POST',
+      {
+        query: text,
+        limit,
+
+        ...(source_type
+          ? { source_type }
+          : {}),
+
+        ...(status
+          ? { status }
+          : {}),
+      },
+      signal
+    );
+  },
   testRetrieval: (question) => call('test-retrieval','POST',{question}),
-  processing: (params = {}) => call(`processing-status?${query(params)}`),
+  processing: ({ signal, ...params } = {}) => call(`processing-status?${query(params)}`, 'GET', undefined, signal),
   review: (itemId, params = {}) => call(`items/${id(itemId)}/review?${query(params)}`),
   correction: (itemId, expectedVersion, content) => call(`items/${id(itemId)}/correction`,'PUT', {expected_version:expectedVersion,content}),
   removeCorrection: (itemId, expectedVersion) => call(`items/${id(itemId)}/correction?${query({expected_version:expectedVersion})}`,'DELETE'),

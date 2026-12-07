@@ -35,8 +35,54 @@ import { closedDatesApi } from '../../../services/dashboard/closed-dates.api.js'
 import { staffApi } from '../../../services/dashboard/staff.api.js';
 import { locationsApi } from '../../../services/dashboard/locations.api.js';
 import { knowledgeApi } from '../../../services/dashboard/knowledge.api.js';
+import { DashboardPagination } from '../../../components/dashboard/common/DashboardControls';
 import RequestTypesPanel from './RequestTypesPanel.jsx';
 import { testAiApi } from '../../../services/dashboard/test-ai.api.js';
+
+import CommerceMessageBlocks from '../../../components/dashboard/common/CommerceMessageBlocks';
+
+const testChannelName = channel =>
+  channel === 'whatsapp'
+    ? 'WhatsApp'
+    : channel === 'webchat'
+      ? 'Website Chat'
+      : 'Channel not reported';
+
+const supportedTestChannel = channel =>
+  ['whatsapp', 'webchat'].includes(channel);
+
+const mapTestMessage = item => ({
+  role:
+    item.role === 'customer' ||
+    item.role === 'user'
+      ? 'user'
+      : 'assistant',
+
+  text:
+    item.content ||
+    item.text ||
+    (
+      item.status === 'processing'
+        ? 'Answer processing…'
+        : item.status === 'failed'
+          ? 'Answer was not completed.'
+          : ''
+    ),
+
+  id: item.id,
+
+  answer_status: item.answer_status,
+
+  error_code: item.error_code,
+
+  request_preview:
+    item.request_preview || null,
+
+  blocks:
+    Array.isArray(item.blocks)
+      ? item.blocks
+      : [],
+});
 
 // Safe icons: undefined Lucide exports will not crash React.
 function Icon({ name, size = 17, ...props }) {
@@ -91,6 +137,7 @@ const initialSetup = {
   reply_length: 'Medium',
   custom_instructions: '',
   goodbye_message: '',
+  stock_display: '',
 };
 
 const initialRules = {
@@ -464,6 +511,7 @@ function ChatPanel({
   attachment,
   onAttachment,
   allowVoice = false,
+  showCommerce = false,
 }) {
   const scrollRef = useRef(null);
   const fileRef = useRef(null);
@@ -581,6 +629,15 @@ function ChatPanel({
             className={`bb2-chat-bubble ${message.role}`}
           >
             {message.text}
+
+            {showCommerce &&
+              message.role === 'assistant' && (
+                <CommerceMessageBlocks
+                  blocks={message.blocks}
+                  mode="test"
+                />
+              )}
+
             {message.request_preview && (
               <aside className="kr-test-preview" aria-label="Test AI request preview">
                 <strong>{message.request_preview.stage === 'would_create' ? 'This test would create a request' :
@@ -864,11 +921,33 @@ function ReviewPageBlocks({ blocks, held = false }) {
 }
 
 function BrainKnowledgeExplorer({ readOnly, notify, reviewDocument = null, onKnowledgeChanged }) {
-  const [items, setItems] = useState([]);
-  const [sourceType, setSourceType] = useState('');
-  const [status, setStatus] = useState('');
-  const [searchText, setSearchText] = useState('');
-  const [searchResults, setSearchResults] = useState(null);
+  const [sourceType, setSourceType] =
+    useState('');
+
+  const [status, setStatus] =
+    useState('');
+
+  const [searchText, setSearchText] =
+    useState('');
+
+  const [page, setPage] =
+    useState(1);
+
+  const [listResult, setListResult] =
+    useState(null);
+
+  const [processingError, setProcessingError] =
+    useState('');
+
+  const pageSize = 20;
+
+  const searchLimit = 50;
+
+  const queryText =
+    searchText.trim();
+
+  const isSearching =
+    Boolean(queryText);
   const [selected, setSelected] = useState(null);
   const [review, setReview] = useState(null);
   const [correction, setCorrection] = useState('');
@@ -886,7 +965,7 @@ function BrainKnowledgeExplorer({ readOnly, notify, reviewDocument = null, onKno
     setSourceType(reviewDocument.source_type || 'document');
     setStatus('');
     setSearchText('');
-    setSearchResults(null);
+    setPage(1);
     setSelected(null);
     setReview(null);
     setCorrection('');
@@ -912,54 +991,244 @@ function BrainKnowledgeExplorer({ readOnly, notify, reviewDocument = null, onKno
     return () => { active = false; };
   }, [reviewDocument]);
 
-  useEffect(() => {
-    let active = true;
-    let needsPolling = false;
-    const load = async () => {
-      try {
-        const [list, health] = await Promise.all([
-          knowledgeApi.items({source_type:sourceType,status,page_size:50}),
-          knowledgeApi.processing(),
-        ]);
-        if (!active) return;
-        const rows = Array.isArray(list?.items) ? list.items : [];
-        needsPolling = rows.some((item) => ['pending','extracting','chunking','indexing'].includes(item.status));
-        setItems(rows);
-        setProcessing(health);
-        setError('');
-      } catch (failure) {
-        if (active) setError(failure.status === 404
-          ? 'Knowledge Explorer is not enabled on this backend yet.'
-          : getError(failure));
-      }
-    };
-    load();
-    // Poll while source processing is in progress. The backend owns the actual status.
-    const interval = setInterval(() => {
-      if (active && needsPolling) load();
-    }, 5000);
-    return () => { active = false; clearInterval(interval); };
-  }, [sourceType,status,refreshVersion]);
+  const listKey = JSON.stringify([
+    sourceType,
+    status,
+    queryText,
+    page,
+    refreshVersion,
+  ]);
+
+  const currentList =
+    listResult?.key === listKey
+      ? listResult
+      : null;
+
+  const displayed =
+    currentList?.rows || [];
+
+  const listLoading =
+    !currentList;
+
+  const listError =
+    currentList?.error || '';
+
+  const listTotal =
+    currentList?.total;
 
   useEffect(() => {
+    const controller =
+      new AbortController();
+
     let active = true;
-    const query = searchText.trim();
-    // Don't leave results from a previous query visible while this one loads.
-    setSearchResults(null);
-    if (!query) return undefined;
-    if (query.length > 200) return undefined;
-    const timer = setTimeout(() => {
-      knowledgeApi.search(query,20).then((result) => {
-        if (active) setSearchResults(Array.isArray(result?.results) ? result.results : []);
-      }).catch((failure) => {
-        if (active) {
-          setSearchResults(null);
-          setError(getError(failure));
+    let timer;
+
+    let needsPolling = false;
+
+    const pendingStates = [
+      'pending',
+      'extracting',
+      'chunking',
+      'indexing',
+    ];
+
+    const load = async () => {
+      const [result, health] =
+        await Promise.allSettled([
+
+          Promise.resolve().then(() =>
+            isSearching
+
+              ? knowledgeApi.search(
+                  queryText,
+                  searchLimit,
+                  {
+                    source_type: sourceType,
+                    status,
+                    signal: controller.signal,
+                  }
+                )
+
+              : knowledgeApi.items({
+                  source_type: sourceType,
+                  status,
+                  page,
+                  page_size: pageSize,
+                  signal: controller.signal,
+                })
+          ),
+
+          knowledgeApi.processing({
+            signal: controller.signal,
+          }),
+
+        ]);
+
+      if (
+        !active ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
+
+      let rows = [];
+      let listFailed = false;
+
+      try {
+        if (
+          result.status === 'rejected'
+        ) {
+          throw result.reason;
         }
-      });
-    },300);
-    return () => { active = false; clearTimeout(timer); };
-  }, [searchText]);
+
+        const data = result.value;
+
+        rows = isSearching
+          ? data?.results
+          : data?.items;
+
+        if (!Array.isArray(rows)) {
+          throw new Error(
+            'Invalid knowledge response.'
+          );
+        }
+
+        const total = isSearching
+          ? null
+          : data.total;
+
+        if (
+          !isSearching &&
+          (
+            !Number.isInteger(total) ||
+            total < 0
+          )
+        ) {
+          throw new Error(
+            'Invalid knowledge pagination response.'
+          );
+        }
+
+        const lastPage =
+          Math.max(
+            1,
+            Math.ceil(total / pageSize)
+          );
+
+        if (
+          !isSearching &&
+          page > lastPage
+        ) {
+          setPage(lastPage);
+        } else {
+          setListResult({
+            key: listKey,
+            rows,
+            total,
+            error: '',
+          });
+        }
+
+      } catch (failure) {
+        listFailed = true;
+
+        setListResult({
+          key: listKey,
+          rows: [],
+          total: null,
+          error: getError(failure),
+        });
+      }
+
+      /* Processing provider status */
+
+      if (
+        health.status === 'fulfilled' &&
+        health.value
+      ) {
+        setProcessing(health.value);
+
+        setProcessingError('');
+      } else {
+        setProcessing(null);
+
+        setProcessingError(
+          health.status === 'rejected'
+
+            ? getError(health.reason)
+
+            : 'Processing status was not returned.'
+        );
+      }
+
+      const counts =
+        health.status === 'fulfilled'
+          ? health.value?.counts
+          : null;
+
+      needsPolling =
+
+        (
+          !listFailed &&
+          rows.some(item =>
+            pendingStates.includes(
+              item.status
+            )
+          )
+        )
+
+        ||
+
+        pendingStates.some(state =>
+          Number(counts?.[state]) > 0
+        )
+
+        ||
+
+        (
+          needsPolling &&
+          (
+            listFailed ||
+            health.status === 'rejected'
+          )
+        );
+
+      /* Poll only while processing is active.
+         Avoid overlapping requests. */
+
+      if (needsPolling && active) {
+        timer = setTimeout(
+          load,
+          5000
+        );
+      }
+    };
+
+    /* Debounce knowledge search */
+
+    timer = setTimeout(
+      load,
+      isSearching ? 300 : 0
+    );
+
+    return () => {
+      active = false;
+
+      clearTimeout(timer);
+
+      controller.abort();
+    };
+
+  }, [
+    sourceType,
+    status,
+    queryText,
+    isSearching,
+    page,
+    listKey,
+    pageSize,
+    searchLimit,
+  ]);
 
   const chooseItem = async (item) => {
     setBusy('detail'); setSelected(null); setReview(null); setConfirmedReview(false); setCorrection('');
@@ -1019,7 +1288,6 @@ function BrainKnowledgeExplorer({ readOnly, notify, reviewDocument = null, onKno
     } finally { setBusy(''); }
   };
 
-  const displayed = searchResults || items;
   return (
     <div className="bb2-knowledge-explorer" id="bb2-brain-knowledge-explorer">
       {reviewDocument && <p className="bb2-brain-review-hint" role="status">
@@ -1027,29 +1295,165 @@ function BrainKnowledgeExplorer({ readOnly, notify, reviewDocument = null, onKno
       </p>}
       <div className="bb2-brain-explorer-controls">
         <label className="bb2-search"><Icon name="Search" size={16}/>
-          <input aria-label="Search indexed knowledge" placeholder="Search titles and content…" value={searchText} maxLength={200} onChange={(e) => setSearchText(e.target.value)}/>
+          <input aria-label="Search indexed knowledge" placeholder="Search titles and content…" value={searchText} maxLength={200} onChange={(e) => { setSearchText(e.target.value); setPage(1); }}/> 
         </label>
-        <select className="bb2-control" aria-label="Knowledge type" value={sourceType} onChange={(e) => setSourceType(e.target.value)}>
+        <select className="bb2-control" aria-label="Knowledge type" value={sourceType} onChange={(e) => { setSourceType(e.target.value); setPage(1); }}>
           <option value="">All types</option>{['faq','promotion','document','website','chat_training'].map((value) => <option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}
         </select>
-        <select className="bb2-control" aria-label="Processing status" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select className="bb2-control" aria-label="Processing status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All statuses</option>{['pending','extracting','chunking','indexing','ready','needs_review','failed'].map((value) => <option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}
         </select>
-        <button type="button" className="bb2-soft-button" onClick={() => setRefreshVersion((v) => v+1)}>Refresh</button>
+        <button
+          type="button"
+          className="bb2-soft-button"
+          onClick={() =>
+            setRefreshVersion(v => v + 1)
+          }
+        >
+          Refresh
+        </button>
+
+        {(searchText || sourceType || status) && (
+          <button
+            type="button"
+            className="bb2-soft-button"
+            onClick={() => {
+              setSearchText('');
+              setSourceType('');
+              setStatus('');
+              setPage(1);
+            }}
+          >
+            Reset filters
+          </button>
+        )}
       </div>
       {error && <p className="bb2-error" role="alert">{error}</p>}
-      {processing?.provider?.configured === false && <p className="bb2-phase1-notice">AI processing provider is not configured on the backend. New sources may stay pending.</p>}
-      {processing?.counts && <p className="bb2-muted">Ready: {processing.counts.ready || 0} · Pending: {processing.counts.pending || 0} · Needs review: {processing.counts.needs_review || 0} · Failed: {processing.counts.failed || 0}</p>}
+      {listError && (
+        <p className="bb2-error" role="alert">
+          {listError}
+        </p>
+      )}
+
+      {processingError && (
+        <p
+          className="bb2-phase1-notice"
+          role="status"
+        >
+          Processing status: {processingError}
+        </p>
+      )}
+
+      {processing?.provider?.configured === false && (
+        <p className="bb2-phase1-notice">
+          AI processing provider is not configured on the backend.
+          New sources may stay pending.
+        </p>
+      )}
+
+      {processing?.provider?.configured !== false &&
+       processing?.provider?.available === false && (
+        <p className="bb2-phase1-notice">
+          AI processing is temporarily unavailable
+          {processing.provider.reason
+            ? ': ' + String(
+                processing.provider.reason
+              ).replaceAll('_', ' ')
+            : '.'}
+        </p>
+      )}
+
+      {processing?.counts && (
+        <p className="bb2-muted">
+          Ready: {processing.counts.ready ?? '—'}
+          {' · '}
+          Pending: {processing.counts.pending ?? '—'}
+          {' · '}
+          Needs review: {processing.counts.needs_review ?? '—'}
+          {' · '}
+          Failed: {processing.counts.failed ?? '—'}
+        </p>
+      )}
+
+      {listLoading && (
+        <p className="bb2-muted" role="status">
+          {isSearching
+            ? 'Searching knowledge…'
+            : 'Loading knowledge sources…'}
+        </p>
+      )}
+
+      {!listLoading &&
+        !listError &&
+        isSearching && (
+          <p className="bb2-muted">
+            {displayed.length} ranked matches
+            (up to {searchLimit}).
+            Clear search to browse all sources.
+          </p>
+        )}
       <div className="bb2-brain-explorer-list">
         {displayed.map((item,index) => {
           const key = item.id || item.item_id || index;
           return <button key={key} type="button" className="bb2-brain-explorer-item" disabled={!!busy} onClick={() => chooseItem(item)}>
-            <span><strong>{item.title || item.source_type || 'Knowledge source'}</strong><small>{item.source_type?.replaceAll('_',' ')} · {item.status_detail || item.status || 'Unknown'} · {item.approval_status || 'Review pending'}</small></span>
-            {item.ai_ready === true ? <b className="bb2-ready">AI ready</b> : <b className="bb2-not-ready">Not AI ready</b>}
+            <span>
+              <strong>
+                {item.title ||
+                  item.source_type ||
+                  'Knowledge source'}
+              </strong>
+
+              <small>
+                {[
+                  item.source_type?.replaceAll('_', ' '),
+                  item.status_detail || item.status,
+                  item.approval_status,
+                ].filter(Boolean).join(' · ')}
+              </small>
+
+              {isSearching && item.snippet && (
+                <small>{item.snippet}</small>
+              )}
+            </span>
+
+            {item.ai_ready === true
+
+              ? <b className="bb2-ready">
+                  AI ready
+                </b>
+
+              : item.ai_ready === false
+
+                ? <b className="bb2-not-ready">
+                    Not AI ready
+                  </b>
+
+                : <small>
+                    Readiness unavailable
+                  </small>}
           </button>;
         })}
-        {!displayed.length && !error && <p className="bb2-muted">No matching knowledge sources.</p>}
+        {!displayed.length &&
+          !listLoading &&
+          !listError && (
+            <p className="bb2-muted">
+              No matching knowledge sources.
+            </p>
+          )}
       </div>
+
+      {!isSearching &&
+        !listLoading &&
+        !listError &&
+        Number.isInteger(listTotal) && (
+          <DashboardPagination
+            page={page}
+            total={listTotal}
+            pageSize={pageSize}
+            onChange={setPage}
+            disabled={!!busy}
+          />
+        )}
       {selected && <section className="bb2-brain-advanced-card" aria-label="Knowledge source detail">
         <div className="bb2-brain-advanced-actions"><h3>{selected.title || 'Knowledge details'}</h3><button type="button" className="bb2-soft-button" onClick={() => {setSelected(null);setReview(null);}}>Close</button></div>
         <p className="bb2-muted">Version {selected.source_version ?? '—'} · {selected.status || 'Unknown'} · {selected.status_detail || 'No additional status'} · Approval: {selected.approval_status || 'Unknown'}</p>
@@ -1130,12 +1534,48 @@ export default function BrainPage() {
 
   const [overview, setOverview] = useState(null);
   const [overviewSource, setOverviewSource] = useState('knowledge');
-  const [behaviourVersion, setBehaviourVersion] = useState(0);
+  const [behaviourVersion, setBehaviourVersion] =
+    useState(null);
+
+  const [behaviourReload, setBehaviourReload] =
+    useState(0);
   const [behaviourAvailable, setBehaviourAvailable] = useState(false);
   const [assistantSessionId, setAssistantSessionId] = useState('');
   const [assistantProposals, setAssistantProposals] = useState([]);
   const [assistantSessions, setAssistantSessions] = useState([]);
   const [testSessions, setTestSessions] = useState([]);
+
+  const [testChannel, setTestChannel] =
+    useState('whatsapp');
+
+  const [testSessionPage, setTestSessionPage] =
+    useState(1);
+
+  const [testSessionsTotal, setTestSessionsTotal] =
+    useState(null);
+
+  const [testSessionsLoading, setTestSessionsLoading] =
+    useState(false);
+
+  const [testSessionsError, setTestSessionsError] =
+    useState('');
+
+  const [testSessionsReload, setTestSessionsReload] =
+    useState(0);
+
+  const [testOperation, setTestOperation] =
+    useState('');
+
+  const testActionLock =
+    useRef(false);
+
+  const refreshTestSessions = () => {
+    setTestSessionPage(1);
+
+    setTestSessionsReload(
+      value => value + 1
+    );
+  };
   const [proposalBusy, setProposalBusy] = useState('');
   const [testSessionId, setTestSessionId] = useState('');
   const [testSessionStatus, setTestSessionStatus] = useState('active');
@@ -1311,30 +1751,165 @@ export default function BrainPage() {
 
   useEffect(() => {
     if (tab !== 'test-ai') return undefined;
-    let active = true;
-    testAiApi.sessions().then((value) => {
-      if (!active) return;
-      const sessions = value?.items || value?.sessions || [];
-      setTestSessions(Array.isArray(sessions) ? sessions : []);
-    }).catch(() => {});
-    return () => {active = false;};
-  },[tab]);
 
-  const resumeTestSession = async (sessionId) => {
-    if (testSending) return;
+    const controller =
+      new AbortController();
+
+    setTestSessionsLoading(true);
+    setTestSessionsError('');
+
+    testAiApi.sessions({
+      page: testSessionPage,
+      page_size: 20,
+      signal: controller.signal,
+    })
+
+      .then(data => {
+        if (controller.signal.aborted) return;
+
+        if (
+          !Array.isArray(data?.items) ||
+          !Number.isInteger(data.total) ||
+          data.total < 0
+        ) {
+          throw new Error(
+            'Invalid test session list.'
+          );
+        }
+
+        setTestSessions(data.items);
+
+        setTestSessionsTotal(data.total);
+
+        const last = Math.max(
+          1,
+          Math.ceil(data.total / 20)
+        );
+
+        if (testSessionPage > last) {
+          setTestSessionPage(last);
+        }
+      })
+
+      .catch(error => {
+        if (controller.signal.aborted) return;
+
+        setTestSessions([]);
+
+        setTestSessionsTotal(null);
+
+        setTestSessionsError(
+          getError(error)
+        );
+      })
+
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setTestSessionsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+
+  }, [
+    tab,
+    testSessionPage,
+    testSessionsReload,
+  ]);
+
+  /* START A NEW TEST */
+
+  const newTest = () => {
+    if (
+      testActionLock.current ||
+      testSending ||
+      sessionAction
+    ) return;
+
+    testPending.current = null;
+
+    setTestSessionId('');
+
+    setTestChannel('whatsapp');
+
+    setTestSessionStatus('active');
+
+    setTestSessionMine(true);
+
+    setTestMessages([]);
+
+    setTestText('');
+
+    setTestExplanations({});
+  };
+
+  /* RESUME SAVED SESSION */
+
+  const resumeTestSession = async (
+    sessionId
+  ) => {
+    if (
+      testActionLock.current ||
+      testSending ||
+      sessionAction
+    ) return;
+
+    testActionLock.current = true;
+
+    setTestOperation('history');
+
     try {
-      const response = await testAiApi.getSession(sessionId);
-      const list = response?.messages?.items || response?.messages || [];
+      const response =
+        await testAiApi.fullSession(
+          sessionId
+        );
+
+      if (
+        testPending.current?.sessionId !==
+        sessionId
+      ) {
+        testPending.current = null;
+      }
+
       setTestSessionId(sessionId);
-      setTestSessionStatus(response?.status || 'active');
-      setTestSessionMine(response?.is_mine !== false);
-      setTestMessages((Array.isArray(list) ? list : []).map((item) => ({
-        role:item.role === 'customer' || item.role === 'user' ? 'user' : 'assistant',
-        text:item.content || item.text || '',id:item.id,answer_status:item.answer_status,
-        request_preview: item.request_preview || item.reply?.request_preview || null,
-      })));
+
+      setTestChannel(
+        supportedTestChannel(
+          response.channel
+        )
+          ? response.channel
+          : ''
+      );
+
+      setTestSessionStatus(
+        response.status || 'unknown'
+      );
+
+      setTestSessionMine(
+        response.is_mine === true
+      );
+
+      setTestMessages(
+        response.messages.items.map(
+          mapTestMessage
+        )
+      );
+
       setTestExplanations({});
-    } catch (failure) {showNotice(getError(failure),'error');}
+
+      setTestText('');
+
+    } catch (failure) {
+      showNotice(
+        getError(failure),
+        'error'
+      );
+
+    } finally {
+      testActionLock.current = false;
+
+      setTestOperation('');
+    }
   };
 
   const resumeAssistantSession = async (sessionId) => {
@@ -1442,11 +2017,34 @@ export default function BrainPage() {
 
   useEffect(() => {
     if (tab !== 'setup') return undefined;
+
     let active = true;
+
+    setBehaviourAvailable(false);
+
+    setBehaviourVersion(null);
+
+    setErrors(prev => ({
+      ...prev,
+      behaviour: '',
+      stock_display: '',
+    }));
+
     brainConfigApi.get().then((value) => {
       if (!active) return;
+
+      if (
+        !Number.isInteger(value?.version) ||
+        value.version < 0
+      ) {
+        throw new Error(
+          'AI settings version was not returned.'
+        );
+      }
+
       setBehaviourAvailable(true);
-      setBehaviourVersion(value?.version ?? 0);
+
+      setBehaviourVersion(value.version);
       setSetup((current) => ({
         ...current,
         agent_name: value?.agent_name ?? '',
@@ -1455,7 +2053,19 @@ export default function BrainPage() {
         tone: value?.tone ? value.tone[0].toUpperCase() + value.tone.slice(1) : 'Friendly',
         reply_length: value?.reply_length ? value.reply_length[0].toUpperCase() + value.reply_length.slice(1) : 'Medium',
         custom_instructions: value?.custom_instructions || '',
-        goodbye_message: value?.goodbye_message || '',
+        goodbye_message:
+          value?.goodbye_message || '',
+
+        stock_display:
+
+          ['approximate', 'exact'].includes(
+            value?.stock_display
+          )
+
+            ? value.stock_display
+
+            : '',
+
       }));
       setErrors((prev) => ({ ...prev, behaviour: '' }));
     }).catch((error) => {
@@ -1464,11 +2074,24 @@ export default function BrainPage() {
       setErrors((prev) => ({...prev, behaviour: error.status === 404 ? 'AI Behaviour endpoint is not enabled on the backend yet.' : getError(error)}));
     });
     return () => { active = false; };
-  }, [tab]);
+  }, [tab, behaviourReload]);
 
   const saveBehaviour = async (event) => {
     event.preventDefault();
-    if (readOnly || !behaviourAvailable || saving) return;
+    if (
+      readOnly ||
+      !behaviourAvailable ||
+      saving ||
+      !Number.isInteger(behaviourVersion)
+    ) {
+      return;
+    }
+
+    setErrors(prev => ({
+      ...prev,
+      behaviour: '',
+      stock_display: '',
+    }));
     const body = {
       agent_name: setup.agent_name.trim(),
       gender: ({'Not set':'not_set', Female:'female', Male:'male', Neutral:'neutral'})[setup.agent_gender] || 'not_set',
@@ -1476,7 +2099,22 @@ export default function BrainPage() {
       tone: setup.tone.toLowerCase(),
       reply_length: setup.reply_length.toLowerCase(),
       custom_instructions: setup.custom_instructions.trim() || null,
-      goodbye_message: setup.goodbye_message.trim() || null,
+      goodbye_message:
+        setup.goodbye_message.trim() || null,
+
+      ...(
+        ['approximate', 'exact'].includes(
+          setup.stock_display
+        )
+
+          ? {
+              stock_display:
+                setup.stock_display,
+            }
+
+          : {}
+      ),
+
     };
     if (!body.agent_name || body.agent_name.length > 60 || (body.custom_instructions?.length || 0) > 4000 || (body.goodbye_message?.length || 0) > 500) {
       showNotice('Check agent name (1–60), instructions (max 4,000), and goodbye message (max 500).', 'error');
@@ -1484,15 +2122,175 @@ export default function BrainPage() {
     }
     setSaving('behaviour');
     try {
-      const result = await brainConfigApi.update(body, behaviourVersion);
-      setBehaviourVersion(result?.version ?? behaviourVersion + 1);
-      showNotice('AI behaviour saved.');
+      const result =
+        await brainConfigApi.update(
+          body,
+          behaviourVersion
+        );
+
+      let confirmed = result;
+
+      if (
+        !Number.isInteger(
+          confirmed?.version
+        ) ||
+
+        confirmed.version < 0 ||
+
+        (
+          body.stock_display &&
+          !['approximate', 'exact'].includes(
+            confirmed?.stock_display
+          )
+        )
+      ) {
+        try {
+          confirmed =
+            await brainConfigApi.get();
+
+        } catch (failure) {
+
+          setBehaviourAvailable(false);
+
+          setBehaviourVersion(null);
+
+          setErrors(prev => ({
+            ...prev,
+
+            behaviour:
+              'Save returned successfully, but the latest settings could not be reloaded. Reload settings before another edit.',
+          }));
+
+          showNotice(
+            'Save returned successfully; current settings could not be verified.',
+            'warning'
+          );
+
+          await loadOverview();
+
+          return;
+        }
+      }
+
+      if (
+        !Number.isInteger(
+          confirmed?.version
+        ) ||
+        confirmed.version < 0
+      ) {
+        setBehaviourAvailable(false);
+
+        setBehaviourVersion(null);
+
+        setErrors(prev => ({
+          ...prev,
+
+          behaviour:
+            'Latest settings version is unavailable. Reload settings.',
+        }));
+
+        showNotice(
+          'Settings version could not be verified.',
+          'warning'
+        );
+
+        await loadOverview();
+
+        return;
+      }
+
+      setBehaviourVersion(
+        confirmed.version
+      );
+
+      const confirmedStock =
+        ['approximate', 'exact'].includes(
+          confirmed.stock_display
+        )
+
+          ? confirmed.stock_display
+
+          : '';
+
+      setSetup(current => ({
+        ...current,
+
+        stock_display:
+          confirmedStock,
+      }));
+
+      if (
+        body.stock_display &&
+        confirmedStock !==
+          body.stock_display
+      ) {
+        setErrors(prev => ({
+          ...prev,
+
+          stock_display:
+            'The backend did not confirm the requested stock display value.',
+        }));
+
+        showNotice(
+          'Review the returned stock setting before retrying.',
+          'warning'
+        );
+
+      } else {
+        showNotice(
+          'AI behaviour saved.'
+        );
+      }
+
       await loadOverview();
     } catch (error) {
-      if (error.code === 'AI_CONFIG_409_STALE') {
-        showNotice('Someone changed these settings. Reload the Setup tab before saving again.', 'error');
+      if (
+        error.code === 'AI_CONFIG_409_STALE'
+      ) {
+        const message =
+          'Someone changed these settings. Reload and review the latest settings before saving again.';
+
+        showNotice(
+          message,
+          'error'
+        );
+
         setBehaviourAvailable(false);
-      } else showNotice(getError(error), 'error');
+
+        setBehaviourVersion(null);
+
+        setErrors(prev => ({
+          ...prev,
+          behaviour: message,
+        }));
+
+      } else {
+
+        const stockError =
+          Array.isArray(error?.errors)
+
+            ? error.errors.find(
+                item =>
+                  item?.field === 'stock_display'
+              )?.message
+
+            : '';
+
+        setErrors(prev => ({
+          ...prev,
+
+          behaviour:
+            getError(error),
+
+          stock_display:
+            stockError || '',
+        }));
+
+        showNotice(
+          getError(error),
+          'error'
+        );
+      }
     } finally { setSaving(''); }
   };
 
@@ -2102,7 +2900,7 @@ export default function BrainPage() {
       if (finalStatus === 'applied' || finalStatus === 'rejected') {
         setSelectedProposalIds((ids) => ids.filter((id) => id !== proposal.id));
         showNotice(finalStatus === 'applied'
-          ? 'Change applied successfully. Your Services page will show the latest data.'
+          ? 'Change applied successfully. Reopen the affected settings to see the latest backend values.'
           : 'Proposal rejected.', 'success');
         if (finalStatus === 'applied') notifyAppliedChanges([proposal]);
       } else {
@@ -2113,112 +2911,477 @@ export default function BrainPage() {
   };
 
   const sendTestMessage = async (message) => {
-    if (testSending || sessionAction) return;
-    if (testSessionStatus === 'closed' || !testSessionMine) {
-      showNotice('This session is read-only. Select New test to send a message.', 'error');
+
+    if (
+      testActionLock.current ||
+      testSending ||
+      sessionAction
+    ) return;
+
+    if (
+      !supportedTestChannel(testChannel) ||
+
+      !['active', 'handover']
+        .includes(testSessionStatus) ||
+
+      !testSessionMine
+    ) {
+      showNotice(
+        'This session is read-only or its channel is unavailable. Select New test.',
+        'error'
+      );
+
       return;
     }
+
+    testActionLock.current = true;
+
     setTestText('');
-    appendChatCustomer(setTestMessages, message);
+
     setTestSending(true);
-    setTestProgress('Connecting to the Test AI sandbox…');
+
+    setTestProgress(
+      'Connecting to the Test AI sandbox…'
+    );
+
     try {
+
       let sessionId = testSessionId;
+
+      /* CREATE CHANNEL-SPECIFIC SESSION */
+
       if (!sessionId) {
-        const created = await testAiApi.createSession();
-        sessionId = created?.id;
-        if (!sessionId) throw new Error('Test AI did not return a session ID.');
+        const created =
+          await testAiApi.createSession(
+            testChannel
+          );
+
+        if (!created?.id) {
+          throw new Error(
+            'Test AI did not return a session ID.'
+          );
+        }
+
+        sessionId = created.id;
+
         setTestSessionId(sessionId);
-        setTestSessionStatus('active');
-        setTestSessionMine(true);
-        testAiApi.sessions().then((value) =>
-          setTestSessions(value?.items || value?.sessions || [])
-        ).catch(() => {});
+
+        setTestChannel(
+          supportedTestChannel(
+            created.channel
+          )
+            ? created.channel
+            : ''
+        );
+
+        setTestSessionStatus(
+          created.status || 'unknown'
+        );
+
+        setTestSessionMine(
+          created.is_mine === true
+        );
+
+        refreshTestSessions();
+
+        if (
+          created.channel !== testChannel ||
+
+          created.is_mine !== true ||
+
+          !['active', 'handover']
+            .includes(created.status)
+        ) {
+          throw new Error(
+            'The server did not confirm the requested test session. Refresh history.'
+          );
+        }
       }
-      const previous = testPending.current?.text === message &&
-        testPending.current?.sessionId === sessionId
-        ? testPending.current : null;
-      const clientId = previous?.id || crypto.randomUUID();
-      testPending.current = { text: message, id: clientId, sessionId };
+
+      /* REUSE IDEMPOTENCY ID ON RETRY */
+
+      const previous =
+        testPending.current?.text === message &&
+
+        testPending.current?.sessionId ===
+          sessionId
+
+          ? testPending.current
+
+          : null;
+
+      const clientId =
+        previous?.id ||
+        crypto.randomUUID();
+
+      testPending.current = {
+        text: message,
+        id: clientId,
+        sessionId,
+      };
+
+      setTestMessages(rows => {
+        const clean =
+          rows.filter(
+            row => row.role !== 'error'
+          );
+
+        return clean.some(
+          row =>
+            row.clientMessageId === clientId
+        )
+
+          ? clean
+
+          : [
+              ...clean,
+
+              {
+                role: 'user',
+                text: message,
+                clientMessageId: clientId,
+              },
+            ];
+      });
+
+      /* STREAM CHECKED ANSWER */
+
       let response;
+
       try {
-        response = await testAiApi.streamMessage(
-          sessionId, clientId, message,
-          (eventName) => setTestProgress(STREAM_PROGRESS[eventName] || 'Preparing your answer…'),
-        );
+        response =
+          await testAiApi.streamMessage(
+            sessionId,
+
+            clientId,
+
+            message,
+
+            eventName =>
+              setTestProgress(
+                STREAM_PROGRESS[eventName] ||
+                'Preparing your answer…'
+              )
+          );
+
       } catch (streamError) {
-        if (!shouldRetryAsJson(streamError)) throw streamError;
-        setTestProgress('Resuming the saved answer…');
-        response = await recoverChatResult(
-          () => testAiApi.message(sessionId, clientId, message),
-          setTestProgress,
+
+        if (
+          !shouldRetryAsJson(streamError) &&
+
+          streamError?.code !==
+            'TEST_AI_409_BUSY'
+        ) {
+          throw streamError;
+        }
+
+        setTestProgress(
+          'Resuming the saved answer…'
         );
+
+        response =
+          await recoverChatResult(
+            () => testAiApi.message(
+              sessionId,
+              clientId,
+              message
+            ),
+
+            setTestProgress
+          );
       }
+
+      /* RECOVER INCOMPLETE STREAM */
+
       if (!response?.reply) {
-        response = await recoverChatResult(
-          () => testAiApi.message(sessionId, clientId, message),
-          setTestProgress,
+        response =
+          await recoverChatResult(
+            () => testAiApi.message(
+              sessionId,
+              clientId,
+              message
+            ),
+
+            setTestProgress
+          );
+      }
+
+      if (
+        !response?.reply?.id ||
+
+        typeof response.reply.content !==
+          'string' ||
+
+        !response.reply.content.trim()
+      ) {
+        throw new Error(
+          'Answer still processing. Retry the same message to safely resume.'
         );
       }
-      if (!response?.reply?.content) {
-        throw new Error('Answer still processing. Retry the same message to safely resume.');
+
+      if (
+        response.session_id &&
+        response.session_id !== sessionId
+      ) {
+        throw new Error(
+          'The backend returned a different session.'
+        );
       }
+
       testPending.current = null;
-      setTestMessages((rows) => [
-        ...rows.filter((row) => row.role !== 'error'),
+
+      /* JSON AND SSE USE THE SAME MAPPING */
+
+      const reply =
+        mapTestMessage({
+          ...response.reply,
+
+          role: 'assistant',
+        });
+
+      setTestMessages(rows => {
+
+        const clean = rows
+
+          .filter(
+            row => row.role !== 'error'
+          )
+
+          .map(row =>
+            row.clientMessageId === clientId
+
+              ? {
+                  ...row,
+
+                  id:
+                    response.customer_message_id ||
+                    row.id,
+                }
+
+              : row
+          );
+
+        return clean.some(
+          row => row.id === reply.id
+        )
+
+          ? clean.map(row =>
+              row.id === reply.id
+                ? reply
+                : row
+            )
+
+          : [
+              ...clean,
+              reply,
+            ];
+      });
+
+      refreshTestSessions();
+
+    } catch (error) {
+
+      if (
+        error.code ===
+        'TEST_AI_409_SESSION_CLOSED'
+      ) {
+        setTestSessionStatus('closed');
+      }
+
+      setTestText(message);
+
+      setTestMessages(rows => [
+        ...rows.filter(
+          row => row.role !== 'error'
+        ),
+
         {
-          role: 'assistant', text: response.reply.content,
-          id: response.reply.id, answer_status: response.reply.answer_status,
-          request_preview: response.reply.request_preview || null,
+          role: 'error',
+          text: getError(error),
         },
       ]);
-    } catch (error) {
-      setTestText(message);
-      setTestMessages((rows) => [...rows.filter((row) => row.role !== 'error'), { role: 'error', text: getError(error) }]);
-      showNotice(getError(error), 'error');
+
+      showNotice(
+        getError(error),
+        'error'
+      );
+
     } finally {
+
+      testActionLock.current = false;
+
       setTestProgress('');
+
       setTestSending(false);
     }
   };
 
+  /* RESET TEST — KEEP CHANNEL */
+
   const resetTest = async () => {
-    if (testSending || !testSessionMine || testSessionStatus === 'closed') return;
+    if (
+      testActionLock.current ||
+
+      testSending ||
+
+      sessionAction ||
+
+      !testSessionMine ||
+
+      testSessionStatus === 'closed'
+    ) return;
+
+    if (!testSessionId) {
+      newTest();
+      return;
+    }
+
+    if (
+      !window.confirm(
+        'Reset this test? The current session will be closed and kept in history.'
+      )
+    ) return;
+
+    testActionLock.current = true;
+
+    setTestOperation('reset');
+
     try {
-      if (testSessionId) {
-        const result = await testAiApi.reset(testSessionId);
-        setTestSessionId(result?.session?.id || '');
-        setTestSessionStatus('active');
-        setTestSessionMine(true);
-        testAiApi.sessions().then((value) =>
-          setTestSessions(value?.items || value?.sessions || [])
-        ).catch(() => {});
+      const result =
+        await testAiApi.reset(
+          testSessionId
+        );
+
+      const next =
+        result?.session;
+
+      if (!next?.id) {
+        setTestSessionStatus('unknown');
+
+        throw new Error(
+          'Reset returned without a session. Refresh history.'
+        );
       }
+
+      setTestSessionId(next.id);
+
+      setTestChannel(
+        supportedTestChannel(next.channel)
+          ? next.channel
+          : ''
+      );
+
+      setTestSessionStatus(
+        next.status || 'unknown'
+      );
+
+      setTestSessionMine(
+        next.is_mine === true
+      );
+
       testPending.current = null;
+
       setTestMessages([]);
+
       setTestExplanations({});
+
       setTestText('');
-      showNotice('Test session reset. No real booking or order was made.');
-    } catch (error) { showNotice(getError(error), 'error'); }
+
+      refreshTestSessions();
+
+      if (next.channel !== testChannel) {
+
+        showNotice(
+          'The reset session returned a different channel. Review before sending.',
+          'warning'
+        );
+
+      } else {
+
+        showNotice(
+          'Test session reset. No real booking or order was made.'
+        );
+      }
+
+    } catch (error) {
+      showNotice(
+        getError(error),
+        'error'
+      );
+
+    } finally {
+      testActionLock.current = false;
+
+      setTestOperation('');
+    }
   };
 
+  /* DELETE TEST SESSION */
+
   const deleteTestSession = async () => {
-    if (!testSessionId || testSending || sessionAction || readOnly) return;
-    if (!window.confirm('Permanently delete this Test AI session and all its messages?')) return;
-    setSessionAction('test-delete');
+
+    if (
+      !testSessionId ||
+
+      testActionLock.current ||
+
+      testSending ||
+
+      sessionAction ||
+
+      readOnly
+    ) return;
+
+    if (
+      !window.confirm(
+        'Permanently delete this Test AI session and all its messages?'
+      )
+    ) return;
+
+    testActionLock.current = true;
+
+    setTestOperation('delete');
+
     try {
-      await testAiApi.remove(testSessionId);
-      setTestSessions((rows) => rows.filter((item) => item.id !== testSessionId));
+      await testAiApi.remove(
+        testSessionId
+      );
+
       testPending.current = null;
+
       setTestSessionId('');
+
       setTestSessionStatus('active');
+
       setTestSessionMine(true);
+
+      setTestChannel('whatsapp');
+
       setTestMessages([]);
+
       setTestExplanations({});
+
       setTestText('');
-      showNotice('Test AI session deleted.');
-    } catch (error) { showNotice(getError(error), 'error'); }
-    finally { setSessionAction(''); }
+
+      refreshTestSessions();
+
+      showNotice(
+        'Test AI session deleted.'
+      );
+
+    } catch (error) {
+
+      showNotice(
+        getError(error),
+        'error'
+      );
+
+    } finally {
+
+      testActionLock.current = false;
+
+      setTestOperation('');
+    }
   };
 
   const deleteAssistantSession = async () => {
@@ -2316,7 +3479,7 @@ export default function BrainPage() {
   const submitTest = (event) => {
     event.preventDefault();
     const message = testText.trim();
-    if (!message || testSending || message.length > 2000) return;
+    if (!message || testSending || testOperation || testActionLock.current || message.length > 2000) return;
     if (freePlanStatusApi.isConfigured()) {
       if (checkingPlan || !isStatusKnown) {
         showNotice('Free Plan status could not be verified.', 'error');
@@ -2609,16 +3772,57 @@ export default function BrainPage() {
       title: 'Services',
       icon: 'ListChecks',
       value: overview?.services_count ?? '—',
-      detail:
-        'Services the AI can book for your customers.',
+      detail: [
+
+        overview?.always_knows?.services?.active_count != null
+
+          ? 'Active: ' +
+              overview.always_knows.services.active_count
+
+          : '',
+
+        overview?.always_knows?.services?.ai_ready_count != null
+
+          ? 'AI ready: ' +
+              overview.always_knows.services.ai_ready_count
+
+          : '',
+
+        overview?.always_knows?.services?.bookable_count != null
+
+          ? 'Bookable: ' +
+              overview.always_knows.services.bookable_count
+
+          : '',
+
+      ].filter(Boolean).join(' · ') ||
+
+        'Service knowledge counts were not returned.',
       action: () => navigate('/dashboard/services'),
     },
     {
       title: 'Products',
       icon: 'Package',
       value: overview?.products_count ?? '—',
-      detail:
-        'Products the AI can help customers order.',
+      detail: [
+
+        overview?.always_knows?.products?.active_count != null
+
+          ? 'Active: ' +
+              overview.always_knows.products.active_count
+
+          : '',
+
+        overview?.always_knows?.products?.ai_ready_count != null
+
+          ? 'AI ready: ' +
+              overview.always_knows.products.ai_ready_count
+
+          : '',
+
+      ].filter(Boolean).join(' · ') ||
+
+        'Product knowledge counts were not returned.',
       action: () => navigate('/dashboard/products'),
     },
     {
@@ -2642,6 +3846,41 @@ export default function BrainPage() {
       detail:
         'Language, tone and special instructions.',
       action: () => changeTab('setup'),
+    },
+  ];
+
+  const liveSourceCards = [
+    {
+      key: 'appointment_availability',
+
+      title: 'Appointment availability',
+
+      icon: 'CalendarDays',
+
+      detail:
+        'Live booking availability from your schedule.',
+    },
+
+    {
+      key: 'customer_order_tracking',
+
+      title: 'Customer order tracking',
+
+      icon: 'Package',
+
+      detail:
+        'Customer-specific order lookup, subject to channel rules and verification.',
+    },
+
+    {
+      key: 'customer_booking_tracking',
+
+      title: 'Customer booking tracking',
+
+      icon: 'CalendarCheck',
+
+      detail:
+        'Customer-specific appointment lookup, subject to channel rules and verification.',
     },
   ];
 
@@ -2916,6 +4155,77 @@ export default function BrainPage() {
                   </article>
                 ))}
               </div>
+            </section>
+
+            <section className="bb2-section">
+
+              <h2>Live data sources</h2>
+
+              <p className="bb2-muted">
+                Availability is reported by the backend.
+                Website commerce also depends on the
+                widget's commerce setting.
+              </p>
+
+              <div className="bb2-knows-grid">
+
+                {liveSourceCards.map(card => {
+
+                  const enabled =
+                    overview?.live_sources?.[
+                      card.key
+                    ]?.enabled;
+
+                  const status =
+
+                    overviewLoading
+
+                      ? 'Checking…'
+
+                      : enabled === true
+
+                        ? 'Available'
+
+                        : enabled === false
+
+                          ? 'Unavailable'
+
+                          : 'Not reported';
+
+                  return (
+                    <article
+                      key={card.key}
+                      className="bb2-know-card"
+                    >
+                      <div>
+
+                        <span className="bb2-small-icon">
+                          <Icon
+                            name={card.icon}
+                            size={17}
+                          />
+                        </span>
+
+                        <div>
+                          <strong>
+                            {card.title}
+                          </strong>
+
+                          <small>
+                            {status}
+                          </small>
+                        </div>
+
+                      </div>
+
+                      <p>{card.detail}</p>
+
+                    </article>
+                  );
+                })}
+
+              </div>
+
             </section>
 
             <section className="bb2-section">
@@ -3267,7 +4577,31 @@ export default function BrainPage() {
 
           <section className="bb2-section bb2-divider-section" id="ai-behaviour">
             <h2>AI behaviour</h2>
-            {errors.behaviour && <p className="bb2-error" role="status">{errors.behaviour}</p>}
+            {errors.behaviour && (
+              <div
+                className="bb2-error"
+                role="alert"
+              >
+                {errors.behaviour}
+
+                {!behaviourAvailable && (
+                  <button
+                    type="button"
+                    className="bb2-soft-button"
+                    disabled={!!saving}
+
+                    onClick={() =>
+                      setBehaviourReload(
+                        value => value + 1
+                      )
+                    }
+                  >
+                    Reload settings
+                  </button>
+                )}
+
+              </div>
+            )}
 
             <p className="bb2-muted">
               Control how your AI agent communicates
@@ -3363,9 +4697,82 @@ export default function BrainPage() {
                 </Field>
 
                 <Field
+                  title="Stock shown to customers"
+                  wide
+                  hint="Controls stock disclosure in AI replies, not the actual stock quantity."
+                >
+                  <SelectField
+
+                    value={
+                      setup.stock_display
+                    }
+
+                    choices={[
+                      [
+                        '',
+                        'Stock setting unavailable',
+                      ],
+
+                      [
+                        'approximate',
+                        'In stock / few left / out of stock (recommended)',
+                      ],
+
+                      [
+                        'exact',
+                        'Exact stock count',
+                      ],
+
+                    ].filter(
+                      choice =>
+                        choice[0] ||
+                        !setup.stock_display
+                    )}
+
+                    disabled={
+                      readOnly ||
+                      !behaviourAvailable ||
+                      !!saving ||
+                      !setup.stock_display
+                    }
+
+                    onChange={value => {
+
+                      updateSetup(
+                        'stock_display',
+                        value
+                      );
+
+                      setErrors(prev => ({
+                        ...prev,
+                        stock_display: '',
+                      }));
+                    }}
+                  />
+
+                  {errors.stock_display && (
+                    <small
+                      className="bb2-error"
+                      role="alert"
+                    >
+                      {errors.stock_display}
+                    </small>
+                  )}
+
+                  {behaviourAvailable &&
+                    !setup.stock_display && (
+                      <small>
+                        The backend has not returned
+                        a supported stock setting.
+                      </small>
+                    )}
+
+                </Field>
+
+                <Field
                   title="Custom instructions"
                   wide
-                  hint="Added to every AI prompt as extra context."
+                  hint="Greeting instructions apply to the first reply only. Website chat already has a welcome message."
                 >
                   <textarea
                     className="bb2-control"
@@ -4630,73 +6037,583 @@ export default function BrainPage() {
       {tab === 'requests' && <RequestTypesPanel readOnly={readOnly} notify={showNotice} />}
 
       {/* TEST AI */}
+
       {tab === 'test-ai' && (
+
         <div className="bb2-test-area">
+
           <div className="bb2-test-head">
+
             <p>
-              Chat with your business AI in a sandbox. Customer requests appear as previews only: no request is saved and no notification is sent.
+              Test the customer AI safely.
+              No real order, appointment,
+              stock change or notification
+              is created.
             </p>
 
             <button
               type="button"
+
               className="bb2-soft-button"
-              disabled={testSending || !testSessionMine || testSessionStatus === 'closed'}
+
+              disabled={
+                testSending ||
+                !!testOperation ||
+                !testSessionMine ||
+                testSessionStatus === 'closed'
+              }
+
               onClick={resetTest}
             >
-              <Icon name="RotateCcw" size={15} />
+              <Icon
+                name="RotateCcw"
+                size={15}
+              />
+
               Reset
             </button>
+
           </div>
 
-          {testSessions.length > 0 && <label className="bb2-field">Past test conversations
-            <select className="bb2-control" value={testSessionId} onChange={(e) => { if (e.target.value) resumeTestSession(e.target.value); else {setTestSessionId(''); setTestSessionStatus('active'); setTestSessionMine(true); setTestMessages([]);} }}>
-              <option value="">New test</option>
-              {testSessions.map((item) => <option key={item.id} value={item.id}>{item.title || `Test ${item.id.slice(0,8)}`}</option>)}
-            </select>
-          </label>}
-          {testSessionId && !readOnly && (
-            <div className="bb2-brain-session-toolbar">
-              <button type="button" className="bb2-soft-button" onClick={deleteTestSession}
-                disabled={testSending || Boolean(sessionAction)}>
-                <Icon name="Trash2" size={15} /> {sessionAction === 'test-delete' ? 'Deleting…' : 'Delete selected test session'}
+          {/* CHANNEL AND SESSION CONTROLS */}
+
+          <div className="bb-commerce-test-controls">
+
+            <label className="bb2-field">
+
+              Test as channel
+
+              <select
+                className="bb2-control"
+
+                value={testChannel}
+
+                disabled={
+                  !!testSessionId ||
+                  testSending ||
+                  !!testOperation
+                }
+
+                onChange={e =>
+                  setTestChannel(
+                    e.target.value
+                  )
+                }
+              >
+
+                {!supportedTestChannel(
+                  testChannel
+                ) && (
+                  <option value="">
+                    Channel not reported
+                  </option>
+                )}
+
+                <option value="whatsapp">
+                  WhatsApp
+                </option>
+
+                <option value="webchat">
+                  Website Chat
+                </option>
+
+              </select>
+
+            </label>
+
+            <small>
+              {testChannel === 'webchat'
+
+                ? 'Website chat follows the widget commerce setting. All transactions are simulated.'
+
+                : testChannel === 'whatsapp'
+
+                  ? 'WhatsApp order and booking tools run in simulation.'
+
+                  : 'Select a new test to choose a supported channel.'}
+            </small>
+
+            {/* SESSION HISTORY */}
+
+            <label className="bb2-field">
+
+              Past test conversations
+
+              <select
+                className="bb2-control"
+
+                value={testSessionId}
+
+                disabled={
+                  testSending ||
+                  !!testOperation
+                }
+
+                onChange={e =>
+                  e.target.value
+
+                    ? resumeTestSession(
+                        e.target.value
+                      )
+
+                    : newTest()
+                }
+              >
+                <option value="">
+                  New test
+                </option>
+
+                {testSessionId &&
+
+                  !testSessions.some(
+                    item =>
+                      item.id ===
+                        testSessionId
+                  ) && (
+                    <option value={testSessionId}>
+
+                      Current session ·
+
+                      {' '}
+
+                      {testChannelName(
+                        testChannel
+                      )}
+
+                    </option>
+                  )}
+
+                {testSessions.map(item => (
+
+                  <option
+                    key={item.id}
+
+                    value={item.id}
+                  >
+
+                    {item.title ||
+                      'Untitled test'}
+
+                    {' · '}
+
+                    {testChannelName(
+                      item.channel
+                    )}
+
+                    {item.status === 'closed'
+                      ? ' · Closed'
+                      : ''}
+
+                  </option>
+                ))}
+
+              </select>
+
+            </label>
+
+            <div className="bb-commerce-actions">
+
+              <button
+                type="button"
+
+                className="bb2-soft-button"
+
+                disabled={
+                  testSending ||
+                  !!testOperation
+                }
+
+                onClick={newTest}
+              >
+                New test
               </button>
+
+              <button
+                type="button"
+
+                className="bb2-soft-button"
+
+                disabled={
+                  testSending ||
+                  !!testOperation ||
+                  testSessionsLoading
+                }
+
+                onClick={
+                  refreshTestSessions
+                }
+              >
+                Refresh sessions
+              </button>
+
+              {testSessionId && (
+
+                <button
+                  type="button"
+
+                  className="bb2-soft-button"
+
+                  disabled={
+                    testSending ||
+                    !!testOperation
+                  }
+
+                  onClick={() =>
+                    resumeTestSession(
+                      testSessionId
+                    )
+                  }
+                >
+                  Refresh history &amp; images
+                </button>
+
+              )}
+
             </div>
+
+            {testSessionsLoading && (
+              <small role="status">
+                Loading sessions…
+              </small>
+            )}
+
+            {testSessionsError && (
+              <p
+                className="bb2-error"
+
+                role="alert"
+              >
+                {testSessionsError}
+              </p>
+            )}
+
+            {/* SERVER PAGINATION */}
+
+            {testSessionsTotal != null && (
+
+              <div className="bb-commerce-actions">
+
+                <button
+                  type="button"
+
+                  className="bb2-soft-button"
+
+                  disabled={
+                    testSessionPage <= 1 ||
+                    testSessionsLoading ||
+                    !!testOperation ||
+                    testSending
+                  }
+
+                  onClick={() =>
+                    setTestSessionPage(
+                      p => p - 1
+                    )
+                  }
+                >
+                  Previous
+                </button>
+
+                <small>
+                  Page {testSessionPage}
+
+                  {' of '}
+
+                  {Math.max(
+                    1,
+                    Math.ceil(
+                      testSessionsTotal / 20
+                    )
+                  )}
+                </small>
+
+                <button
+                  type="button"
+
+                  className="bb2-soft-button"
+
+                  disabled={
+                    testSessionPage * 20 >=
+                      testSessionsTotal ||
+
+                    testSessionsLoading ||
+
+                    !!testOperation ||
+
+                    testSending
+                  }
+
+                  onClick={() =>
+                    setTestSessionPage(
+                      p => p + 1
+                    )
+                  }
+                >
+                  Next
+                </button>
+
+              </div>
+
+            )}
+
+            {testOperation === 'history' && (
+              <small role="status">
+                Loading test history…
+              </small>
+            )}
+
+          </div>
+
+          {/* DELETE SESSION */}
+
+          {testSessionId && !readOnly && (
+
+            <div className="bb2-brain-session-toolbar">
+
+              <button
+                type="button"
+
+                className="bb2-soft-button"
+
+                onClick={deleteTestSession}
+
+                disabled={
+                  testSending ||
+                  !!testOperation ||
+                  Boolean(sessionAction)
+                }
+              >
+                <Icon
+                  name="Trash2"
+                  size={15}
+                />
+
+                {testOperation === 'delete'
+                  ? 'Deleting…'
+                  : 'Delete selected test session'}
+
+              </button>
+
+            </div>
+
           )}
-          {testSessionId && (testSessionStatus === 'closed' || !testSessionMine) && (
-            <p className="bb2-phase1-notice">This session is read-only. Choose “New test” to send messages. Owners/Admins can still review or delete it.</p>
-          )}
+
+          {/* READ-ONLY SESSION */}
+
+          {testSessionId &&
+
+            (
+              !supportedTestChannel(
+                testChannel
+              ) ||
+
+              !['active', 'handover']
+                .includes(
+                  testSessionStatus
+                ) ||
+
+              !testSessionMine
+            ) && (
+
+              <p className="bb2-phase1-notice">
+
+                This session is read-only.
+                Choose New test to send messages.
+
+              </p>
+            )}
+
+          {/* EXISTING CHAT PANEL */}
+
           <ChatPanel
+
             emptyText="Say hello to start testing your AI."
+
             messages={testMessages}
+
             sending={testSending}
+
             progress={testProgress}
+
             text={testText}
+
             setText={setTestText}
+
             submit={submitTest}
+
             reset={resetTest}
-            disabled={testSessionStatus === 'closed' || !testSessionMine}
+
+            showCommerce
+
+            disabled={
+              !!testOperation ||
+
+              !supportedTestChannel(
+                testChannel
+              ) ||
+
+              !['active', 'handover']
+                .includes(
+                  testSessionStatus
+                ) ||
+
+              !testSessionMine
+            }
           />
 
           {!isConfigured(testAiApi) && (
+
             <p className="bb2-error">
+
               Test AI endpoint is not configured.
+
             </p>
+
           )}
-          {!readOnly && testMessages.filter((item) => item.role === 'assistant' && item.id).map((item) => (
-            <div key={item.id} className="bb2-brain-advanced-card">
-              <div className="bb2-brain-advanced-actions">
-                <strong>Test AI response · {item.answer_status || 'answered'}</strong>
-                <button type="button" className="bb2-soft-button" onClick={() => explainTestReply(item)}>Why this answer?</button>
-              </div>
-              {testExplanations[item.id] && <div className="bb2-brain-evidence">
-                {(testExplanations[item.id].sources || []).map((source, i) => (
-                  <p key={i}><strong>{source.label || source.evidence_id}</strong> — {source.excerpt_used || source.current_status || 'Source details unavailable'}</p>
-                ))}
-                {!testExplanations[item.id].sources?.length && <p>No cited sources returned for this answer.</p>}
-              </div>}
-            </div>
-          ))}
+
+          {/* ANSWER EXPLANATIONS */}
+
+          {!readOnly &&
+
+            testMessages
+
+              .filter(
+                item =>
+                  item.role === 'assistant' &&
+                  item.id &&
+                  item.text
+              )
+
+              .map(item => (
+
+                <div
+                  key={item.id}
+
+                  className="bb2-brain-advanced-card"
+                >
+
+                  <div className="bb2-brain-advanced-actions">
+
+                    <strong>
+
+                      Test AI response ·
+
+                      {' '}
+
+                      {item.answer_status ||
+                        'Status not reported'}
+
+                    </strong>
+
+                    <button
+                      type="button"
+
+                      className="bb2-soft-button"
+
+                      disabled={
+                        !!testOperation ||
+                        testSending
+                      }
+
+                      onClick={() =>
+                        explainTestReply(item)
+                      }
+                    >
+
+                      Why this answer?
+
+                    </button>
+
+                  </div>
+
+                  {item.error_code && (
+
+                    <p className="bb2-muted">
+
+                      Response code:
+
+                      {' '}
+
+                      {item.error_code}
+
+                    </p>
+
+                  )}
+
+                  {testExplanations[item.id] && (
+
+                    <div className="bb2-brain-evidence">
+
+                      <p>
+
+                        Channel:
+
+                        {' '}
+
+                        {testChannelName(
+                          testExplanations[item.id]
+                            .channel
+                        )}
+
+                      </p>
+
+                      <CommerceMessageBlocks
+
+                        blocks={
+                          testExplanations[item.id]
+                            .blocks
+                        }
+
+                        mode="test"
+
+                      />
+
+                      {(testExplanations[item.id]
+                        .sources || [])
+
+                        .map((source, i) => (
+
+                          <p key={i}>
+
+                            <strong>
+
+                              {source.label ||
+                                source.evidence_id}
+
+                            </strong>
+
+                            {' — '}
+
+                            {source.excerpt_used ||
+                              source.current_status ||
+                              'Source details unavailable'}
+
+                          </p>
+
+                        ))}
+
+                      {!testExplanations[item.id]
+                        .sources?.length && (
+
+                          <p>
+
+                            No cited sources
+                            returned for this answer.
+
+                          </p>
+
+                        )}
+
+                    </div>
+
+                  )}
+
+                </div>
+
+              ))}
+
         </div>
+
       )}
 
       {/* ADD STAFF / LOCATION / REQUEST MODAL */}

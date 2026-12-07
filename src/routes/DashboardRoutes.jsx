@@ -19,6 +19,7 @@ import ProductsPage from '../Pages/dashboard/pages/ProductsPage';
 import ServicesPage from '../Pages/dashboard/pages/ServicesPage';
 import BrainPage from '../Pages/dashboard/pages/BrainPage';
 import RequestsInboxPage from '../Pages/dashboard/pages/RequestsInboxPage';
+import ChangeRequestsPage from '../Pages/dashboard/pages/ChangeRequestsPage';
 import AppointmentsPage from '../Pages/dashboard/pages/AppointmentsPage';
 import AnalyticsPage from '../Pages/dashboard/pages/AnalyticsPage';
 import ChannelsPage from '../Pages/dashboard/pages/ChannelsPage';
@@ -81,6 +82,18 @@ export default function DashboardRoutes() {
         <Route path="requests" element={<RequestsInboxPage />} />
         <Route path="requests/:requestId" element={<RequestsInboxPage />} />
 
+        {/* Change Requests */}
+
+        <Route
+          path="change-requests"
+          element={<ChangeRequestsPage />}
+        />
+
+        <Route
+          path="change-requests/:changeRequestId"
+          element={<ChangeRequestsPage />}
+        />
+
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="channels" element={<ChannelsPage />} />
@@ -97,11 +110,25 @@ export default function DashboardRoutes() {
           element={<FacebookInstagramPage />}
         />
 
-        <Route path="support" element={<SupportPage />} />
+        <Route
+          path="support"
+          element={<SupportPage />}
+        />
 
-        <Route path="billing" element={<BillingPage />} />
-        <Route path="billing/reports" element={<BillingReportsPage />} />
-        <Route path="billing/plans" element={<ChoosePlanPage />} />
+        <Route
+          path="billing"
+          element={<BillingPage />}
+        />
+
+        <Route
+          path="billing/reports"
+          element={<BillingReportsPage />}
+        />
+
+        <Route
+          path="billing/plans"
+          element={<ChoosePlanPage />}
+        />
 
         <Route
           path="billing/payment-collection"
@@ -113,12 +140,30 @@ export default function DashboardRoutes() {
           element={<PaymentCollectionPage />}
         />
 
-        <Route path="billing/addons" element={<AddonsPage />} />
+        <Route
+          path="billing/addons"
+          element={<AddonsPage />}
+        />
 
-        <Route path="referrals" element={<ReferralsPage />} />
-        <Route path="automation" element={<AutomationPage />} />
-        <Route path="suggestions" element={<SuggestionsPage />} />
-        <Route path="profile" element={<ProfilePage />} />
+        <Route
+          path="referrals"
+          element={<ReferralsPage />}
+        />
+
+        <Route
+          path="automation"
+          element={<AutomationPage />}
+        />
+
+        <Route
+          path="suggestions"
+          element={<SuggestionsPage />}
+        />
+
+        <Route
+          path="profile"
+          element={<ProfilePage />}
+        />
 
         <Route
           path="notifications"

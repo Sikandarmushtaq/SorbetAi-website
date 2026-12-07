@@ -25,6 +25,7 @@ import {
 export const navigationGroups = [
   {
     title: 'Communicate',
+
     items: [
       {
         id: 'chats',
@@ -53,8 +54,10 @@ export const navigationGroups = [
       },
     ],
   },
+
   {
     title: 'Manage',
+
     items: [
       {
         id: 'orders',
@@ -82,14 +85,21 @@ export const navigationGroups = [
         icon: ClipboardList,
       },
       {
+        id: 'change-requests',
+        label: 'Change Requests',
+        icon: ClipboardList,
+      },
+      {
         id: 'appointments',
         label: 'Appointments',
         icon: CalendarDays,
       },
     ],
   },
+
   {
     title: 'Insights',
+
     items: [
       {
         id: 'analytics',
@@ -98,8 +108,10 @@ export const navigationGroups = [
       },
     ],
   },
+
   {
     title: 'System',
+
     items: [
       {
         id: 'channels',

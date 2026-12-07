@@ -1,0 +1,615 @@
+/* ==========================================
+   WEBSITE WIDGET READINESS
+   Bellbee AI
+   ========================================== */
+
+.bw-window {
+  min-width: 0;
+
+  --widget-brand-color: #10372a;
+  --widget-brand-text: #fffaf0;
+}
+
+/* ==========================================
+   BRAND COLOR MAPPING
+   ========================================== */
+
+.bw-window .bw-visitor {
+  background: var(--widget-brand-color);
+
+  color: var(--widget-brand-text);
+}
+
+.bw-window .bw-compose button {
+  background: var(--widget-brand-color);
+
+  color: var(--widget-brand-text);
+}
+
+.bw-window .bw-start-button {
+  background: var(--widget-brand-color);
+
+  color: var(--widget-brand-text);
+
+  border-color: var(--widget-brand-color);
+}
+
+.bw-window .bw-quick button {
+  display: inline-flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 5px;
+}
+
+/* ==========================================
+   HUMAN HANDOVER BANNER
+   ========================================== */
+
+.bw-handover-banner {
+  display: grid;
+
+  gap: 10px;
+
+  flex-shrink: 0;
+
+  margin: 9px 12px 0;
+
+  padding: 12px;
+
+  min-width: 0;
+
+  border: 1px solid rgba(16, 55, 42, 0.15);
+
+  border-radius: 12px;
+
+  background: #e5eee1;
+
+  color: #10372a;
+}
+
+.bw-handover-banner.is-waiting {
+  background: #fff2cf;
+
+  border-color: #e6d2a0;
+}
+
+.bw-handover-banner.is-connected {
+  background: #e4eee1;
+
+  border-color: #c3d9c0;
+}
+
+.bw-handover-banner-title {
+  display: flex;
+
+  align-items: flex-start;
+
+  gap: 9px;
+
+  min-width: 0;
+}
+
+.bw-handover-banner-title > svg {
+  flex-shrink: 0;
+
+  margin-top: 2px;
+}
+
+.bw-handover-banner-title > div {
+  display: grid;
+
+  gap: 5px;
+
+  min-width: 0;
+}
+
+.bw-handover-banner-title strong {
+  font-size: 12px;
+
+  line-height: 1.4;
+
+  font-weight: 750;
+}
+
+.bw-handover-banner-title small {
+  font-size: 10px;
+
+  line-height: 1.6;
+
+  opacity: 0.85;
+}
+
+.bw-handover-action {
+  justify-self: start;
+
+  padding: 7px 12px;
+
+  border: 1px solid rgba(16, 55, 42, 0.25);
+
+  border-radius: 8px;
+
+  background: #fffaf0;
+
+  color: #10372a;
+
+  font: inherit;
+
+  font-size: 11px;
+
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.bw-handover-action:hover {
+  border-color: #10372a;
+
+  background: #ffffff;
+}
+
+/* ==========================================
+   HANDOVER CONFIRMATION
+   ========================================== */
+
+.bw-handover-confirm {
+  display: grid;
+
+  gap: 8px;
+
+  padding: 11px;
+
+  border: 1px solid rgba(16, 55, 42, 0.15);
+
+  border-radius: 9px;
+
+  background: #fffaf0;
+}
+
+.bw-handover-confirm > strong {
+  font-size: 12px;
+}
+
+.bw-handover-confirm p {
+  margin: 0;
+
+  font-size: 11px;
+
+  line-height: 1.6;
+}
+
+.bw-handover-confirm > div {
+  display: flex;
+
+  flex-wrap: wrap;
+
+  gap: 6px;
+}
+
+.bw-handover-confirm button {
+  flex: 1 1 95px;
+
+  padding: 8px;
+
+  border-radius: 7px;
+
+  border: 1px solid rgba(16, 55, 42, 0.25);
+
+  background: transparent;
+
+  color: #10372a;
+
+  font: inherit;
+
+  font-size: 11px;
+
+  font-weight: 650;
+
+  cursor: pointer;
+}
+
+.bw-handover-confirm
+  .bw-confirm-primary {
+  background: var(--widget-brand-color);
+
+  color: var(--widget-brand-text);
+
+  border-color: var(--widget-brand-color);
+}
+
+/* ==========================================
+   HANDOVER TIMELINE
+   ========================================== */
+
+.bw-handover-markers {
+  display: grid;
+
+  gap: 7px;
+
+  align-self: center;
+
+  width: 100%;
+
+  min-width: 0;
+}
+
+.bw-handover-marker {
+  display: flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 6px;
+
+  max-width: 94%;
+
+  margin: 0 auto;
+
+  padding: 7px 10px;
+
+  background: rgba(16, 55, 42, 0.06);
+
+  border-radius: 9px;
+
+  color: #52685d;
+
+  font-size: 10px;
+
+  line-height: 1.5;
+
+  text-align: center;
+}
+
+.bw-handover-marker svg {
+  flex-shrink: 0;
+}
+
+.bw-handover-marker > div {
+  display: grid;
+
+  gap: 3px;
+
+  min-width: 0;
+}
+
+.bw-handover-marker small {
+  opacity: 0.75;
+
+  font-size: 9px;
+}
+
+/* ==========================================
+   COMMERCE MESSAGE COMPATIBILITY
+   ========================================== */
+
+.bw-window .bw-message.has-commerce {
+  width: 94%;
+
+  max-width: 94%;
+
+  min-width: 0;
+}
+
+.bw-window .bb-commerce-blocks {
+  max-width: 100%;
+
+  min-width: 0;
+}
+
+.bw-window .bb-commerce-card {
+  max-width: 100%;
+
+  background: #fffaf0;
+
+  border-color: rgba(16, 55, 42, 0.13);
+}
+
+.bw-window .bb-commerce-card
+  .bb-commerce-image {
+  display: block;
+
+  width: 100%;
+
+  max-width: none;
+
+  aspect-ratio: 4 / 3;
+
+  height: auto;
+
+  object-fit: contain;
+
+  border-radius: 0;
+
+  margin: 0;
+}
+
+.bw-window .bb-commerce-content {
+  padding: 12px;
+}
+
+.bw-window .bb-commerce-content > strong {
+  font-size: 13px;
+}
+
+.bw-window .bb-commerce-content
+  .bb-commerce-price {
+  font-size: 16px;
+}
+
+.bw-window .bb-commerce-carousel {
+  width: 100%;
+
+  min-width: 0;
+
+  max-width: 100%;
+
+  overflow-x: auto;
+}
+
+.bw-window .bb-commerce-carousel
+  > .bb-commerce-card {
+  flex: 0 0 min(210px, 88%);
+}
+
+.bw-window .bb-commerce-link {
+  background: var(--widget-brand-color);
+
+  color: var(--widget-brand-text);
+
+  border: 1px solid var(--widget-brand-color);
+
+  font-weight: 650;
+}
+
+.bw-window .bb-commerce-content
+  .bb-commerce-actions
+  > button:last-child {
+  background: transparent;
+
+  color: #10372a;
+
+  border-color: #10372a;
+}
+
+/* ==========================================
+   STAFF TYPING
+   ========================================== */
+
+.bw-typing {
+  display: flex;
+
+  align-items: center;
+
+  gap: 8px;
+
+  align-self: flex-start;
+
+  padding: 8px 12px;
+
+  background: #f3ede1;
+
+  color: #52685d;
+
+  border-radius: 12px;
+}
+
+.bw-typing small {
+  font-size: 10px;
+}
+
+.bw-typing-dots {
+  display: inline-flex;
+
+  gap: 3px;
+
+  align-items: center;
+}
+
+.bw-typing-dots i {
+  width: 5px;
+
+  height: 5px;
+
+  border-radius: 50%;
+
+  background: #10372a;
+
+  animation:
+    bwTypingPulse 1.1s infinite;
+}
+
+.bw-typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.bw-typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes bwTypingPulse {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+
+    transform: translateY(-3px);
+  }
+}
+
+.bw-reply-status {
+  align-self: center;
+
+  color: #52685d;
+
+  text-align: center;
+
+  font-size: 11px;
+
+  line-height: 1.5;
+}
+
+/* ==========================================
+   CLOUDFLARE TURNSTILE VERIFICATION
+   ========================================== */
+
+.bw-verification {
+  display: grid;
+
+  justify-items: center;
+
+  align-content: center;
+
+  gap: 14px;
+
+  width: 100%;
+
+  min-width: 0;
+
+  min-height: 240px;
+
+  padding: 18px 10px;
+
+  border: 1px solid rgba(16, 55, 42, 0.13);
+
+  border-radius: 15px;
+
+  background: #fffaf0;
+
+  color: #10372a;
+
+  text-align: center;
+}
+
+.bw-verification > svg {
+  padding: 10px;
+
+  width: 48px;
+
+  height: 48px;
+
+  border-radius: 50%;
+
+  background: #e1ecde;
+}
+
+.bw-verification h2 {
+  margin: 0;
+
+  font-size: 17px;
+
+  font-weight: 750;
+}
+
+.bw-verification p {
+  margin: 0;
+
+  color: #52685d;
+
+  font-size: 12px;
+
+  line-height: 1.6;
+}
+
+.bw-turnstile-container {
+  width: 100%;
+
+  min-width: 0;
+
+  min-height: 65px;
+
+  display: flex;
+
+  justify-content: center;
+}
+
+.bw-verification small {
+  font-size: 11px;
+
+  line-height: 1.5;
+}
+
+.bw-verification-error {
+  color: #b42318;
+}
+
+.bw-verification-retry {
+  display: inline-flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  gap: 7px;
+
+  padding: 9px 14px;
+
+  border: 0;
+
+  border-radius: 9px;
+
+  background: var(--widget-brand-color);
+
+  color: var(--widget-brand-text);
+
+  font: inherit;
+
+  font-size: 12px;
+
+  font-weight: 650;
+
+  cursor: pointer;
+}
+
+/* ==========================================
+   RESPONSIVE
+   ========================================== */
+
+@media (max-width: 400px) {
+  .bw-handover-banner {
+    margin: 8px 9px 0;
+
+    padding: 10px;
+  }
+
+  .bw-window .bw-message.has-commerce {
+    width: 96%;
+
+    max-width: 96%;
+
+    padding: 9px;
+  }
+
+  .bw-window .bb-commerce-carousel
+    > .bb-commerce-card {
+    flex-basis: min(195px, 88%);
+  }
+
+  .bw-verification {
+    padding: 14px 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-typing-dots i {
+    animation: none;
+
+    opacity: 1;
+  }
+
+  .bw-window * {
+    transition: none !important;
+  }
+}

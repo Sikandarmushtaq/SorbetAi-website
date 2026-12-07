@@ -1,20 +1,38 @@
 import {
+  Fragment,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 
-import {
-  useSearchParams,
-} from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import {
   ArrowLeft,
+  Bot,
+  UserRound,
   MessageCircle,
   RefreshCw,
   Search,
   Send,
+  MoreVertical,
+  Download,
+  Trash2,
+  Loader2,
+  Phone,
+  Mail,
+  Check,
+  CheckCheck,
+  Clock,
+  AlertCircle,
+  Archive,
+  RotateCcw,
+  SlidersHorizontal,
+  X,
+  Lock,
 } from 'lucide-react';
 
 import {
@@ -22,13 +40,34 @@ import {
 } from '../../../services/dashboard/chats.api';
 
 import {
+  getCurrentWorkspace,
+} from '../../../services/apiClient';
+
+import {
+  useAuth,
+} from '../../../context/AuthContext';
+
+import {
+  Modal,
   useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
 import './ChatsPage.css';
 import './SharedInbox.css';
+import './HandoverReadiness.css';
 
-const channels = [
+import {
+  AssignmentPicker,
+  HandoverContext,
+  HandoverMarkers,
+  groupHandoverEvents,
+} from '../../../components/dashboard/common/HandoverUI';
+
+/* ==========================================
+   CONFIGURATION
+========================================== */
+
+const CHANNELS = [
   { label: 'All', value: 'all' },
   { label: 'WhatsApp', value: 'whatsapp' },
   { label: 'Website Chat', value: 'webchat' },
@@ -36,22 +75,64 @@ const channels = [
   { label: 'Instagram', value: 'instagram' },
 ];
 
-function invalidateGeneration(ref) {
-  ref.current += 1;
+const CHANNEL_LABELS = {
+  whatsapp: 'WhatsApp',
+  webchat: 'Website Chat',
+  facebook: 'Facebook',
+  instagram: 'Instagram',
+};
+
+const CONTROL_LABELS = {
+  ai_active: 'AI active',
+  human_active: 'Human active',
+  awaiting_human: 'Awaiting human',
+  ai_paused: 'AI paused',
+};
+
+const PAGE_SIZE = 25;
+const MESSAGE_LIMIT = 50;
+
+const LIST_INTERVAL = 12000;
+const DETAIL_INTERVAL = 3000;
+const HIDDEN_INTERVAL = 20000;
+
+const HUMAN_MODE_REQUIRED =
+  'Switch to Human mode to reply.';
+
+const EMPTY_FILTERS = {
+  status: '',
+  controlMode: '',
+  assigned: '',
+  unread: false,
+};
+
+/* ==========================================
+   HELPERS
+========================================== */
+
+function customerName(row) {
+  return (
+    row?.customer?.display_name ||
+    row?.customer?.full_name ||
+    row?.customer?.name ||
+    row?.customer_name ||
+    (
+      row?.channel === 'webchat'
+        ? 'Website visitor'
+        : 'Customer'
+    )
+  );
 }
 
-const customerName = row =>
-  row?.customer?.display_name ||
-  row?.customer?.full_name ||
-  row?.customer?.name ||
-  row?.customer_name ||
-  (
-    row?.channel === 'webchat'
-      ? 'Website visitor'
-      : 'Customer'
-  );
+function channelName(value) {
+  return CHANNEL_LABELS[value] || value || '';
+}
 
-const dateText = value => {
+function controlName(value) {
+  return CONTROL_LABELS[value] || 'Unknown';
+}
+
+function dateText(value) {
   if (!value) return '';
 
   const date = new Date(value);
@@ -59,74 +140,801 @@ const dateText = value => {
   return Number.isNaN(date.getTime())
     ? ''
     : date.toLocaleString();
-};
+}
 
-function getRows(data) {
-  const rows =
-    data?.items ||
-    data?.conversations ||
-    data?.messages;
-
-  if (!Array.isArray(rows)) {
-    throw new Error(
-      'Unexpected conversation API response.'
-    );
+function getItems(data) {
+  if (!Array.isArray(data?.items)) {
+    throw new Error('Unexpected API response.');
   }
 
-  return rows;
+  return data.items;
 }
 
-function mergeRows(previous, incoming) {
-  return [
-    ...new Map(
-      [...previous, ...incoming]
-        .map(row => [row.id, row])
-    ).values(),
-  ];
+function invalidateGeneration(ref) {
+  ref.current += 1;
 }
 
-function mergeMessages(previous, incoming) {
-  return mergeRows(
-    previous,
-    incoming
-  ).sort(
-    (a, b) => Number(a.seq) - Number(b.seq)
+function isAccessError(error) {
+  return [401, 403, 404].includes(
+    Number(error?.status)
   );
 }
 
-export default function ChatsPage() {
-  const [params, setParams] =
-    useSearchParams();
+function isControlError(error) {
+  return (
+    error?.errors?.[0]?.message ===
+    'control_ai_active'
+  );
+}
 
-  const endpoint =
-    params.get('endpoint_id') || '';
+function apiError(error) {
+  const reason = error?.errors?.[0]?.message;
 
-  const selectedId =
-    params.get('conversation_id') || '';
+  const reasons = {
+    control_ai_active:
+      HUMAN_MODE_REQUIRED,
 
-  const { Notice, showNotice } =
-    useNotice();
+    ai_disabled:
+      'AI is disabled for this channel.',
 
-  const [rows, setRows] =
-    useState([]);
+    ai_entitlement:
+      'AI is not available under your current plan or usage allowance.',
 
-  const [channel, setChannel] =
-    useState('all');
+    daily_token_limit:
+      'Your daily AI token limit has been reached.',
 
-  const [search, setSearch] =
-    useState('');
+    provider_unavailable:
+      'The AI provider is temporarily unavailable.',
 
-  const [nextCursor, setNextCursor] =
-    useState(null);
+    endpoint_unavailable:
+      'This channel endpoint is currently unavailable.',
 
-  const [loading, setLoading] =
-    useState(true);
+    channel_unavailable:
+      'This channel is currently unavailable.',
 
-  const [loadingMore, setLoadingMore] =
+    conversation_closed:
+      'This conversation is closed. Reopen it before replying.',
+
+    not_entitled:
+      'Messaging is not available on your current plan.',
+
+    window_closed:
+      'The WhatsApp 24-hour messaging window is closed. An approved template is required.',
+
+    consent_required:
+      'This customer has opted out of messages.',
+
+    handover_not_waiting:
+      'This request is no longer waiting. Refresh the conversation.',
+
+    handover_already_accepted:
+      'A team member already accepted this request.',
+
+    invalid_text:
+      'Enter a valid message.',
+  };
+
+  if (
+    error?.code === 'CONVERSATION_409_VERSION'
+  ) {
+    return (
+      'The conversation has changed. ' +
+      'Please retry after refreshing its latest status.'
+    );
+  }
+
+  if (
+    error?.code === 'CONVERSATION_503_AI'
+  ) {
+    return (
+      'AI is currently unavailable. ' +
+      'Please try again later.'
+    );
+  }
+
+  return (
+    reasons[reason] ||
+    error?.message ||
+    reason ||
+    'Unable to complete the request.'
+  );
+}
+
+/*
+ * Advisory messages never control AI/Human mode.
+ * Only explicit backend conversation state does.
+ */
+
+function getAssistantWarning(messages) {
+  const latestAssistant = [...messages]
+    .reverse()
+    .find(
+      message =>
+        message.role === 'assistant'
+    );
+
+  const code = latestAssistant?.error_code;
+
+  if (!code) return '';
+
+  const warnings = {
+    daily_token_limit:
+      'Daily AI token limit reached. Check your usage allowance.',
+
+    provider_unavailable:
+      'The AI provider is temporarily unavailable.',
+
+    ai_entitlement:
+      'AI usage is not available under the current plan.',
+
+    ai_disabled:
+      'AI is currently disabled for this channel.',
+
+    token_limit:
+      'The AI token limit has been reached.',
+
+    credits_exhausted:
+      'Available AI credits have been exhausted.',
+  };
+
+  return (
+    warnings[code] ||
+    'AI encountered an issue while processing a message.'
+  );
+}
+
+function sanitizeListRow(row) {
+  if (!row) return row;
+
+  return {
+    ...row,
+
+    customer: row.customer
+      ? {
+          id: row.customer.id,
+
+          display_name:
+            row.customer.display_name,
+
+          phone_masked:
+            row.customer.phone_masked,
+        }
+      : null,
+  };
+}
+
+function mergeListRow(previous, incoming) {
+  if (!previous) return incoming;
+
+  if (!incoming) return previous;
+
+  const staleControl =
+    Number(previous.control_version) >
+    Number(incoming.control_version);
+
+  return {
+    ...previous,
+    ...incoming,
+
+    ...(staleControl
+      ? {
+          control_mode:
+            previous.control_mode,
+
+          control_version:
+            previous.control_version,
+
+          status:
+            previous.status,
+        }
+      : {}),
+  };
+}
+
+const DELIVERY_RANK = {
+  queued: 0,
+  sending: 1,
+  accepted: 2,
+  sent: 3,
+  failed: 4,
+  unknown: 4,
+  delivered: 5,
+  read: 6,
+};
+
+function mergeMessages(previous, incoming) {
+  const map = new Map(
+    previous.map(message => [
+      message.id,
+      message,
+    ])
+  );
+
+  incoming.forEach(message => {
+    if (!message?.id) return;
+
+    const old = map.get(message.id);
+
+    const oldRank =
+      DELIVERY_RANK[old?.delivery_state];
+
+    const newRank =
+      DELIVERY_RANK[message.delivery_state];
+
+    const preserveDelivery =
+      oldRank !== undefined &&
+      (
+        newRank === undefined ||
+        oldRank > newRank
+      );
+
+    map.set(message.id, {
+      ...old,
+      ...message,
+
+      delivery_state: preserveDelivery
+        ? old.delivery_state
+        : message.delivery_state,
+    });
+  });
+
+  return [...map.values()].sort(
+    (a, b) =>
+      Number(a.seq) - Number(b.seq)
+  );
+}
+
+function savePdf(blob, conversationId) {
+  const url = URL.createObjectURL(blob);
+
+  const anchor =
+    document.createElement('a');
+
+  anchor.href = url;
+
+  anchor.download =
+    `conversation-${conversationId}.pdf`;
+
+  document.body.appendChild(anchor);
+
+  anchor.click();
+
+  anchor.remove();
+
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 30000);
+}
+
+/* ==========================================
+   STAFF TYPING
+
+   STRICT HUMAN MODE ONLY
+========================================== */
+
+function useStaffTyping(
+  conversationId,
+  enabled,
+  onControlRejected
+) {
+  const handlers = useRef({
+    change: () => {},
+    stop: () => {},
+  });
+
+  useEffect(() => {
+    if (!conversationId || !enabled) {
+      handlers.current = {
+        change: () => {},
+        stop: () => {},
+      };
+
+      return undefined;
+    }
+
+    let alive = true;
+    let active = false;
+    let rejected = false;
+
+    let lastInput = 0;
+
+    let debounceTimer;
+    let heartbeatTimer;
+    let idleTimer;
+
+    let rateLimitedUntil = 0;
+
+    let queue = Promise.resolve();
+
+    function clearTimers() {
+      clearTimeout(debounceTimer);
+      clearTimeout(idleTimer);
+      clearInterval(heartbeatTimer);
+    }
+
+    function sendTyping(value) {
+      queue = queue.then(async () => {
+        if (
+          value &&
+          (!alive || !active || rejected)
+        ) {
+          return;
+        }
+
+        if (
+          value &&
+          Date.now() < rateLimitedUntil
+        ) {
+          return;
+        }
+
+        try {
+          await api.typing(
+            conversationId,
+            value
+          );
+        } catch (error) {
+          if (isControlError(error)) {
+            clearTimers();
+
+            active = false;
+
+            if (
+              alive &&
+              value &&
+              !rejected
+            ) {
+              rejected = true;
+
+              onControlRejected();
+            }
+
+            return;
+          }
+
+          if (
+            Number(error?.status) === 429
+          ) {
+            rateLimitedUntil =
+              Date.now() + 10000;
+          }
+
+          /*
+           * Temporary typing errors should
+           * not flood the global toast system.
+           */
+        }
+      });
+    }
+
+    function stop() {
+      clearTimers();
+
+      if (active) {
+        active = false;
+
+        sendTyping(false);
+      }
+    }
+
+    function change(value) {
+      if (!alive || rejected) return;
+
+      if (!value.trim()) {
+        stop();
+        return;
+      }
+
+      lastInput = Date.now();
+
+      clearTimeout(idleTimer);
+
+      idleTimer = setTimeout(
+        stop,
+        4000
+      );
+
+      if (active) return;
+
+      clearTimeout(debounceTimer);
+
+      debounceTimer = setTimeout(() => {
+        if (
+          !alive ||
+          active ||
+          rejected
+        ) {
+          return;
+        }
+
+        active = true;
+
+        sendTyping(true);
+
+        heartbeatTimer = setInterval(() => {
+          if (
+            Date.now() - lastInput > 4000
+          ) {
+            stop();
+            return;
+          }
+
+          sendTyping(true);
+        }, 3000);
+      }, 300);
+    }
+
+    function handleVisibility() {
+      if (
+        document.visibilityState !==
+        'visible'
+      ) {
+        stop();
+      }
+    }
+
+    handlers.current = {
+      change,
+      stop,
+    };
+
+    window.addEventListener(
+      'blur',
+      stop
+    );
+
+    document.addEventListener(
+      'visibilitychange',
+      handleVisibility
+    );
+
+    return () => {
+      alive = false;
+
+      stop();
+
+      window.removeEventListener(
+        'blur',
+        stop
+      );
+
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibility
+      );
+    };
+  }, [
+    conversationId,
+    enabled,
+    onControlRejected,
+  ]);
+
+  const change = useCallback(value => {
+    handlers.current.change(value);
+  }, []);
+
+  const stop = useCallback(() => {
+    handlers.current.stop();
+  }, []);
+
+  return {
+    change,
+    stop,
+  };
+}
+
+/* ==========================================
+   MESSAGE DELIVERY INDICATOR
+========================================== */
+
+function DeliveryStatus({ state }) {
+  if (!state) return null;
+
+  const states = {
+    queued: {
+      Icon: Clock,
+      label: 'Queued',
+    },
+
+    sending: {
+      Icon: Clock,
+      label: 'Sending',
+    },
+
+    accepted: {
+      Icon: Check,
+      label: 'Accepted',
+    },
+
+    sent: {
+      Icon: Check,
+      label: 'Sent',
+    },
+
+    delivered: {
+      Icon: CheckCheck,
+      label: 'Delivered',
+    },
+
+    read: {
+      Icon: CheckCheck,
+      label: 'Read',
+    },
+
+    failed: {
+      Icon: AlertCircle,
+      label: 'Failed',
+    },
+
+    unknown: {
+      Icon: AlertCircle,
+      label: 'Delivery not confirmed',
+    },
+  };
+
+  const item = states[state];
+
+  if (!item) return null;
+
+  const Icon = item.Icon;
+
+  return (
+    <span
+      className={`si-delivery ${state}`}
+      title={item.label}
+      aria-label={item.label}
+    >
+      <Icon size={14} />
+    </span>
+  );
+}
+
+/* ==========================================
+   ADVANCED FILTER DROPDOWN
+========================================== */
+
+function InboxFilters({
+  filters,
+  onChange,
+  onReset,
+}) {
+  const [open, setOpen] =
     useState(false);
 
-  const [listError, setListError] =
-    useState('');
+  const wrapperRef = useRef(null);
+
+  const count = [
+    filters.status,
+    filters.controlMode,
+    filters.assigned,
+    filters.unread,
+  ].filter(Boolean).length;
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    function outsideClick(event) {
+      if (
+        !wrapperRef.current?.contains(
+          event.target
+        )
+      ) {
+        setOpen(false);
+      }
+    }
+
+    function handleEscape(event) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener(
+      'pointerdown',
+      outsideClick
+    );
+
+    document.addEventListener(
+      'keydown',
+      handleEscape
+    );
+
+    return () => {
+      document.removeEventListener(
+        'pointerdown',
+        outsideClick
+      );
+
+      document.removeEventListener(
+        'keydown',
+        handleEscape
+      );
+    };
+  }, [open]);
+
+  return (
+    <div
+      className="si-filter-wrapper"
+      ref={wrapperRef}
+    >
+      <button
+        type="button"
+        className={`si-filter-trigger ${
+          open || count
+            ? 'active'
+            : ''
+        }`}
+        aria-label="Conversation filters"
+        aria-expanded={open}
+        title="Filters"
+        onClick={() =>
+          setOpen(previous => !previous)
+        }
+      >
+        <SlidersHorizontal size={17} />
+
+        {count > 0 && (
+          <span className="si-filter-count">
+            {count}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div className="si-filter-dropdown">
+          <div className="si-filter-heading">
+            <strong>Filters</strong>
+
+            <button
+              type="button"
+              aria-label="Close filters"
+              onClick={() => setOpen(false)}
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <label>
+            Conversation status
+
+            <select
+              value={filters.status}
+              onChange={event =>
+                onChange(
+                  'status',
+                  event.target.value
+                )
+              }
+            >
+              <option value="">
+                All statuses
+              </option>
+
+              <option value="active">
+                Active
+              </option>
+
+              <option value="closed">
+                Closed
+              </option>
+            </select>
+          </label>
+
+          <label>
+            Control mode
+
+            <select
+              value={filters.controlMode}
+              onChange={event =>
+                onChange(
+                  'controlMode',
+                  event.target.value
+                )
+              }
+            >
+              <option value="">
+                All control modes
+              </option>
+
+              <option value="ai_active">
+                AI active
+              </option>
+
+              <option value="human_active">
+                Human active
+              </option>
+
+              <option value="awaiting_human">
+                Awaiting human
+              </option>
+
+              <option value="ai_paused">
+                AI paused
+              </option>
+            </select>
+          </label>
+
+          <label>
+            Assignment
+
+            <select
+              value={filters.assigned}
+              onChange={event =>
+                onChange(
+                  'assigned',
+                  event.target.value
+                )
+              }
+            >
+              <option value="">
+                All assignments
+              </option>
+
+              <option value="me">
+                Assigned to me
+              </option>
+
+              <option value="none">
+                Unassigned
+              </option>
+            </select>
+          </label>
+
+          <label className="si-unread-filter">
+            <input
+              type="checkbox"
+              checked={filters.unread}
+              onChange={event =>
+                onChange(
+                  'unread',
+                  event.target.checked
+                )
+              }
+            />
+
+            Unread only
+          </label>
+
+          <div className="si-filter-footer">
+            <button
+              type="button"
+              className="si-reset-filters"
+              onClick={onReset}
+            >
+              Reset filters
+            </button>
+
+            <button
+              type="button"
+              className="si-filter-done"
+              onClick={() => setOpen(false)}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==========================================
+   SELECTED CONVERSATION PANEL
+========================================== */
+
+function ConversationPanel({
+  conversationId,
+  listRow,
+  canManage,
+  canClaim,
+  userId,
+  onBack,
+  onUpdate,
+  onRefreshList,
+  onDeleted,
+}) {
+  const { Notice, showNotice } =
+    useNotice();
 
   const [detail, setDetail] =
     useState(null);
@@ -134,8 +942,11 @@ export default function ChatsPage() {
   const [messages, setMessages] =
     useState([]);
 
-  const [detailLoading, setDetailLoading] =
-    useState(false);
+  const [handoverEvents, setHandoverEvents] =
+    useState([]);
+
+  const [loading, setLoading] =
+    useState(true);
 
   const [detailError, setDetailError] =
     useState('');
@@ -149,639 +960,3060 @@ export default function ChatsPage() {
   const [draft, setDraft] =
     useState('');
 
-  const [sending, setSending] =
+  const [sendError, setSendError] =
+    useState('');
+
+  const [busy, setBusy] =
+    useState('');
+
+  const [menuOpen, setMenuOpen] =
     useState(false);
 
-  const [sendError, setSendError] =
+  const [confirmation, setConfirmation] =
+    useState(null);
+
+  const [confirmError, setConfirmError] =
+    useState('');
+
+  const [accessBlocked, setAccessBlocked] =
+    useState(false);
+
+  const [controlRejected, setControlRejected] =
+    useState(false);
+
+  const menuRef = useRef(null);
+
+  const menuButtonRef = useRef(null);
+
+  const scrollRef = useRef(null);
+
+  const detailRef = useRef(null);
+
+  const messagesRef = useRef([]);
+
+  const mountedRef = useRef(false);
+
+  const operationLock = useRef(false);
+
+  const mutationVersion = useRef(0);
+
+  const lastReadRef = useRef(0);
+
+  const readingRef = useRef(false);
+
+  const olderLock = useRef(false);
+
+  const stickToBottom = useRef(true);
+
+  const restoreScroll = useRef(null);
+
+  const requestKey = useRef(null);
+
+  const resendKeys = useRef(new Map());
+
+  const refreshRef = useRef(() => {});
+
+  const blockedRef = useRef(false);
+
+  const controlRejectedRef = useRef(false);
+
+  const noticeRef = useRef(showNotice);
+
+  useEffect(() => {
+    noticeRef.current = showNotice;
+  }, [showNotice]);
+
+  /* ========================================
+     AUTHORITATIVE CONTROL STATE
+  ======================================== */
+
+  const selectedDetail =
+    detail?.id === conversationId
+      ? detail
+      : null;
+
+  const current =
+    selectedDetail || listRow;
+
+  const mode =
+    selectedDetail?.control_mode;
+
+  const isAI =
+    mode === 'ai_active';
+
+  const isHuman =
+    mode === 'human_active';
+
+  const isClosed =
+    selectedDetail?.status === 'closed';
+
+  /*
+   * IMPORTANT:
+   *
+   * Composer is permitted ONLY when the
+   * backend confirms human_active.
+   *
+   * ai_active      => disabled
+   * ai_paused      => disabled
+   * awaiting_human => disabled
+   */
+
+  const canReply =
+    Boolean(selectedDetail) &&
+    selectedDetail.status === 'active' &&
+    isHuman &&
+    !accessBlocked &&
+    !controlRejected;
+
+  const fullPhone =
+    selectedDetail?.customer?.phone_e164;
+
+  const customerEmail =
+    selectedDetail?.customer?.email;
+
+  const markerGroups = useMemo(
+    () => groupHandoverEvents(
+      handoverEvents,
+      messages
+    ),
+    [handoverEvents, messages]
+  );
+
+  const assistantWarning = useMemo(
+    () => getAssistantWarning(messages),
+    [messages]
+  );
+
+  const handleControlRejected = useCallback(
+    () => {
+      if (!mountedRef.current) return;
+
+      if (!controlRejectedRef.current) {
+        noticeRef.current(
+          HUMAN_MODE_REQUIRED,
+          'warning'
+        );
+      }
+
+      controlRejectedRef.current = true;
+
+      setControlRejected(true);
+
+      setSendError(
+        HUMAN_MODE_REQUIRED
+      );
+
+      refreshRef.current();
+    },
+    []
+  );
+
+  const {
+    change: changeTyping,
+    stop: stopTyping,
+  } = useStaffTyping(
+    conversationId,
+    canReply && !busy,
+    handleControlRejected
+  );
+
+  /* ========================================
+     FULL DETAIL RESPONSE
+  ======================================== */
+
+  const applyFullDetail = useCallback(
+    incoming => {
+      if (
+        incoming?.id !== conversationId
+      ) {
+        throw new Error(
+          'Unexpected conversation detail.'
+        );
+      }
+
+      const previous =
+        detailRef.current;
+
+      /*
+       * Reject stale control metadata.
+       * Customer details still come from
+       * the authenticated GET response.
+       */
+
+      const staleControl =
+        previous?.id === conversationId &&
+        Number(previous.control_version) >
+          Number(incoming.control_version);
+
+      const next = {
+        ...incoming,
+
+        ...(staleControl
+          ? {
+              control_mode:
+                previous.control_mode,
+
+              control_version:
+                previous.control_version,
+
+              status:
+                previous.status,
+            }
+          : {}),
+      };
+
+      detailRef.current = next;
+
+      setDetail(next);
+
+      lastReadRef.current = Math.max(
+        lastReadRef.current,
+
+        Number(next.last_read_seq) || 0
+      );
+
+      if (!staleControl) {
+        controlRejectedRef.current =
+          false;
+
+        setControlRejected(false);
+      }
+
+      onUpdate(next);
+    },
+    [conversationId, onUpdate]
+  );
+
+  /* ========================================
+     ACTION RESPONSE
+
+     Preserve full contact information.
+  ======================================== */
+
+  const applyActionDetail = useCallback(
+    incoming => {
+      if (
+        incoming?.id !== conversationId
+      ) {
+        return;
+      }
+
+      const {
+        customer,
+        ...metadata
+      } = incoming;
+
+      const previous =
+        detailRef.current;
+
+      if (
+        previous?.id === conversationId &&
+        Number(metadata.control_version) >=
+          Number(previous.control_version)
+      ) {
+        const next = {
+          ...previous,
+          ...metadata,
+
+          customer:
+            customer === null
+              ? null
+              : customer?.id &&
+                customer.id !==
+                  previous.customer?.id
+                ? null
+                : previous.customer,
+        };
+
+        detailRef.current = next;
+
+        setDetail(next);
+
+        controlRejectedRef.current =
+          false;
+
+        setControlRejected(false);
+      }
+
+      onUpdate(incoming);
+    },
+    [conversationId, onUpdate]
+  );
+
+  const clearRestrictedData = useCallback(
+    () => {
+      blockedRef.current = true;
+
+      detailRef.current = null;
+
+      messagesRef.current = [];
+
+      setDetail(null);
+
+      setMessages([]);
+      setHandoverEvents([]);
+
+      setDraft('');
+
+      setMenuOpen(false);
+
+      setConfirmation(null);
+
+      setAccessBlocked(true);
+    },
+    []
+  );
+
+  /* ========================================
+     POLL DETAIL AND MESSAGES
+  ======================================== */
+
+  useEffect(() => {
+    let alive = true;
+    let running = false;
+    let rerun = false;
+    let initial = true;
+    let timer;
+
+    const controller =
+      new AbortController();
+
+    mountedRef.current = true;
+
+    async function poll() {
+      if (!alive) return;
+
+      clearTimeout(timer);
+
+      if (running) {
+        rerun = true;
+        return;
+      }
+
+      if (operationLock.current) {
+        timer = setTimeout(
+          poll,
+          500
+        );
+
+        return;
+      }
+
+      if (blockedRef.current) {
+        return;
+      }
+
+      running = true;
+
+      const version =
+        mutationVersion.current;
+
+      let interval =
+        document.visibilityState ===
+        'visible'
+          ? DETAIL_INTERVAL
+          : HIDDEN_INTERVAL;
+
+      const valid = () =>
+        alive &&
+        !blockedRef.current &&
+        version === mutationVersion.current;
+
+      try {
+        const header = await api.get(
+          conversationId,
+          controller.signal
+        );
+
+        if (!valid()) return;
+
+        applyFullDetail(
+          header?.conversation || header
+        );
+
+        const latestSeq = Math.max(
+          0,
+
+          ...messagesRef.current.map(
+            message =>
+              Number(message.seq) || 0
+          )
+        );
+
+        const pending =
+          messagesRef.current.some(
+            message =>
+              message.direction ===
+                'outbound' &&
+              [
+                'queued',
+                'sending',
+                'accepted',
+                'sent',
+                'delivered',
+              ].includes(
+                message.delivery_state
+              )
+          );
+
+        const data = await api.messages(
+          conversationId,
+          {
+            after_seq:
+              latestSeq || undefined,
+
+            limit:
+              MESSAGE_LIMIT,
+
+            signal:
+              controller.signal,
+          }
+        );
+
+        if (!valid()) return;
+
+        setHandoverEvents(
+          Array.isArray(data.handover_events)
+            ? data.handover_events
+            : []
+        );
+
+        let incoming = getItems(data);
+
+        if (initial) {
+          setOlderAvailable(
+            data.has_more === true
+          );
+
+          initial = false;
+        } else if (
+          latestSeq &&
+          pending
+        ) {
+          try {
+            const latest =
+              await api.messages(
+                conversationId,
+                {
+                  limit: MESSAGE_LIMIT,
+
+                  signal:
+                    controller.signal,
+                }
+              );
+
+            if (!valid()) return;
+
+            incoming = mergeMessages(
+              incoming,
+              getItems(latest)
+            );
+          } catch (error) {
+            if (isAccessError(error)) {
+              throw error;
+            }
+          }
+        }
+
+        if (!valid()) return;
+
+        const merged = mergeMessages(
+          messagesRef.current,
+          incoming
+        );
+
+        messagesRef.current = merged;
+
+        setMessages(merged);
+
+        setDetailError('');
+
+        if (
+          latestSeq &&
+          data.has_more === true
+        ) {
+          interval = 0;
+        }
+      } catch (error) {
+        if (!valid()) return;
+
+        if (isAccessError(error)) {
+          clearRestrictedData();
+        }
+
+        setDetailError(
+          apiError(error)
+        );
+
+        interval = 10000;
+      } finally {
+        running = false;
+
+        if (alive) {
+          setLoading(false);
+
+          if (!blockedRef.current) {
+            timer = setTimeout(
+              poll,
+
+              rerun
+                ? 0
+                : interval
+            );
+
+            rerun = false;
+          }
+        }
+      }
+    }
+
+    function wake() {
+      clearTimeout(timer);
+
+      if (running) {
+        rerun = true;
+      } else {
+        poll();
+      }
+    }
+
+    function handleVisibility() {
+      if (
+        document.visibilityState ===
+        'visible'
+      ) {
+        wake();
+      }
+    }
+
+    refreshRef.current = wake;
+
+    poll();
+
+    window.addEventListener(
+      'focus',
+      wake
+    );
+
+    window.addEventListener(
+      'online',
+      wake
+    );
+
+    document.addEventListener(
+      'visibilitychange',
+      handleVisibility
+    );
+
+    return () => {
+      alive = false;
+
+      mountedRef.current = false;
+
+      controller.abort();
+
+      clearTimeout(timer);
+
+      window.removeEventListener(
+        'focus',
+        wake
+      );
+
+      window.removeEventListener(
+        'online',
+        wake
+      );
+
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibility
+      );
+    };
+  }, [
+    conversationId,
+    applyFullDetail,
+    clearRestrictedData,
+  ]);
+
+  /* ========================================
+     THREE DOT MENU
+  ======================================== */
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+
+    function outsideClick(event) {
+      if (
+        !menuRef.current?.contains(
+          event.target
+        )
+      ) {
+        setMenuOpen(false);
+      }
+    }
+
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+
+        menuButtonRef.current?.focus();
+      }
+    }
+
+    document.addEventListener(
+      'pointerdown',
+      outsideClick
+    );
+
+    document.addEventListener(
+      'keydown',
+      onKeyDown
+    );
+
+    return () => {
+      document.removeEventListener(
+        'pointerdown',
+        outsideClick
+      );
+
+      document.removeEventListener(
+        'keydown',
+        onKeyDown
+      );
+    };
+  }, [menuOpen]);
+
+  /* ========================================
+     READ STATUS
+  ======================================== */
+
+  const markVisibleRead = useCallback(
+    async () => {
+      if (
+        !messages.length ||
+        blockedRef.current ||
+        operationLock.current ||
+        readingRef.current ||
+        !stickToBottom.current ||
+        document.visibilityState !==
+          'visible'
+      ) {
+        return;
+      }
+
+      const element =
+        scrollRef.current;
+
+      if (
+        !element ||
+        element.scrollHeight -
+          element.scrollTop -
+          element.clientHeight > 60
+      ) {
+        return;
+      }
+
+      const maxSeq = Math.max(
+        ...messages.map(
+          message =>
+            Number(message.seq) || 0
+        )
+      );
+
+      if (
+        maxSeq <= lastReadRef.current
+      ) {
+        return;
+      }
+
+      readingRef.current = true;
+
+      const version =
+        mutationVersion.current;
+
+      try {
+        const result = await api.markRead(
+          conversationId,
+          maxSeq
+        );
+
+        if (
+          !mountedRef.current ||
+          blockedRef.current ||
+          version !== mutationVersion.current
+        ) {
+          return;
+        }
+
+        const updated =
+          result?.conversation;
+
+        if (
+          updated?.id === conversationId
+        ) {
+          lastReadRef.current = Math.max(
+            lastReadRef.current,
+
+            Number(updated.last_read_seq) || 0
+          );
+
+          onUpdate(updated);
+
+          if (
+            detailRef.current?.id ===
+            conversationId
+          ) {
+            const next = {
+              ...detailRef.current,
+
+              unread_count:
+                updated.unread_count,
+
+              last_read_seq:
+                updated.last_read_seq,
+            };
+
+            detailRef.current = next;
+
+            setDetail(next);
+          }
+        }
+      } catch (error) {
+        if (
+          mountedRef.current &&
+          isAccessError(error)
+        ) {
+          clearRestrictedData();
+
+          setDetailError(
+            apiError(error)
+          );
+        }
+      } finally {
+        readingRef.current = false;
+      }
+    },
+    [
+      conversationId,
+      messages,
+      onUpdate,
+      clearRestrictedData,
+    ]
+  );
+
+  useLayoutEffect(() => {
+    const element =
+      scrollRef.current;
+
+    if (!element) return;
+
+    if (restoreScroll.current) {
+      const previous =
+        restoreScroll.current;
+
+      element.scrollTop =
+        element.scrollHeight -
+        previous.height +
+        previous.top;
+
+      restoreScroll.current = null;
+    } else if (
+      stickToBottom.current
+    ) {
+      element.scrollTop =
+        element.scrollHeight;
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    markVisibleRead();
+  }, [markVisibleRead]);
+
+  useEffect(() => {
+    function onVisible() {
+      markVisibleRead();
+    }
+
+    window.addEventListener(
+      'focus',
+      onVisible
+    );
+
+    document.addEventListener(
+      'visibilitychange',
+      onVisible
+    );
+
+    return () => {
+      window.removeEventListener(
+        'focus',
+        onVisible
+      );
+
+      document.removeEventListener(
+        'visibilitychange',
+        onVisible
+      );
+    };
+  }, [markVisibleRead]);
+
+  /* ========================================
+     LOAD OLDER MESSAGES
+  ======================================== */
+
+  async function loadOlder() {
+    if (
+      olderLock.current ||
+      !messages.length ||
+      !olderAvailable ||
+      accessBlocked
+    ) {
+      return;
+    }
+
+    olderLock.current = true;
+
+    setLoadingOlder(true);
+
+    const version =
+      mutationVersion.current;
+
+    try {
+      const smallestSeq = Math.min(
+        ...messages.map(
+          message =>
+            Number(message.seq)
+        )
+      );
+
+      const data = await api.messages(
+        conversationId,
+        {
+          before_seq: smallestSeq,
+          limit: MESSAGE_LIMIT,
+        }
+      );
+
+      if (
+        !mountedRef.current ||
+        blockedRef.current ||
+        version !== mutationVersion.current
+      ) {
+        return;
+      }
+
+      const element =
+        scrollRef.current;
+
+      if (element) {
+        restoreScroll.current = {
+          height:
+            element.scrollHeight,
+
+          top:
+            element.scrollTop,
+        };
+
+        stickToBottom.current = false;
+      }
+
+      const merged = mergeMessages(
+        messagesRef.current,
+        getItems(data)
+      );
+
+      messagesRef.current = merged;
+
+      setMessages(merged);
+
+      setOlderAvailable(
+        data.has_more === true
+      );
+    } catch (error) {
+      if (!mountedRef.current) return;
+
+      if (isAccessError(error)) {
+        clearRestrictedData();
+      }
+
+      showNotice(
+        apiError(error),
+        'error'
+      );
+    } finally {
+      olderLock.current = false;
+
+      if (mountedRef.current) {
+        setLoadingOlder(false);
+      }
+    }
+  }
+
+  /* ========================================
+     CHECK LATEST HUMAN CONTROL
+  ======================================== */
+
+  function hasHumanControl() {
+    const latest =
+      detailRef.current;
+
+    return (
+      latest?.id === conversationId &&
+      latest.status === 'active' &&
+      latest.control_mode === 'human_active' &&
+      !blockedRef.current &&
+      !controlRejectedRef.current
+    );
+  }
+
+  /* ========================================
+     SERIALIZED ACTIONS
+  ======================================== */
+
+  async function runOperation(
+    name,
+    operation,
+    {
+      refresh = true,
+      modal = false,
+    } = {}
+  ) {
+    if (
+      operationLock.current ||
+      blockedRef.current
+    ) {
+      return false;
+    }
+
+    operationLock.current = true;
+
+    invalidateGeneration(
+      mutationVersion
+    );
+
+    setBusy(name);
+
+    setConfirmError('');
+
+    stopTyping();
+
+    try {
+      await operation();
+
+      if (mountedRef.current) {
+        setConfirmation(null);
+      }
+
+      return true;
+    } catch (error) {
+      if (!mountedRef.current) {
+        return false;
+      }
+
+      const message =
+        apiError(error);
+
+      if (isControlError(error)) {
+        handleControlRejected();
+      }
+
+      if (
+        [401, 404].includes(
+          Number(error?.status)
+        )
+      ) {
+        clearRestrictedData();
+
+        setDetailError(message);
+      }
+
+      if (modal) {
+        setConfirmError(message);
+      }
+
+      if (name === 'send') {
+        setSendError(message);
+      }
+
+      if (
+        error?.code ===
+        'CONVERSATION_409_VERSION' ||
+
+        (
+          name === 'accept' &&
+          Number(error?.status) === 409
+        )
+      ) {
+        setConfirmation(null);
+        onRefreshList();
+      }
+
+      if (!isControlError(error)) {
+        showNotice(
+          message,
+          'error'
+        );
+      }
+
+      return false;
+    } finally {
+      operationLock.current = false;
+
+      if (mountedRef.current) {
+        setBusy('');
+
+        if (
+          refresh &&
+          !blockedRef.current
+        ) {
+          refreshRef.current();
+        }
+      }
+    }
+  }
+
+  /* ========================================
+     SEND MESSAGE
+
+     NO AUTOMATIC HUMAN TAKEOVER
+  ======================================== */
+
+  async function send(event) {
+    event.preventDefault();
+
+    if (!hasHumanControl()) {
+      setSendError(
+        HUMAN_MODE_REQUIRED
+      );
+
+      showNotice(
+        HUMAN_MODE_REQUIRED,
+        'warning'
+      );
+
+      return;
+    }
+
+    const text = draft.trim();
+
+    if (
+      !text ||
+      text.length > 4096 ||
+      operationLock.current
+    ) {
+      return;
+    }
+
+    setSendError('');
+
+    if (
+      requestKey.current?.text !== text
+    ) {
+      requestKey.current = {
+        text,
+
+        id:
+          crypto.randomUUID(),
+      };
+    }
+
+    await runOperation(
+      'send',
+      async () => {
+        /*
+         * Check the authoritative state again
+         * immediately before the POST request.
+         */
+
+        if (!hasHumanControl()) {
+          throw new Error(
+            HUMAN_MODE_REQUIRED
+          );
+        }
+
+        let result;
+
+        try {
+          result =
+            await api.sendMessage(
+              conversationId,
+              {
+                client_message_id:
+                  requestKey.current.id,
+
+                text,
+              }
+            );
+        } catch (error) {
+          if (
+            error?.code ===
+            'CONVERSATION_409_IDEMPOTENCY'
+          ) {
+            requestKey.current = null;
+          }
+
+          throw error;
+        }
+
+        if (!mountedRef.current) return;
+
+        const message =
+          result?.message;
+
+        if (message?.id) {
+          const merged =
+            mergeMessages(
+              messagesRef.current,
+              [message]
+            );
+
+          messagesRef.current = merged;
+
+          setMessages(merged);
+        }
+
+        requestKey.current = null;
+
+        setDraft('');
+
+        stickToBottom.current = true;
+
+        /*
+         * Do NOT change control_mode here.
+         * Sending a message never changes mode.
+         */
+
+        showNotice(
+          'Message accepted.',
+          'success'
+        );
+
+        onRefreshList();
+      }
+    );
+  }
+
+  /* ========================================
+     EXPLICIT AI / HUMAN CONTROL
+  ======================================== */
+
+  async function switchControl(target) {
+    const latest =
+      detailRef.current;
+
+    if (
+      !latest ||
+      latest.id !== conversationId ||
+      latest.status !== 'active' ||
+      !Number.isInteger(
+        latest.control_version
+      )
+    ) {
+      return;
+    }
+
+    if (
+      target === 'accept' &&
+      latest.control_mode !== 'awaiting_human'
+    ) {
+      setConfirmation(null);
+
+      showNotice(
+        'This request is no longer waiting.',
+        'warning'
+      );
+
+      refreshRef.current();
+      onRefreshList();
+
+      return;
+    }
+
+    const expectedMode =
+      target === 'ai'
+        ? 'ai_active'
+        : 'human_active';
+
+    if (
+      latest.control_mode === expectedMode
+    ) {
+      setConfirmation(null);
+      return;
+    }
+
+    await runOperation(
+      target,
+      async () => {
+        const result =
+          target === 'ai'
+            ? await api.returnToAI(
+                conversationId,
+
+                latest.control_version
+              )
+            : target === 'accept'
+              ? await api.accept(
+                  conversationId,
+                  latest.control_version
+                )
+              : await api.takeover(
+                  conversationId,
+                  latest.control_version
+                );
+
+        if (!mountedRef.current) return;
+
+        const updated =
+          result?.conversation;
+
+        if (
+          updated?.id !== conversationId ||
+          updated.control_mode !==
+            expectedMode
+        ) {
+          throw new Error(
+            'The server did not confirm the requested control mode.'
+          );
+        }
+
+        /*
+         * Update mode ONLY from the
+         * successful backend response.
+         */
+
+        applyActionDetail(updated);
+
+        setSendError('');
+
+        setControlRejected(false);
+
+        controlRejectedRef.current =
+          false;
+
+        showNotice(
+          target === 'ai'
+            ? 'AI is now handling this conversation.'
+            : target === 'accept'
+              ? 'Handover accepted. You can now reply.'
+              : 'Human mode enabled. You can now reply.',
+
+          'success'
+        );
+
+        const inFlight =
+          Number(
+            result.in_flight_messages
+          ) || 0;
+
+        if (inFlight > 0) {
+          showNotice(
+            `${inFlight} message(s) were already in flight and could not be stopped.`,
+
+            'warning'
+          );
+        }
+
+        onRefreshList();
+      },
+      {
+        modal: true,
+      }
+    );
+  }
+
+  /* ========================================
+     DOWNLOAD CHAT
+  ======================================== */
+
+  async function assignConversation(targetId) {
+    const latest =
+      detailRef.current;
+
+    if (
+      !latest ||
+      latest.id !== conversationId ||
+      latest.status !== 'active'
+    ) {
+      return;
+    }
+
+    if (
+      !canManage &&
+      !(
+        canClaim &&
+        !latest.assigned_user_id &&
+        targetId === userId
+      )
+    ) {
+      setConfirmError(
+        'You cannot make this assignment.'
+      );
+
+      return;
+    }
+
+    await runOperation(
+      'assign',
+
+      async () => {
+        const result =
+          await api.assign(
+            conversationId,
+            targetId || null
+          );
+
+        if (!mountedRef.current) return;
+
+        const updated =
+          result?.conversation;
+
+        if (
+          updated?.id !== conversationId ||
+          (updated.assigned_user_id || null) !==
+            (targetId || null)
+        ) {
+          throw new Error(
+            'Assignment was not confirmed. Refresh the conversation.'
+          );
+        }
+
+        applyActionDetail(updated);
+
+        showNotice(
+          'Assignment updated.',
+          'success'
+        );
+
+        onRefreshList();
+      },
+
+      { modal: true }
+    );
+  }
+
+  async function downloadChat() {
+    setMenuOpen(false);
+
+    await runOperation(
+      'download',
+      async () => {
+        const blob =
+          await api.downloadConversation(
+            conversationId
+          );
+
+        if (!mountedRef.current) return;
+
+        savePdf(
+          blob,
+          conversationId
+        );
+
+        showNotice(
+          'Chat PDF download started.',
+          'success'
+        );
+      },
+      {
+        refresh: true,
+      }
+    );
+  }
+
+  /* ========================================
+     PERMANENT CHAT DELETION
+  ======================================== */
+
+  async function deleteChat() {
+    if (!canManage) return;
+
+    await runOperation(
+      'delete',
+      async () => {
+        await api.deleteConversation(
+          conversationId
+        );
+
+        if (!mountedRef.current) return;
+
+        blockedRef.current = true;
+
+        detailRef.current = null;
+
+        messagesRef.current = [];
+
+        setDetail(null);
+
+        setMessages([]);
+
+        setDraft('');
+
+        setConfirmation(null);
+
+        setMenuOpen(false);
+
+        showNotice(
+          'Conversation deleted successfully.',
+          'success'
+        );
+
+        onDeleted(conversationId);
+      },
+      {
+        refresh: false,
+        modal: true,
+      }
+    );
+  }
+
+  /* ========================================
+     CLOSE / REOPEN
+  ======================================== */
+
+  async function changeConversationStatus(
+    action
+  ) {
+    await runOperation(
+      action,
+      async () => {
+        const result =
+          action === 'close'
+            ? await api.close(
+                conversationId
+              )
+            : await api.reopen(
+                conversationId
+              );
+
+        if (!mountedRef.current) return;
+
+        const updated =
+          result?.conversation;
+
+        if (
+          updated?.id !== conversationId
+        ) {
+          throw new Error(
+            'The server did not return the updated conversation.'
+          );
+        }
+
+        applyActionDetail(updated);
+
+        showNotice(
+          action === 'close'
+            ? 'Conversation closed.'
+            : 'Conversation reopened.',
+
+          'success'
+        );
+
+        if (
+          Number(
+            result?.in_flight_messages
+          ) > 0
+        ) {
+          showNotice(
+            'Some messages were already in flight.',
+
+            'warning'
+          );
+        }
+
+        onRefreshList();
+      },
+      {
+        modal: true,
+      }
+    );
+  }
+
+  /* ========================================
+     RESEND MESSAGE
+
+     HUMAN MODE ONLY
+  ======================================== */
+
+  async function resendMessage(message) {
+    if (
+      !hasHumanControl() ||
+      !message?.id
+    ) {
+      setConfirmError(
+        HUMAN_MODE_REQUIRED
+      );
+
+      showNotice(
+        HUMAN_MODE_REQUIRED,
+        'warning'
+      );
+
+      return;
+    }
+
+    await runOperation(
+      'resend',
+      async () => {
+        if (
+          !resendKeys.current.has(
+            message.id
+          )
+        ) {
+          resendKeys.current.set(
+            message.id,
+
+            crypto.randomUUID()
+          );
+        }
+
+        let result;
+
+        try {
+          result = await api.resend(
+            conversationId,
+
+            message.id,
+
+            resendKeys.current.get(
+              message.id
+            )
+          );
+        } catch (error) {
+          if (
+            error?.code ===
+            'CONVERSATION_409_IDEMPOTENCY'
+          ) {
+            resendKeys.current.delete(
+              message.id
+            );
+          }
+
+          throw error;
+        }
+
+        if (!mountedRef.current) return;
+
+        if (result?.message?.id) {
+          const merged =
+            mergeMessages(
+              messagesRef.current,
+
+              [result.message]
+            );
+
+          messagesRef.current = merged;
+
+          setMessages(merged);
+        }
+
+        resendKeys.current.delete(
+          message.id
+        );
+
+        showNotice(
+          'Message resend accepted.',
+          'success'
+        );
+      },
+      {
+        modal: true,
+      }
+    );
+  }
+
+  /* ========================================
+     CONFIRMATION MODALS
+  ======================================== */
+
+  function openConfirmation(
+    action,
+    message = null
+  ) {
+    if (operationLock.current) return;
+
+    setMenuOpen(false);
+
+    setConfirmError('');
+
+    setConfirmation({
+      action,
+      message,
+    });
+  }
+
+  function closeConfirmation() {
+    if (!operationLock.current) {
+      setConfirmation(null);
+
+      setConfirmError('');
+    }
+  }
+
+  function confirmAction() {
+    if (!confirmation) return;
+
+    switch (confirmation.action) {
+      case 'delete':
+        deleteChat();
+        break;
+
+      case 'ai':
+        switchControl('ai');
+        break;
+
+      case 'human':
+        switchControl('human');
+        break;
+
+      case 'accept':
+        switchControl('accept');
+        break;
+
+      case 'assign':
+        assignConversation(
+          confirmation.message
+        );
+        break;
+
+      case 'close':
+        changeConversationStatus('close');
+        break;
+
+      case 'reopen':
+        changeConversationStatus('reopen');
+        break;
+
+      case 'resend':
+        resendMessage(
+          confirmation.message
+        );
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  const confirmationContent = {
+    delete: {
+      title:
+        'Delete conversation?',
+
+      description:
+        'This conversation and all its messages will be permanently deleted.',
+
+      warning:
+        'This action cannot be undone.',
+
+      button:
+        'Confirm Delete',
+
+      danger: true,
+    },
+
+    ai: {
+      title:
+        'Return conversation to AI?',
+
+      description:
+        'AI will resume this conversation. A customer-approved handover can later enter the waiting queue. Manual replies are disabled until Human mode resumes.',
+
+      button:
+        'Confirm',
+    },
+
+    accept: {
+      title: 'Accept human handover?',
+
+      description:
+        'Accept this waiting request and begin replying as a team member.',
+
+      button: 'Accept',
+    },
+
+    assign: {
+      title: 'Update assignment?',
+
+      description:
+        confirmation?.message
+          ? 'Assign this conversation to the selected team member?'
+          : 'Remove the current assignment?',
+
+      button: 'Confirm',
+    },
+
+    human: {
+      title:
+        'Switch to Human mode?',
+
+      description:
+        'AI replies will stop. You will be able to manually reply to this customer.',
+
+      button:
+        'Confirm',
+    },
+
+    close: {
+      title:
+        'Close conversation?',
+
+      description:
+        'Conversation history will be preserved. Queued unsent messages may be cancelled.',
+
+      button:
+        'Confirm',
+    },
+
+    reopen: {
+      title:
+        'Reopen conversation?',
+
+      description:
+        'This conversation will become active again.',
+
+      button:
+        'Confirm',
+    },
+
+    resend: {
+      title:
+        'Resend message?',
+
+      description:
+        confirmation?.message?.delivery_state ===
+        'unknown'
+          ? 'This message may already have been delivered. Resending could create a duplicate.'
+          : 'Send this failed message again?',
+
+      button:
+        'Confirm Resend',
+    },
+  };
+
+  const modalContent =
+    confirmation
+      ? confirmationContent[
+          confirmation.action
+        ]
+      : null;
+
+  const alreadyResent = useMemo(
+    () =>
+      new Set(
+        messages
+          .map(
+            message =>
+              message.resend_of_message_id
+          )
+          .filter(Boolean)
+      ),
+    [messages]
+  );
+
+  /* ========================================
+     COMPOSER PLACEHOLDER
+  ======================================== */
+
+  const composerPlaceholder =
+    !selectedDetail
+      ? 'Loading conversation…'
+      : isClosed
+        ? 'Conversation closed'
+        : !canReply
+          ? 'Switch to Human mode to reply'
+          : 'Write a reply…';
+
+  /* ========================================
+     CHAT HEADER
+  ======================================== */
+
+  return (
+    <div className="dp-chat-active-view">
+      {Notice}
+
+      <header className="dp-chat-active-header si-header">
+
+        <button
+          type="button"
+          className="dp-chat-back-button"
+          aria-label="Back to conversations"
+          onClick={onBack}
+        >
+          <ArrowLeft size={18} />
+        </button>
+
+        <span className="dp-chat-avatar">
+          {accessBlocked
+            ? '?'
+            : customerName(current)
+                .charAt(0)
+                .toUpperCase()}
+        </span>
+
+        <div className="dp-chat-header-user si-customer">
+
+          <strong>
+            {accessBlocked
+              ? 'Conversation unavailable'
+              : customerName(current)}
+          </strong>
+
+          {!accessBlocked && (
+            <small className="si-header-status">
+
+              {channelName(
+                current?.channel
+              )}
+
+              {' · '}
+
+              {current?.status || 'Loading'}
+
+              {selectedDetail && (
+                <>
+                  {' · '}
+
+                  <span
+                    className={`si-mode-label ${
+                      mode || ''
+                    }`}
+                  >
+                    {controlName(mode)}
+                  </span>
+                </>
+              )}
+            </small>
+          )}
+
+          {!accessBlocked &&
+            customerEmail && (
+              <a
+                className="si-contact-line"
+                href={`mailto:${customerEmail}`}
+              >
+                <Mail size={13} />
+
+                <span>
+                  {customerEmail}
+                </span>
+              </a>
+            )}
+
+          {!accessBlocked &&
+            fullPhone && (
+              <a
+                className="si-contact-line si-customer-phone"
+                href={`tel:${fullPhone}`}
+              >
+                <Phone size={13} />
+
+                <span>
+                  {fullPhone}
+                </span>
+              </a>
+            )}
+        </div>
+
+        {selectedDetail &&
+          !accessBlocked && (
+            <div className="si-header-actions">
+
+              {/* Explicit AI / Human switch */}
+
+              <div
+                className="si-control-switch"
+                aria-label="Conversation control"
+              >
+                <button
+                  type="button"
+                  className={`si-control-button ${
+                    isAI ? 'active' : ''
+                  }`}
+                  aria-pressed={isAI}
+                  disabled={
+                    Boolean(busy) ||
+                    isClosed ||
+                    isAI ||
+                    !Number.isInteger(
+                      selectedDetail.control_version
+                    )
+                  }
+                  onClick={() =>
+                    openConfirmation('ai')
+                  }
+                >
+                  {busy === 'ai' ? (
+                    <Loader2
+                      size={15}
+                      className="si-spin"
+                    />
+                  ) : (
+                    <Bot size={15} />
+                  )}
+
+                  <span>AI</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`si-control-button ${
+                    isHuman ? 'active' : ''
+                  }`}
+                  aria-pressed={isHuman}
+                  disabled={
+                    Boolean(busy) ||
+                    isClosed ||
+                    isHuman ||
+                    !Number.isInteger(
+                      selectedDetail.control_version
+                    )
+                  }
+                  onClick={() =>
+                    openConfirmation(mode === 'awaiting_human' ? 'accept' : 'human')
+                  }
+                >
+                  {busy === 'human' ? (
+                    <Loader2
+                      size={15}
+                      className="si-spin"
+                    />
+                  ) : (
+                    <UserRound size={15} />
+                  )}
+
+                  <span>{mode === 'awaiting_human' ? 'Accept' : 'Human'}</span>
+                </button>
+              </div>
+
+              {/* Three dots — right header only */}
+
+              <div
+                className="si-menu-wrapper"
+                ref={menuRef}
+              >
+                <button
+                  type="button"
+                  ref={menuButtonRef}
+                  className={`si-menu-trigger ${
+                    menuOpen ? 'active' : ''
+                  }`}
+                  aria-label="Conversation options"
+                  aria-expanded={menuOpen}
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    setMenuOpen(
+                      previous => !previous
+                    )
+                  }
+                >
+                  {busy === 'download' ? (
+                    <Loader2
+                      size={18}
+                      className="si-spin"
+                    />
+                  ) : (
+                    <MoreVertical size={20} />
+                  )}
+                </button>
+
+                {menuOpen && (
+                  <div
+                    className="si-dropdown"
+                    aria-label="Conversation actions"
+                  >
+                    <button
+                      type="button"
+                      onClick={downloadChat}
+                    >
+                      <Download size={16} />
+
+                      <span>
+                        Download Chat
+                      </span>
+
+                      <small>PDF</small>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openConfirmation(
+                          isClosed
+                            ? 'reopen'
+                            : 'close'
+                        )
+                      }
+                    >
+                      {isClosed ? (
+                        <RotateCcw size={16} />
+                      ) : (
+                        <Archive size={16} />
+                      )}
+
+                      <span>
+                        {isClosed
+                          ? 'Reopen Chat'
+                          : 'Close Chat'}
+                      </span>
+                    </button>
+
+                    {canManage && (
+                      <>
+                        <div className="si-dropdown-divider" />
+
+                        <button
+                          type="button"
+                          className="si-delete-option"
+                          onClick={() =>
+                            openConfirmation(
+                              'delete'
+                            )
+                          }
+                        >
+                          <Trash2 size={16} />
+
+                          <span>
+                            Delete Chat
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+      </header>
+
+      {selectedDetail && !accessBlocked && (
+        <>
+          <HandoverContext
+            detail={selectedDetail}
+          />
+
+          {!isClosed &&
+            (
+              canManage ||
+              (
+                canClaim &&
+                !selectedDetail.assigned_user_id
+              )
+            ) && (
+
+              <AssignmentPicker
+
+                currentId={
+                  selectedDetail.assigned_user_id || ''
+                }
+
+                userId={userId}
+
+                canManage={canManage}
+
+                disabled={Boolean(busy)}
+
+                onSelect={value =>
+                  openConfirmation(
+                    'assign',
+                    value
+                  )
+                }
+              />
+
+            )}
+
+        </>
+      )}
+
+      {/* AI advisory does not change control mode */}
+
+      {!accessBlocked &&
+        assistantWarning &&
+        isAI && (
+          <div
+            className="si-advisory-banner"
+            role="status"
+          >
+            <AlertCircle size={16} />
+
+            <div>
+              <strong>
+                AI service notice
+              </strong>
+
+              <span>
+                {assistantWarning}
+              </span>
+            </div>
+          </div>
+        )}
+
+      {/* MESSAGE HISTORY */}
+
+      <section
+        className="dp-chat-message-list"
+        ref={scrollRef}
+        onScroll={event => {
+          const element =
+            event.currentTarget;
+
+          stickToBottom.current =
+            element.scrollHeight -
+              element.scrollTop -
+              element.clientHeight < 60;
+
+          if (
+            stickToBottom.current
+          ) {
+            markVisibleRead();
+          }
+        }}
+      >
+        {olderAvailable &&
+          !accessBlocked && (
+            <button
+              type="button"
+              className="dp-secondary-button si-more"
+              disabled={loadingOlder}
+              onClick={loadOlder}
+            >
+              {loadingOlder
+                ? 'Loading…'
+                : 'Load older messages'}
+            </button>
+          )}
+
+        {loading && (
+          <div className="si-thread-loading">
+            <Loader2
+              size={20}
+              className="si-spin"
+            />
+
+            Loading conversation…
+          </div>
+        )}
+
+        {detailError && (
+          <div
+            className="si-error"
+            role="alert"
+          >
+            {detailError}
+
+            {!accessBlocked && (
+              <button
+                type="button"
+                className="dp-secondary-button"
+                onClick={() =>
+                  refreshRef.current()
+                }
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+
+        {!loading &&
+          !messages.length &&
+          !detailError && (
+            <div className="dp-chat-message-empty">
+              <MessageCircle size={30} />
+
+              <p>
+                No messages in this conversation.
+              </p>
+            </div>
+          )}
+
+        {!accessBlocked && (
+          <HandoverMarkers
+            events={markerGroups.get(null)}
+          />
+        )}
+
+        {!accessBlocked &&
+          messages.map(message => {
+            const inbound =
+              message.direction === 'inbound' ||
+              message.role === 'customer' ||
+              message.role === 'visitor';
+
+            const label =
+              message.role === 'assistant'
+                ? 'AI Assistant'
+                : message.role === 'agent'
+                  ? 'Human'
+                  : inbound
+                    ? customerName(current)
+                    : message.role || 'Message';
+
+            const canResend =
+              canReply &&
+              message.role === 'agent' &&
+              [
+                'failed',
+                'unknown',
+              ].includes(
+                message.delivery_state
+              ) &&
+              !alreadyResent.has(
+                message.id
+              );
+
+            return (
+              <Fragment key={message.id}>
+              <article
+                className={`dp-chat-message-bubble ${
+                  inbound
+                    ? ''
+                    : 'outbound'
+                }`}
+              >
+                <small
+                  className={`si-message-role ${
+                    message.role === 'assistant'
+                      ? 'ai'
+                      : ''
+                  }`}
+                >
+                  {message.role === 'assistant' && (
+                    <Bot size={12} />
+                  )}
+
+                  {message.role === 'agent' && (
+                    <UserRound size={12} />
+                  )}
+
+                  {label}
+                </small>
+
+                <p>
+                  {message.text ||
+                    (
+                      message.message_type !== 'text'
+                        ? `[${message.message_type || 'Message'}]`
+                        : ''
+                    )}
+                </p>
+
+                <div className="si-message-footer">
+                  <time>
+                    {dateText(
+                      message.created_at
+                    )}
+                  </time>
+
+                  {!inbound && (
+                    <DeliveryStatus
+                      state={
+                        message.delivery_state
+                      }
+                    />
+                  )}
+                </div>
+
+                {canResend && (
+                  <button
+                    type="button"
+                    className="si-resend"
+                    disabled={Boolean(busy)}
+                    onClick={() =>
+                      openConfirmation(
+                        'resend',
+                        message
+                      )
+                    }
+                  >
+                    <RotateCcw size={12} />
+
+                    Resend
+                  </button>
+                )}
+              </article>
+
+              <HandoverMarkers
+                events={
+                  markerGroups.get(
+                    message.id
+                  )
+                }
+              />
+
+              </Fragment>
+            );
+          })}
+      </section>
+
+      {/* SEND ERRORS */}
+
+      {sendError && (
+        <p
+          className="dp-chat-send-error"
+          role="alert"
+        >
+          {sendError}
+        </p>
+      )}
+
+      {/* CLOSED CONVERSATION */}
+
+      {isClosed && (
+        <div className="si-closed-banner">
+          This conversation is closed.
+          Reopen it from the conversation menu
+          to reply.
+        </div>
+      )}
+
+      {/* HUMAN CONTROL REQUIRED */}
+
+      {!accessBlocked &&
+        selectedDetail &&
+        !isClosed &&
+        !canReply && (
+          <div className="si-composer-lock">
+
+            <span className="si-composer-lock-icon">
+              {isAI ? (
+                <Bot size={19} />
+              ) : (
+                <Lock size={17} />
+              )}
+            </span>
+
+            <div>
+              <strong>
+                {isAI
+                  ? 'AI is handling this conversation'
+                  : mode === 'awaiting_human'
+                    ? 'Waiting for a team member'
+                    : 'Human mode is required'}
+              </strong>
+
+              <small>
+                {HUMAN_MODE_REQUIRED}
+              </small>
+            </div>
+
+            {!isHuman && (
+              <button
+                type="button"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  openConfirmation(mode === 'awaiting_human' ? 'accept' : 'human')
+                }
+              >
+                <UserRound size={14} />
+
+                {mode === 'awaiting_human' ? 'Accept handover' : 'Switch to Human'}
+              </button>
+            )}
+          </div>
+        )}
+
+      {/* STRICT COMPOSER PERMISSIONS */}
+
+      {!accessBlocked && (
+        <form
+          className={`dp-chat-compose ${
+            !canReply
+              ? 'si-compose-disabled'
+              : ''
+          }`}
+          onSubmit={send}
+        >
+          <input
+            type="text"
+            placeholder={
+              composerPlaceholder
+            }
+            aria-label="Reply message"
+            maxLength={4096}
+            value={draft}
+            disabled={
+              !canReply ||
+              Boolean(busy)
+            }
+            onChange={event => {
+              if (!hasHumanControl()) {
+                return;
+              }
+
+              const value =
+                event.target.value;
+
+              setDraft(value);
+
+              if (sendError) {
+                setSendError('');
+              }
+
+              changeTyping(value);
+            }}
+            onBlur={stopTyping}
+          />
+
+          <button
+            type="submit"
+            className="dp-chat-send-button"
+            aria-label="Send reply"
+            disabled={
+              !canReply ||
+              Boolean(busy) ||
+              !draft.trim()
+            }
+          >
+            {busy === 'send' ? (
+              <Loader2
+                size={18}
+                className="si-spin"
+              />
+            ) : !canReply ? (
+              <Lock size={16} />
+            ) : (
+              <Send size={18} />
+            )}
+          </button>
+        </form>
+      )}
+
+      {/* CONFIRMATION POPUP */}
+
+      {confirmation &&
+        modalContent && (
+          <Modal
+            title={modalContent.title}
+            description={
+              modalContent.description
+            }
+            onClose={closeConfirmation}
+            error={confirmError}
+            footer={
+              <div className="si-modal-actions">
+
+                <button
+                  type="button"
+                  className="dp-secondary-button"
+                  disabled={Boolean(busy)}
+                  onClick={closeConfirmation}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="button"
+                  className={
+                    modalContent.danger
+                      ? 'si-danger-button'
+                      : 'dp-primary-button'
+                  }
+                  disabled={Boolean(busy)}
+                  onClick={confirmAction}
+                >
+                  {busy ? (
+                    <>
+                      <Loader2
+                        size={16}
+                        className="si-spin"
+                      />
+
+                      Processing…
+                    </>
+                  ) : (
+                    modalContent.button
+                  )}
+                </button>
+              </div>
+            }
+          >
+            {modalContent.danger && (
+              <div className="si-delete-warning">
+
+                <span className="si-delete-icon">
+                  <Trash2 size={25} />
+                </span>
+
+                <div>
+                  <strong>
+                    {customerName(current)}
+                  </strong>
+
+                  <p>
+                    {modalContent.warning}
+                  </p>
+                </div>
+              </div>
+            )}
+          </Modal>
+        )}
+    </div>
+  );
+}
+
+/* ==========================================
+   MAIN CHATS PAGE
+========================================== */
+
+export default function ChatsPage() {
+  const { user } = useAuth();
+
+  const [params, setParams] =
+    useSearchParams();
+
+  const endpoint =
+    params.get('endpoint_id') || '';
+
+  const selectedId =
+    params.get('conversation_id') || '';
+
+const {
+  Notice,
+} = useNotice();
+
+  const [workspaceRole, setWorkspaceRole] =
+    useState('');
+
+  const [rows, setRows] =
+    useState([]);
+
+  const [channel, setChannel] =
+    useState('all');
+
+  const [search, setSearch] =
+    useState('');
+
+  const [filters, setFilters] =
+    useState(EMPTY_FILTERS);
+
+  const [nextCursor, setNextCursor] =
+    useState(null);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [loadingMore, setLoadingMore] =
+    useState(false);
+
+  const [listError, setListError] =
     useState('');
 
   const [refresh, setRefresh] =
     useState(0);
 
-  const listVersion = useRef(0);
-  const detailVersion = useRef(0);
-  const olderPagesLoaded = useRef(false);
+  const listGeneration =
+    useRef(0);
 
-  const afterSeq = useRef(0);
-  const lastRead = useRef(0);
-  const reading = useRef(false);
+  const pageDepth = useRef(1);
 
-  const selectedRef = useRef(selectedId);
-  selectedRef.current = selectedId;
+  const [debouncedSearch, setDebouncedSearch] =
+    useState('');
 
-  const requestKey = useRef(null);
-  const sendingLock = useRef(false);
+  const [loadedKey, setLoadedKey] =
+    useState('');
 
-  const scrollRef = useRef(null);
-  const stickToBottom = useRef(true);
-  const wake = useRef(() => {});
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDebouncedSearch(
+        search.trim()
+      ),
+      300
+    );
 
-  const selectConversation = id => {
-    const next = new URLSearchParams(params);
+    return () => clearTimeout(timer);
 
-    if (id) {
-      next.set('conversation_id', id);
-    } else {
-      next.delete('conversation_id');
-    }
+  }, [search]);
 
-    setParams(next);
-  };
+  const moreLock =
+    useRef(false);
 
-  // Load and refresh conversation list.
+  const listWake =
+    useRef(() => {});
+
+  /* ========================================
+     WORKSPACE PERMISSIONS
+  ======================================== */
 
   useEffect(() => {
     let active = true;
-    let timer;
-    let running = false;
 
-    const generation =
-      ++listVersion.current;
+    setWorkspaceRole('');
+
+    async function loadRole() {
+      try {
+        const data =
+          await getCurrentWorkspace();
+
+        if (!active) return;
+
+        const workspace =
+          data?.workspace || data;
+
+        const membership =
+          user?.workspaces?.find(
+            item =>
+              item.id === workspace?.id
+          );
+
+        const role =
+          data?.my_role ||
+          workspace?.my_role ||
+          membership?.role ||
+          data?.role ||
+          workspace?.role ||
+          user?.role ||
+          '';
+
+        setWorkspaceRole(
+          String(role).toLowerCase()
+        );
+      } catch {
+        if (active) {
+          setWorkspaceRole('');
+        }
+      }
+    }
+
+    if (user?.id) {
+      loadRole();
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const canManage =
+    ['owner', 'admin'].includes(
+      workspaceRole
+    ) &&
+    user?.is_superadmin !== true;
+
+  /* ========================================
+     SELECT CONVERSATION
+  ======================================== */
+
+  const selectConversation =
+    useCallback(
+      id => {
+        setParams(previous => {
+          const next =
+            new URLSearchParams(
+              previous
+            );
+
+          if (id) {
+            next.set(
+              'conversation_id',
+              id
+            );
+          } else {
+            next.delete(
+              'conversation_id'
+            );
+          }
+
+          return next;
+        });
+      },
+      [setParams]
+    );
+
+  const refreshList = useCallback(
+    () => {
+      listWake.current();
+    },
+    []
+  );
+
+  const updateRow = useCallback(
+    incoming => {
+      if (!incoming?.id) return;
+
+      const safe =
+        sanitizeListRow(incoming);
+
+      setRows(previous =>
+        previous.map(row =>
+          row.id === safe.id
+            ? mergeListRow(row, safe)
+            : row
+        )
+      );
+    },
+    []
+  );
+
+  function handleDeleted(id) {
+    invalidateGeneration(
+      listGeneration
+    );
+
+    setRows(previous =>
+      previous.filter(
+        row => row.id !== id
+      )
+    );
+
+    selectConversation('');
+
+    setRefresh(
+      previous => previous + 1
+    );
+  }
+
+  /* ========================================
+     SERVER FILTER QUERY
+  ======================================== */
+
+  const query = useMemo(
+    () => ({
+
+      endpoint_id:
+        endpoint || undefined,
+
+      search:
+        debouncedSearch || undefined,
+
+      channel:
+        channel === 'all'
+          ? undefined
+          : channel,
+
+      status:
+        filters.status || undefined,
+
+      control_mode:
+        filters.controlMode || undefined,
+
+      assigned:
+        filters.assigned || undefined,
+
+      unread:
+        filters.unread || undefined,
+
+    }),
+    [
+      endpoint,
+      debouncedSearch,
+      channel,
+      filters,
+    ]
+  );
+
+  const queryKey =
+    JSON.stringify(query);
+
+  const listPending =
+    loading ||
+    loadedKey !== queryKey ||
+    search.trim() !== debouncedSearch;
+
+  useEffect(() => {
 
     const controller =
       new AbortController();
 
-    olderPagesLoaded.current = false;
+    const generation =
+      ++listGeneration.current;
+
+    let active = true;
+    let running = false;
+    let rerun = false;
+    let timer;
+
+    pageDepth.current = 1;
+
+    moreLock.current = false;
 
     setRows([]);
     setNextCursor(null);
     setLoading(true);
-    setListError('');
     setLoadingMore(false);
+    setListError('');
+
+    const valid = () =>
+      active &&
+      generation === listGeneration.current;
 
     async function load() {
-      if (!active || running) return;
+      if (!valid()) return;
+
+      clearTimeout(timer);
+
+      if (running) {
+        rerun = true;
+        return;
+      }
 
       running = true;
+      moreLock.current = true;
 
       try {
-        const data = await api.list({
-          endpoint_id:
-            endpoint || undefined,
-          signal: controller.signal,
-        });
+        const rowsById = new Map();
+        const cursors = new Set();
 
-        if (
-          !active ||
-          generation !== listVersion.current
-        ) return;
+        let cursor;
 
-        const incoming = getRows(data);
+        const depth =
+          pageDepth.current;
 
-        setRows(old =>
-          olderPagesLoaded.current
-            ? mergeRows(
-                incoming,
-                old.filter(
-                  row =>
-                    !incoming.some(
-                      item => item.id === row.id
-                    )
-                )
-              )
-            : incoming
-        );
+        for (
+          let n = 0;
+          n < depth;
+          n++
+        ) {
+          const data =
+            await api.list({
 
-        if (!olderPagesLoaded.current) {
-          setNextCursor(
-            data.next_cursor || null
-          );
+              ...query,
+
+              cursor,
+
+              limit: PAGE_SIZE,
+
+              signal:
+                controller.signal,
+            });
+
+          if (!valid()) return;
+
+          getItems(data).forEach(row => {
+            if (row.id) {
+              rowsById.set(
+                row.id,
+                sanitizeListRow(row)
+              );
+            }
+          });
+
+          cursor =
+            data.next_cursor || null;
+
+          if (!cursor) break;
+
+          if (cursors.has(cursor)) {
+            throw new Error(
+              'Repeated conversation cursor. Refresh the inbox.'
+            );
+          }
+
+          cursors.add(cursor);
         }
+
+        if (!valid()) return;
+
+        setRows([
+          ...rowsById.values(),
+        ]);
+
+        setNextCursor(cursor);
 
         setListError('');
-      } catch (e) {
-        if (active) {
-          setListError(e.message);
+
+      } catch (error) {
+        if (!valid()) return;
+
+        if (isAccessError(error)) {
+          setRows([]);
+          setNextCursor(null);
         }
+
+        if (
+          Number(error?.status) === 400
+        ) {
+          pageDepth.current = 1;
+          setNextCursor(null);
+        }
+
+        setListError(
+          apiError(error)
+        );
+
       } finally {
+
         running = false;
 
-        if (active) {
+        if (valid()) {
+
+          moreLock.current = false;
+
           setLoading(false);
+
+          setLoadingMore(false);
+
+          setLoadedKey(queryKey);
+
+          const delay =
+            document.visibilityState === 'visible'
+              ? LIST_INTERVAL
+              : HIDDEN_INTERVAL;
 
           timer = setTimeout(
             load,
-            document.visibilityState === 'visible'
-              ? 5000
-              : 20000
+            rerun ? 0 : delay
           );
+
+          rerun = false;
         }
       }
     }
+
+    function wake() {
+      clearTimeout(timer);
+      load();
+    }
+
+    function onVisible() {
+      if (
+        document.visibilityState === 'visible'
+      ) {
+        wake();
+      }
+    }
+
+    listWake.current = wake;
 
     load();
 
-    return () => {
-      active = false;
-
-      invalidateGeneration(listVersion);
-
-      clearTimeout(timer);
-
-      controller.abort();
-    };
-  }, [endpoint, refresh]);
-
-  // Conversation list pagination.
-
-  const loadMore = async () => {
-    if (
-      !nextCursor ||
-      loadingMore ||
-      loading
-    ) return;
-
-    const generation =
-      listVersion.current;
-
-    setLoadingMore(true);
-
-    try {
-      const data = await api.list({
-        endpoint_id:
-          endpoint || undefined,
-        cursor: nextCursor,
-      });
-
-      if (
-        generation !== listVersion.current
-      ) return;
-
-      olderPagesLoaded.current = true;
-
-      setRows(old =>
-        mergeRows(old, getRows(data))
-      );
-
-      setNextCursor(
-        data.next_cursor || null
-      );
-    } catch (e) {
-      if (
-        generation === listVersion.current
-      ) {
-        setListError(e.message);
-      }
-    } finally {
-      if (
-        generation === listVersion.current
-      ) {
-        setLoadingMore(false);
-      }
-    }
-  };
-
-  // Load selected conversation and messages.
-
-  useEffect(() => {
-    const generation =
-      ++detailVersion.current;
-
-    let active = true;
-    let timer;
-    let running = false;
-
-    const controller =
-      new AbortController();
-
-    setDetail(null);
-    setMessages([]);
-    setDetailError('');
-    setSendError('');
-    setDraft('');
-    setSending(false);
-    setLoadingOlder(false);
-
-    requestKey.current = null;
-
-    sendingLock.current = false;
-    reading.current = false;
-    afterSeq.current = 0;
-    lastRead.current = 0;
-    stickToBottom.current = true;
-
-    setOlderAvailable(false);
-
-    if (!selectedId) {
-      setDetailLoading(false);
-
-      return undefined;
-    }
-
-    setDetailLoading(true);
-
-    async function poll() {
-      if (!active || running) return;
-
-      running = true;
-
-      let interval =
-        document.visibilityState === 'visible'
-          ? 3000
-          : 20000;
-
-      try {
-        const [header, data] =
-          await Promise.all([
-            api.get(
-              selectedId,
-              controller.signal
-            ),
-            api.messages(
-              selectedId,
-              {
-                after_seq:
-                  afterSeq.current || undefined,
-                limit: 50,
-                signal: controller.signal,
-              }
-            ),
-          ]);
-
-        if (
-          !active ||
-          generation !== detailVersion.current
-        ) return;
-
-        const incoming = getRows(data);
-
-        const headerRow =
-          header.conversation || header;
-
-        setDetail(headerRow);
-
-        lastRead.current = Math.max(
-          lastRead.current,
-          Number(headerRow.last_read_seq) || 0
-        );
-
-        if (afterSeq.current === 0) {
-          setOlderAvailable(
-            incoming.length === 50
-          );
-        }
-
-        setMessages(old =>
-          mergeMessages(old, incoming)
-        );
-
-        incoming.forEach(message => {
-          afterSeq.current = Math.max(
-            afterSeq.current,
-            Number(message.seq) || 0
-          );
-        });
-
-        setDetailError('');
-
-        if (
-          incoming.length === 50 &&
-          data.has_more === true
-        ) {
-          interval = 0;
-        }
-      } catch (e) {
-        if (active) {
-          setDetailError(e.message);
-
-          interval = 10000;
-        }
-      } finally {
-        running = false;
-
-        if (active) {
-          setDetailLoading(false);
-
-          timer = setTimeout(
-            poll,
-            interval
-          );
-        }
-      }
-    }
-
-    wake.current = () => {
-      clearTimeout(timer);
-
-      if (!running) poll();
-    };
-
-    const listener = wake.current;
-
-    document.addEventListener(
-      'visibilitychange',
-      listener
+    window.addEventListener(
+      'focus',
+      wake
     );
 
     window.addEventListener(
       'online',
-      listener
+      wake
     );
 
-    poll();
+    document.addEventListener(
+      'visibilitychange',
+      onVisible
+    );
 
     return () => {
+
       active = false;
 
-      invalidateGeneration(detailVersion);
-
-      clearTimeout(timer);
+      invalidateGeneration(
+        listGeneration
+      );
 
       controller.abort();
 
-      document.removeEventListener(
-        'visibilitychange',
-        listener
+      clearTimeout(timer);
+
+      window.removeEventListener(
+        'focus',
+        wake
       );
 
       window.removeEventListener(
         'online',
-        listener
+        wake
       );
 
-      wake.current = () => {};
+      document.removeEventListener(
+        'visibilitychange',
+        onVisible
+      );
+
+      listWake.current = () => {};
     };
-  }, [selectedId]);
 
-  // Mark visible messages as read.
+  }, [
+    query,
+    queryKey,
+    refresh,
+  ]);
 
-  const markVisibleRead = async () => {
+  function loadMore() {
     if (
-      !selectedId ||
-      !messages.length ||
-      !stickToBottom.current ||
-      reading.current ||
-      document.visibilityState !== 'visible'
-    ) return;
-
-    const maxSeq = Math.max(
-      ...messages.map(
-        message => Number(message.seq) || 0
-      )
-    );
-
-    if (maxSeq <= lastRead.current) {
+      listPending ||
+      !nextCursor ||
+      moreLock.current
+    ) {
       return;
     }
 
-    const generation =
-      detailVersion.current;
+    pageDepth.current += 1;
 
-    reading.current = true;
+    setLoadingMore(true);
 
-    try {
-      await api.markRead(
-        selectedId,
-        maxSeq
-      );
+    listWake.current();
+  }
 
-      if (
-        generation !== detailVersion.current
-      ) return;
+  /*
+   * Search, channel and ordering are server-side.
+   * The remaining state checks prevent a row
+   * updated by the open detail panel from
+   * appearing in an incompatible status queue.
+   */
 
-      lastRead.current = maxSeq;
+  const visible = listPending
 
-      setRows(old =>
-        old.map(row =>
-          row.id === selectedId
-            ? {
-                ...row,
-                unread_count: 0,
-                last_read_seq: maxSeq,
-              }
-            : row
+    ? []
+
+    : rows.filter(row =>
+
+        (
+          !filters.controlMode ||
+          row.control_mode ===
+            filters.controlMode
+        ) &&
+
+        (
+          !filters.status ||
+          row.status === filters.status
         )
       );
-    } catch {
-      // Keep the actual unread count unchanged.
-      // The next inbox refresh can retry.
-    } finally {
-      if (
-        generation === detailVersion.current
-      ) {
-        reading.current = false;
-      }
-    }
-  };
 
-  useEffect(() => {
-    if (
-      stickToBottom.current &&
-      scrollRef.current
-    ) {
-      scrollRef.current.scrollTop =
-        scrollRef.current.scrollHeight;
-    }
-
-    markVisibleRead();
-
-    // Re-run when server messages or the
-    // selected conversation change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, selectedId]);
-
-  // Load older conversation messages.
-
-  const loadOlder = async () => {
-    if (
-      !selectedId ||
-      !messages.length ||
-      loadingOlder
-    ) return;
-
-    const generation =
-      detailVersion.current;
-
-    const before = Math.min(
-      ...messages.map(
-        message => Number(message.seq)
-      )
-    );
-
-    const element = scrollRef.current;
-
-    const previousHeight =
-      element?.scrollHeight || 0;
-
-    const previousTop =
-      element?.scrollTop || 0;
-
-    stickToBottom.current = false;
-
-    setLoadingOlder(true);
-
-    try {
-      const data =
-        await api.messages(
-          selectedId,
-          {
-            before_seq: before,
-            limit: 50,
-          }
-        );
-
-      if (
-        generation !== detailVersion.current
-      ) return;
-
-      const incoming = getRows(data);
-
-      setMessages(old =>
-        mergeMessages(old, incoming)
-      );
-
-      setOlderAvailable(
-        incoming.length === 50
-      );
-
-      requestAnimationFrame(() => {
-        if (element) {
-          element.scrollTop =
-            previousTop +
-            element.scrollHeight -
-            previousHeight;
-        }
-      });
-    } catch (e) {
-      showNotice(e.message, 'error');
-    } finally {
-      if (
-        generation === detailVersion.current
-      ) {
-        setLoadingOlder(false);
-      }
-    }
-  };
-
-  // Send manual customer reply.
-
-  const send = async e => {
-    e.preventDefault();
-
-    const text = draft.trim();
-
-    if (
-      !selectedId ||
-      !detail ||
-      !text ||
-      sendingLock.current
-    ) return;
-
-    const id = selectedId;
-
-    const generation =
-      detailVersion.current;
-
-    if (
-      requestKey.current?.text !== text ||
-      requestKey.current?.conversation !== id
-    ) {
-      requestKey.current = {
-        text,
-        conversation: id,
-        id: crypto.randomUUID(),
-      };
-    }
-
-    sendingLock.current = true;
-
-    setSending(true);
-    setSendError('');
-
-    try {
-      await api.sendMessage(
-        id,
-        {
-          client_message_id:
-            requestKey.current.id,
-          text,
-        }
-      );
-
-      if (
-        generation !== detailVersion.current
-      ) return;
-
-      setDraft('');
-
-      requestKey.current = null;
-
-      stickToBottom.current = true;
-
-      wake.current();
-
-      showNotice(
-        'Message accepted.',
-        'success'
-      );
-    } catch (e) {
-      if (
-        generation === detailVersion.current
-      ) {
-        setSendError(e.message);
-
-        showNotice(
-          e.message,
-          'error'
-        );
-      }
-    } finally {
-      if (
-        generation === detailVersion.current
-      ) {
-        sendingLock.current = false;
-
-        setSending(false);
-      }
-    }
-  };
-
-  // Channel filter and conversation search.
-
-  const visible = useMemo(
-    () =>
-      rows.filter(row => {
-        const matchChannel =
-          channel === 'all' ||
-          row.channel === channel;
-
-        const matchSearch =
-          [
-            customerName(row),
-            row.customer?.phone_masked,
-            row.channel,
-            row.status,
-            row.last_message?.text,
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase()
-            .includes(
-              search.trim().toLowerCase()
-            );
-
-        return matchChannel && matchSearch;
-      }),
-    [rows, channel, search]
-  );
-
-  const current =
-    detail ||
+  const selectedRow =
     rows.find(
       row => row.id === selectedId
     );
 
-  // Full contact information comes from the
-  // authenticated conversation detail API.
+  function updateFilter(key, value) {
+    setFilters(previous => ({
+      ...previous,
 
-  const customerEmail =
-    detail?.customer?.email || '';
+      [key]: value,
+    }));
+  }
 
-  const customerFullPhone =
-    detail?.customer?.phone_e164 || '';
+  function resetFilters() {
+    setFilters({
+      ...EMPTY_FILTERS,
+    });
+
+    setChannel('all');
+
+    setSearch('');
+  }
+
+  function showAllInboxes() {
+    setParams(previous => {
+      const next =
+        new URLSearchParams(previous);
+
+      next.delete('endpoint_id');
+
+      next.delete('conversation_id');
+
+      return next;
+    });
+
+    setChannel('all');
+  }
+
+  /* ========================================
+     MAIN UI
+  ======================================== */
 
   return (
     <div className="dp-chats-screen">
+
       {Notice}
 
       <div
@@ -791,73 +4023,102 @@ export default function ChatsPage() {
             : ''
         }`}
       >
+        {/* LEFT SIDEBAR — ORIGINAL DESIGN */}
+
         <aside className="dp-chat-list">
+
           <div className="dp-chat-list-heading">
             <h2>Chats</h2>
 
             <button
-              className="dp-secondary-button"
-              aria-label="Refresh chats"
-              onClick={() =>
-                setRefresh(old => old + 1)
-              }
+              type="button"
+              className="dp-secondary-button si-refresh-button"
+              aria-label="Refresh conversations"
               disabled={loading}
+              onClick={() =>
+                setRefresh(
+                  previous => previous + 1
+                )
+              }
             >
-              <RefreshCw size={15} />
+              <RefreshCw
+                size={15}
+                className={
+                  loading
+                    ? 'si-spin'
+                    : ''
+                }
+              />
+
+              Refresh
             </button>
           </div>
 
           {endpoint && (
             <div className="si-filter-banner">
+
               <span>
-                Website widget conversations
+                Showing selected channel inbox
               </span>
 
               <button
                 type="button"
-                onClick={() => {
-                  const next =
-                    new URLSearchParams(params);
-
-                  next.delete('endpoint_id');
-                  next.delete('conversation_id');
-
-                  setChannel('all');
-
-                  setParams(next);
-                }}
+                onClick={showAllInboxes}
               >
                 Show all inboxes
               </button>
             </div>
           )}
 
-          <div className="dp-chat-search-area">
+          {/* Search + compact filter icon */}
+
+          <div className="dp-chat-search-area si-search-area">
+
             <label className="dp-chat-search">
               <Search size={17} />
 
               <input
                 type="search"
-                placeholder="Search loaded conversations"
+                maxLength={100}
+                placeholder="Search customer name or phone"
                 value={search}
-                onChange={e =>
-                  setSearch(e.target.value)
+                onChange={event =>
+                  setSearch(
+                    event.target.value
+                  )
                 }
               />
             </label>
+
+            <InboxFilters
+              filters={filters}
+              onChange={updateFilter}
+              onReset={resetFilters}
+            />
           </div>
 
-          <div className="dp-chat-channel-tabs">
-            {channels.map(item => (
+          {/* Original underline-style tabs */}
+
+          <div
+            className="dp-chat-channel-tabs"
+            aria-label="Chat channels"
+          >
+            {CHANNELS.map(item => (
               <button
+                type="button"
                 key={item.value}
                 className={
                   channel === item.value
                     ? 'active'
                     : ''
                 }
+                aria-pressed={
+                  channel === item.value
+                }
                 onClick={() =>
-                  setChannel(item.value)
+                  setChannel(
+                    item.value
+                  )
                 }
               >
                 {item.label}
@@ -865,29 +4126,72 @@ export default function ChatsPage() {
             ))}
           </div>
 
+          <button
+            type="button"
+
+            className="si-waiting-toggle"
+
+            aria-pressed={
+              filters.controlMode ===
+                'awaiting_human'
+            }
+
+            onClick={() =>
+              setFilters(previous => ({
+
+                ...previous,
+
+                controlMode:
+                  previous.controlMode === 'awaiting_human'
+                    ? ''
+                    : 'awaiting_human',
+
+                status:
+                  previous.controlMode === 'awaiting_human'
+                    ? previous.status
+                    : 'active',
+
+              }))
+            }
+          >
+            <Clock size={15} />
+
+            Waiting for human
+          </button>
+
+          {/* CONVERSATIONS */}
+
           <div className="dp-chat-rows">
+
             {listError && (
-              <p className="si-error" role="alert">
+              <div
+                className="si-error"
+                role="alert"
+              >
                 {listError}
-              </p>
+              </div>
             )}
 
-            {loading && (
+            {listPending && (
               <div className="dp-chat-loading">
                 Loading conversations…
               </div>
             )}
 
-            {!loading &&
-              !visible.length && (
+            {!listPending &&
+              !visible.length &&
+              !listError && (
                 <div className="dp-chat-empty-list">
+
                   <MessageCircle size={32} />
 
-                  <h3>No conversations</h3>
+                  <h3>
+                    No conversations
+                  </h3>
 
                   <p>
-                    Customer conversations
-                    will appear here.
+                    No conversations match
+                    your selected filters.
                   </p>
                 </div>
               )}
@@ -902,7 +4206,9 @@ export default function ChatsPage() {
                     : ''
                 }`}
                 onClick={() =>
-                  selectConversation(row.id)
+                  selectConversation(
+                    row.id
+                  )
                 }
               >
                 <span className="dp-chat-avatar">
@@ -912,37 +4218,42 @@ export default function ChatsPage() {
                 </span>
 
                 <span className="dp-chat-row-copy">
+
                   <strong>
                     {customerName(row)}
                   </strong>
 
-                  {/* Sidebar: masked phone only. */}
+                  {/* Masked number only */}
 
                   {row.customer?.phone_masked && (
-                    <small>
+                    <small className="si-masked-phone">
                       {row.customer.phone_masked}
                     </small>
                   )}
 
-                  {/* Preserve the last message preview. */}
-
-                  {row.last_message?.text ? (
-                    <small>
-                      {row.last_message.text}
-                    </small>
-                  ) : !row.customer?.phone_masked ? (
-                    <small>
-                      {row.channel || 'Conversation'}
-                    </small>
-                  ) : null}
+                  <small>
+                    {row.last_message?.text ||
+                      channelName(
+                        row.channel
+                      )}
+                  </small>
                 </span>
 
                 <span className="dp-chat-row-meta">
+
                   <small>
                     {row.status}
                   </small>
 
-                  {row.unread_count > 0 && (
+                  {row.control_mode === 'awaiting_human' && (
+                    <small className="si-waiting-label">
+                      Waiting
+                    </small>
+                  )}
+
+                  {Number(
+                    row.unread_count
+                  ) > 0 && (
                     <span className="si-unread">
                       {row.unread_count}
                     </span>
@@ -951,7 +4262,7 @@ export default function ChatsPage() {
               </button>
             ))}
 
-            {nextCursor && (
+            {!listPending && nextCursor && (
               <button
                 type="button"
                 className="dp-secondary-button si-more"
@@ -966,216 +4277,60 @@ export default function ChatsPage() {
           </div>
         </aside>
 
+        {/* RIGHT CHAT PANEL */}
+
         <main className="dp-chat-conversation">
+
           {selectedId ? (
-            <div className="dp-chat-active-view">
-              <header className="dp-chat-active-header">
-                <button
-                  className="dp-chat-back-button"
-                  aria-label="Back to conversations"
-                  onClick={() =>
-                    selectConversation('')
-                  }
-                >
-                  <ArrowLeft size={18} />
-                </button>
+            <ConversationPanel
+              key={`${user?.id || ''}:${selectedId}`}
 
-                <span className="dp-chat-avatar">
-                  {customerName(current)
-                    .charAt(0)
-                    .toUpperCase()}
-                </span>
+              conversationId={
+                selectedId
+              }
 
-                <div className="dp-chat-header-user">
-                  <strong>
-                    {customerName(current)}
-                  </strong>
+              listRow={
+                selectedRow
+              }
 
-                  <small>
-                    {current?.channel}
-                    {' · '}
-                    {current?.status}
-                    {' · '}
-                    {String(
-                      current?.control_mode || ''
-                    ).replaceAll('_', ' ')}
-                  </small>
+              canManage={canManage}
 
-                  {/* Customer email from detail API. */}
+              canClaim={
+                workspaceRole === 'agent' &&
+                user?.is_superadmin !== true
+              }
 
-                  {customerEmail && (
-                    <small>
-                      {customerEmail}
-                    </small>
-                  )}
+              userId={user?.id}
 
-                  {/* Full phone number from detail API. */}
+              onBack={() =>
+                selectConversation('')
+              }
 
-                  {customerFullPhone && (
-                    <small>
-                      {customerFullPhone}
-                    </small>
-                  )}
-                </div>
-              </header>
+              onUpdate={
+                updateRow
+              }
 
-              <section
-                className="dp-chat-message-list"
-                ref={scrollRef}
-                onScroll={e => {
-                  const element = e.currentTarget;
+              onRefreshList={
+                refreshList
+              }
 
-                  stickToBottom.current =
-                    element.scrollHeight -
-                    element.scrollTop -
-                    element.clientHeight < 60;
-
-                  if (
-                    stickToBottom.current
-                  ) {
-                    markVisibleRead();
-                  }
-                }}
-              >
-                {olderAvailable && (
-                  <button
-                    className="dp-secondary-button si-more"
-                    disabled={loadingOlder}
-                    onClick={loadOlder}
-                  >
-                    {loadingOlder
-                      ? 'Loading…'
-                      : 'Load older messages'}
-                  </button>
-                )}
-
-                {detailLoading && (
-                  <p>
-                    Loading conversation…
-                  </p>
-                )}
-
-                {detailError && (
-                  <p
-                    className="si-error"
-                    role="alert"
-                  >
-                    {detailError}
-                  </p>
-                )}
-
-                {!detailLoading &&
-                  !messages.length &&
-                  !detailError && (
-                    <div className="dp-chat-message-empty">
-                      <MessageCircle size={30} />
-
-                      <p>
-                        No messages in this conversation.
-                      </p>
-                    </div>
-                  )}
-
-                {messages.map(message => {
-                  const inbound = [
-                    'visitor',
-                    'customer',
-                    'user',
-                    'inbound',
-                  ].includes(
-                    message.role ||
-                    message.sender_type ||
-                    message.direction
-                  );
-
-                  const role =
-                    message.role ||
-                    message.sender_type ||
-                    message.direction;
-
-                  return (
-                    <article
-                      key={message.id}
-                      className={`dp-chat-message-bubble ${
-                        inbound
-                          ? ''
-                          : 'outbound'
-                      }`}
-                    >
-                      <small className="si-message-role">
-                        {role}
-                      </small>
-
-                      <p>
-                        {message.text ||
-                          message.content ||
-                          message.body ||
-                          ''}
-                      </p>
-
-                      <time>
-                        {dateText(
-                          message.created_at
-                        )}
-                      </time>
-                    </article>
-                  );
-                })}
-              </section>
-
-              {sendError && (
-                <p
-                  className="dp-chat-send-error"
-                  role="alert"
-                >
-                  {sendError}
-                </p>
-              )}
-
-              <form
-                className="dp-chat-compose"
-                onSubmit={send}
-              >
-                <input
-                  type="text"
-                  placeholder="Write a reply…"
-                  aria-label="Reply message"
-                  maxLength={2000}
-                  value={draft}
-                  disabled={
-                    sending ||
-                    !detail ||
-                    detail.status === 'closed'
-                  }
-                  onChange={e =>
-                    setDraft(e.target.value)
-                  }
-                />
-
-                <button
-                  className="dp-chat-send-button"
-                  aria-label="Send reply"
-                  disabled={
-                    sending ||
-                    !detail ||
-                    detail.status === 'closed' ||
-                    !draft.trim()
-                  }
-                >
-                  <Send size={18} />
-                </button>
-              </form>
-            </div>
+              onDeleted={
+                handleDeleted
+              }
+            />
           ) : (
             <div className="dp-chat-placeholder">
+
               <div className="dp-chat-placeholder-icon">
                 <MessageCircle size={32} />
               </div>
 
-              <h3>Select a conversation</h3>
+              <h3>
+                Select a conversation
+              </h3>
 
               <p>
-                View your customer messages
+                View customer messages
                 and respond from one inbox.
               </p>
             </div>

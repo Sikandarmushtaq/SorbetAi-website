@@ -16,6 +16,10 @@ const http = axios.create({
   timeout: 20000,
 });
 
+/* ==========================================
+   ENVIRONMENT-BASED PUBLIC ENDPOINT
+   ========================================== */
+
 function url(key, suffix) {
   if (
     !/^bb_pub_[A-Za-z0-9_-]+$/.test(key) ||
@@ -29,6 +33,29 @@ function url(key, suffix) {
 
   return `${path}/${encodeURIComponent(key)}/${suffix}`;
 }
+
+/* ==========================================
+   VISITOR AUTHORIZATION
+   ========================================== */
+
+function authorization(token) {
+  if (
+    typeof token !== 'string' ||
+    !token.trim()
+  ) {
+    throw new Error(
+      'Visitor session is unavailable.'
+    );
+  }
+
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+/* ==========================================
+   PUBLIC AXIOS REQUEST
+   ========================================== */
 
 async function request(key, suffix, options) {
   try {
@@ -53,20 +80,37 @@ async function request(key, suffix, options) {
       'Connection failed.'
     );
 
-    failure.status = error.response?.status || 0;
-    failure.code = data?.code;
-    failure.errors = data?.errors;
+    failure.status =
+      error.response?.status || 0;
+
+    failure.code =
+      data?.code;
+
+    failure.errors =
+      data?.errors;
+
+    failure.cancelled =
+      axios.isCancel(error);
 
     throw failure;
   }
 }
 
+/* ==========================================
+   PUBLIC WEBSITE CHAT API
+   ========================================== */
+
 export const publicWebchatApi = {
+
+  /* PUBLIC WIDGET CONFIGURATION */
+
   config: (key, signal) =>
     request(key, 'config', {
       method: 'GET',
       signal,
     }),
+
+  /* SEND VISITOR MESSAGE */
 
   send: (
     key,
@@ -89,8 +133,10 @@ export const publicWebchatApi = {
       method: 'POST',
 
       headers: {
-        Authorization: `Bearer ${token}`,
-        'Idempotency-Key': idempotencyKey,
+        ...authorization(token),
+
+        'Idempotency-Key':
+          idempotencyKey,
       },
 
       data,
@@ -98,18 +144,40 @@ export const publicWebchatApi = {
     });
   },
 
-  messages: (key, token, after, signal) =>
+  /* MESSAGE HISTORY + HANDOVER STATE */
+
+  messages: (
+    key,
+    token,
+    after = 0,
+    signal
+  ) =>
     request(key, 'messages', {
       method: 'GET',
 
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers:
+        authorization(token),
 
       params: {
         after_seq: after,
         limit: 50,
       },
+
+      signal,
+    }),
+
+  /* CANCEL / END HUMAN HANDOVER */
+
+  cancelHandover: (
+    key,
+    token,
+    signal
+  ) =>
+    request(key, 'handover/cancel', {
+      method: 'POST',
+
+      headers:
+        authorization(token),
 
       signal,
     }),

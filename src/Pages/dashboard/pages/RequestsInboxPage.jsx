@@ -6,6 +6,10 @@ import { useAuth } from '../../../context/AuthContext';
 import { getCurrentWorkspace } from '../../../services/dashboardApi';
 import { requestsApi } from '../../../services/dashboard/requests.api.js';
 
+import {
+  workspaceMembersApi,
+} from '../../../services/dashboard/workspace-members.api';
+
 const STATUS_TABS = [
   ['new', 'New'], ['assigned', 'Assigned'], ['in_progress', 'In progress'],
   ['awaiting_customer', 'Awaiting customer'], ['resolved', 'Resolved'],
@@ -30,20 +34,23 @@ const assignedUserId = (request) => {
   return assigned?.user_id || assigned?.id || request?.assigned_to_id || '';
 };
 
-const memberDisplayName = (person) => {
-  if (!person) return 'Team member';
-  const name = person.full_name || person.name || person.display_name ||
-    [person.first_name, person.last_name].filter(Boolean).join(' ') || person.email;
-  return name || 'Team member';
-};
-
 export default function RequestsInboxPage() {
   const { requestId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { Notice, showNotice } = useNotice();
   const [workspaceRole, setWorkspaceRole] = useState('');
-  const [workspaceMembers, setWorkspaceMembers] = useState([]);
+  const [memberOptions, setMemberOptions] =
+    useState([]);
+
+  const [membersError, setMembersError] =
+    useState('');
+
+  const [membersLoading, setMembersLoading] =
+    useState(true);
+
+  const [membersReload, setMembersReload] =
+    useState(0);
   const role = String(workspaceRole || user?.workspace_role || user?.role || '').toLowerCase();
   const isManager = ['owner', 'admin'].includes(role);
   const [status, setStatus] = useState('new');
@@ -71,41 +78,70 @@ export default function RequestsInboxPage() {
 
   useEffect(() => {
     let active = true;
-    getCurrentWorkspace().then((ws) => {
-      if (!active) return;
-      setWorkspaceRole(ws?.my_role || ws?.workspace?.my_role || ws?.role || '');
-      // Some deployments include members in /workspaces/current; this is optional.
-      // We never guess a new members endpoint or use AI Brain staff as assignees.
-      const members = ws?.members || ws?.workspace?.members;
-      setWorkspaceMembers(Array.isArray(members) ? members : []);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
 
-  const memberOptions = useMemo(() => {
-    const options = new Map();
-    const myId = String(user?.id || '');
-    if (isUuid(myId)) {
-      const name = memberDisplayName(user);
-      const myRole = workspaceRole || user?.workspace_role || user?.role || '';
-      options.set(myId, {
-        id: myId,
-        label: `${name} (You${myRole ? ` · ${myRole}` : ''})`,
+    getCurrentWorkspace()
+
+      .then(ws => {
+        if (active) {
+
+          setWorkspaceRole(
+            ws?.my_role ||
+            ws?.workspace?.my_role ||
+            ws?.role ||
+            ''
+          );
+        }
+      })
+
+      .catch(() => {
+        if (active) {
+          setWorkspaceRole('');
+        }
       });
-    }
-    workspaceMembers.forEach((membership) => {
-      if (membership?.is_active === false || ['removed', 'inactive', 'invited', 'pending'].includes(String(membership?.status || '').toLowerCase())) return;
-      const person = membership?.user || membership;
-      // Membership row 'id' may NOT be a user ID; use user_id or user.id only.
-      const userId = String(membership?.user_id || membership?.user?.id || '');
-      if (!isUuid(userId) || options.has(userId)) return;
-      options.set(userId, {
-        id: userId,
-        label: `${memberDisplayName(person)}${membership?.role ? ` (${membership.role})` : ''}`,
+
+    return () => {
+      active = false;
+    };
+
+  }, [user?.id]);
+
+  useEffect(() => {
+    let active = true;
+
+    setMembersLoading(true);
+    setMembersError('');
+    setMemberOptions([]);
+
+    workspaceMembersApi.assignable()
+
+      .then(items => {
+        if (active) {
+          setMemberOptions(items);
+        }
+      })
+
+      .catch(failure => {
+        if (active) {
+          setMembersError(
+            errorMessage(failure)
+          );
+        }
+      })
+
+      .finally(() => {
+        if (active) {
+          setMembersLoading(false);
+        }
       });
-    });
-    return [...options.values()];
-  }, [user, workspaceRole, workspaceMembers]);
+
+    return () => {
+      active = false;
+    };
+
+  }, [
+    user?.id,
+    membersReload,
+  ]);
   useEffect(() => { const id = setTimeout(() => setQuery(q.trim()), 300); return () => clearTimeout(id); }, [q]);
 
   const reloadList = useCallback(async () => {
@@ -267,7 +303,23 @@ export default function RequestsInboxPage() {
     // Send only changed fields: untouched confirmed customer details remain intact.
     const body = { expected_version: detail.version };
     const originalAssignee = assignedUserId(detail);
-    if (memberId !== originalAssignee && memberId && !memberOptions.some((member) => member.id === memberId)) {
+    if (
+      memberId !== originalAssignee &&
+
+      (
+        membersLoading ||
+
+        membersError ||
+
+        (
+          memberId &&
+          !memberOptions.some(
+            member =>
+              member.id === memberId
+          )
+        )
+      )
+    ) {
       showNotice('Choose an available workspace member from the list.', 'error');
       return;
     }
@@ -397,7 +449,12 @@ export default function RequestsInboxPage() {
                   <select
                     aria-label="Assign request to team member"
                     value={draft.assigned_to_id || ''}
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      membersLoading ||
+                      !!membersError
+                    }
+
                     onChange={(e) => setDraft((d) => ({ ...d, assigned_to_id: e.target.value }))}
                   >
                     <option value="">Unassigned</option>
@@ -410,6 +467,33 @@ export default function RequestsInboxPage() {
                       </option>
                     )}
                   </select>
+                  {membersLoading && (
+                    <small>
+                      Loading active members…
+                    </small>
+                  )}
+
+                  {membersError && (
+                    <small
+                      className="kr-error"
+                      role="alert"
+                    >
+                      {membersError}
+
+                      <button
+                        type="button"
+                        className="kr-text"
+                        onClick={() =>
+                          setMembersReload(
+                            v => v + 1
+                          )
+                        }
+                      >
+                        Retry
+                      </button>
+                    </small>
+                  )}
+
                   {hasFieldError(fieldErrors, 'assigned_to_id') && <small className="kr-error" role="alert">{hasFieldError(fieldErrors, 'assigned_to_id')}</small>}
                 </label>
               </div>
