@@ -3470,7 +3470,7 @@ export default function ChatsPage() {
 
 const {
   Notice,
-} = useNotice();
+} = useNotice(); 
 
   const [workspaceRole, setWorkspaceRole] =
     useState('');
@@ -3482,7 +3482,7 @@ const {
     useState('all');
 
   const [search, setSearch] =
-    useState('');
+    useState(''); 
 
   const [filters, setFilters] =
     useState(EMPTY_FILTERS);

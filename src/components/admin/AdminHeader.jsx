@@ -34,6 +34,7 @@ const LABELS = {
   brain: "Bellbee AI Brain",
   "bellbee-channels": "Bellbee Channels",
   "support-inbox": "Support Inbox",
+  "website-chat": "Website Chatbot",
   automation: "Support Automation",
   "ai-usage": "AI Usage & Reports",
   profile: "My Profile",

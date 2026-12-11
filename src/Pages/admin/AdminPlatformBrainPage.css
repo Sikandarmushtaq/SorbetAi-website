@@ -1,0 +1,7 @@
+/* Scoped to the platform AI Brain; existing Bellbee tokens and Brain UI reused. */
+.bb-admin-platform-brain .bb2-overview-columns { grid-template-columns: minmax(0,1fr); }
+.bb-admin-platform-brain .bb-platform-table-scroll { overflow-x: auto; max-width:100%; }
+.bb-admin-platform-brain .bb-platform-table-scroll table { border-collapse:collapse; width:100%; }
+.bb-admin-platform-brain .bb-platform-table-scroll td { padding:8px; border-bottom:1px solid rgba(16,55,42,.15); overflow-wrap:anywhere; }
+.bb-admin-platform-brain .bb2-error { overflow-wrap:anywhere; }
+.bb-admin-platform-brain .bb2-form-grid .bb2-wide { grid-column:1/-1; }

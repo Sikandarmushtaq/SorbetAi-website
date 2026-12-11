@@ -1,3 +1,5 @@
+import { AdminPlatformChannelsPage, AdminPlatformWidgetsPage, AdminPlatformInboxPage } from '../Pages/admin/AdminPlatformCommunication';
+import AdminPlatformBrainPage from '../Pages/admin/AdminPlatformBrainPage';
 import AdminCommerceRecordPage from "../Pages/admin/AdminCommerceRecordPage";
 
 import {
@@ -21,9 +23,6 @@ import AdminRecordPage from "../Pages/admin/AdminRecordPage";
 import AdminContactMessagesPage from "../Pages/admin/AdminContactMessagesPage";
 
 import {
-  AdminBrainPage,
-  AdminBellbeeChannelsPage,
-  AdminSupportInboxPage,
   AdminAutomationPage,
   AdminAiUsagePage,
   AdminProfilePage,
@@ -98,17 +97,19 @@ export default function AdminRoutes() {
 
         <Route
           path="brain"
-          element={<AdminBrainPage />}
+          element={<AdminPlatformBrainPage />}
         />
 
         <Route
           path="bellbee-channels"
-          element={<AdminBellbeeChannelsPage />}
+          element={<AdminPlatformChannelsPage />}
         />
+
+        <Route path="website-chat" element={<AdminPlatformWidgetsPage />} />
 
         <Route
           path="support-inbox"
-          element={<AdminSupportInboxPage />}
+          element={<AdminPlatformInboxPage />}
         />
 
         <Route

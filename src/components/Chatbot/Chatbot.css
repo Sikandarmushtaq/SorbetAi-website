@@ -770,3 +770,11 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+/* Official platform widget configuration; does not affect embeddable widgets. */
+.bellbee-chatbot .chatbot-header,.bellbee-chatbot .chatbot-launcher,.bellbee-chatbot .chatbot-start-button,.bellbee-chatbot .chatbot-send-button{background:var(--chatbot-brand,#10372a);color:var(--chatbot-brand-text,#fffaf0)}
+.bellbee-chatbot .chatbot-launcher img{width:32px;height:32px;object-fit:contain;border-radius:50%}
+.bellbee-chatbot .chatbot-runtime-status{font-size:12px;padding:6px 12px;margin:0;text-align:center;color:var(--fg,#10372a)}
+.bellbee-chatbot .chatbot-runtime-action,.bellbee-chatbot .chatbot-quick-replies button{font:inherit;font-size:12px;border:1px solid #10372a33;border-radius:12px;padding:8px;background:#fffaf0;color:#10372a;cursor:pointer}
+.bellbee-chatbot .chatbot-quick-replies{display:flex;gap:5px;flex-wrap:wrap;padding:8px}
+.bellbee-chatbot .chatbot-form-body{overflow-y:auto}

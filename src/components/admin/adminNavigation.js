@@ -112,6 +112,8 @@ export const adminNavGroups = [
         Radio
       ),
 
+      item('website-chat', 'Website Chatbot', MessageSquare),
+
       item(
         'support-inbox',
         'Support Inbox',
