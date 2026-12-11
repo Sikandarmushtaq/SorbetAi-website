@@ -146,9 +146,43 @@ function loadTurnstile() {
    TURNSTILE COMPONENT
    ========================================== */
 
-export default function ChatbotVerification({siteKey,onToken}) {
- const containerRef=useRef(null),callback=useRef(onToken);callback.current=onToken;
- const [error,setError]=useState(''),[attempt,setAttempt]=useState(0);
- useEffect(()=>{let live=true,widget=null,instance;callback.current('');setError('');loadTurnstile().then(t=>{if(!live||!containerRef.current)return;instance=t;widget=t.render(containerRef.current,{sitekey:siteKey,theme:'light',size:'flexible',callback:token=>{if(live)callback.current(token);},'expired-callback':()=>{if(live){callback.current('');setError('Verification expired. Please retry.');}},'error-callback':()=>{if(live){callback.current('');setError('Verification failed. Please retry.');}return true;},'timeout-callback':()=>{if(live){callback.current('');setError('Verification timed out. Please retry.');}}});}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;if(instance&&widget!==null)instance.remove(widget);};},[siteKey,attempt]);
- return <div><div ref={containerRef}/>{error&&<div role="alert" className="chatbot-field-error">{error} <button type="button" onClick={()=>setAttempt(x=>x+1)}>Retry verification</button></div>}</div>;
+export default function ChatbotVerification({siteKey,onToken,locked=false}) {
+  const containerRef=useRef(null),callback=useRef(onToken);
+  callback.current=onToken;
+  const [status,setStatus]=useState('loading'),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    let live=true,widget=null,instance,timer,automaticRetries=0;
+    const clear=()=>clearTimeout(timer);
+    const waiting=()=>{clear();if(!live)return;setStatus('waiting');timer=setTimeout(()=>fail('Security verification timed out. Please retry.'),30000);};
+    function fail(message){if(!live)return;clear();callback.current('');setError(message);setStatus('error');}
+    function resetOnce(message){
+      if(!live)return;
+      clear();callback.current('');
+      if(automaticRetries<1&&instance&&widget!==null){
+        automaticRetries++;setError('');waiting();
+        try{instance.reset(widget);}catch{fail(message);}
+      }else fail(message);
+    }
+    callback.current('');setError('');setStatus('loading');
+    loadTurnstile().then(t=>{
+      if(!live||!containerRef.current)return;
+      instance=t;waiting();
+      widget=t.render(containerRef.current,{
+        sitekey:siteKey,theme:'light',size:'flexible',retry:'never','refresh-expired':'manual','refresh-timeout':'manual',
+        callback:token=>{if(live){clear();setError('');setStatus('verified');callback.current(token);}},
+        'expired-callback':()=>resetOnce('Verification expired. Please retry.'),
+        'error-callback':()=>{fail('Verification failed. Please retry.');return true;},
+        'timeout-callback':()=>resetOnce('Security verification timed out. Please retry.')
+      });
+      if(widget==null)fail('Verification could not initialize. Please retry.');
+    }).catch(e=>fail(e.message||'Security verification could not load.'));
+    return()=>{live=false;clear();if(instance&&widget!==null)try{instance.remove(widget);}catch{/* already removed */}};
+  },[siteKey,attempt]);
+  return <div className="chatbot-verification-box">
+    <div ref={containerRef}/>
+    <div role={status==='error'?'alert':'status'} className={status==='error'?'chatbot-field-error':'chatbot-verification-status'}>
+      {status==='loading'?'Loading security verification…':status==='waiting'?'Complete the security check to continue.':status==='verified'?'Security verification completed.':error}
+    </div>
+    {status==='error'&&<button disabled={locked} type="button" className="chatbot-retry" onClick={()=>setAttempt(x=>x+1)}>Retry verification</button>}
+  </div>;
 }

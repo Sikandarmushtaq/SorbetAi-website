@@ -778,3 +778,16 @@
 .bellbee-chatbot .chatbot-runtime-action,.bellbee-chatbot .chatbot-quick-replies button{font:inherit;font-size:12px;border:1px solid #10372a33;border-radius:12px;padding:8px;background:#fffaf0;color:#10372a;cursor:pointer}
 .bellbee-chatbot .chatbot-quick-replies{display:flex;gap:5px;flex-wrap:wrap;padding:8px}
 .bellbee-chatbot .chatbot-form-body{overflow-y:auto}
+
+/* Official marketing chatbot: verification feedback and compact reply time. */
+.bellbee-chatbot .chatbot-header-copy{display:flex;flex-direction:column;gap:3px;padding:9px 0;min-width:0}
+.bellbee-chatbot .chatbot-header-reply{font-size:11px;font-weight:400;line-height:1.35;opacity:.9;overflow-wrap:anywhere}
+.bellbee-chatbot .chatbot-field>label small{font-weight:400;color:#6e7972}
+.bellbee-chatbot .chatbot-phone-row{display:flex;align-items:center;gap:6px;min-width:0}
+.bellbee-chatbot .chatbot-phone-row input{min-width:0;flex:1}
+.bellbee-chatbot .chatbot-phone-row select{max-width:115px;height:39px;border:1px solid #dedfdf;border-radius:10px;background:#fffaf0;color:#10372a;font:inherit;padding:0 5px}
+.bellbee-chatbot .chatbot-verification-box{min-width:0;display:flex;flex-direction:column;gap:6px}
+.bellbee-chatbot .chatbot-verification-status{font-size:11px;color:#10372a;line-height:1.4}
+.bellbee-chatbot .chatbot-retry{border:1px solid currentColor;background:transparent;color:inherit;font:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;align-self:flex-start}
+.bellbee-chatbot .chatbot-local-toast{margin:8px 12px 0;border-radius:9px;padding:8px 12px;font-size:12px;line-height:1.4;flex-shrink:0;background:#e4efdf;color:#10372a}
+.bellbee-chatbot .chatbot-local-toast.error{background:#fff0ed;color:#a53c30}
