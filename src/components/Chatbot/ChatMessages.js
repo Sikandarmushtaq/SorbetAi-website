@@ -41,8 +41,7 @@ export default function ChatMessages({
 
               {isUser && (
                 <small className="chatbot-message-status">
-                  <CheckCheck size={12} />
-                  Sent
+                  {message.pending ? 'Sending…' : <><CheckCheck size={12} /> Sent</>}
                 </small>
               )}
             </div>

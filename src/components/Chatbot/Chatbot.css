@@ -791,3 +791,8 @@
 .bellbee-chatbot .chatbot-retry{border:1px solid currentColor;background:transparent;color:inherit;font:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;align-self:flex-start}
 .bellbee-chatbot .chatbot-local-toast{margin:8px 12px 0;border-radius:9px;padding:8px 12px;font-size:12px;line-height:1.4;flex-shrink:0;background:#e4efdf;color:#10372a}
 .bellbee-chatbot .chatbot-local-toast.error{background:#fff0ed;color:#a53c30}
+
+/* Keep marketing visitor bubbles readable and correctly aligned. */
+.bellbee-chatbot .chatbot-message-row.user-row{justify-content:flex-end;min-width:0}
+.bellbee-chatbot .chatbot-message.user-message{background:var(--chatbot-brand,#10372a);color:var(--chatbot-brand-text,#fffaf0);max-width:85%}
+.bellbee-chatbot .chatbot-message.user-message p,.bellbee-chatbot .chatbot-message.user-message .chatbot-message-sender,.bellbee-chatbot .chatbot-message.user-message .chatbot-message-status{color:inherit}
