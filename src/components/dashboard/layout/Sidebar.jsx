@@ -1,3 +1,4 @@
+import { useNotifications } from '../../../context/NotificationContext';
 import './Sidebar.css';
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -6,6 +7,7 @@ import { navigationGroups } from './navigation';
 
 // Renders route navigation and supports hover-expand, pinning, and mobile full-screen navigation.
 export default function Sidebar({ mobileOpen, onClose }) {
+  const { canViewAiUsage } = useNotifications();
   const [isPinned, setIsPinned] = useState(() => {
     try { return window.localStorage.getItem('bellbee_sidebar_pinned') !== 'false'; }
     catch { return true; }
@@ -68,7 +70,7 @@ export default function Sidebar({ mobileOpen, onClose }) {
         {navigationGroups.map((group) => (
           <div className="db-nav-group" key={group.title}>
             <p className="db-nav-group-title">{group.title}</p>
-            {group.items.map(({ id, label, icon: Icon }) => (
+            {group.items.filter(item => !item.ownerOnly || canViewAiUsage).map(({ id, label, icon: Icon }) => (
               <NavLink key={id} to={routeFor(id)} onClick={handleNavigate} title={!expanded ? label : undefined} className={({ isActive }) => `db-nav-item ${isActive ? 'active' : ''}`}>
                 <span className="db-nav-icon"><Icon size={18} /></span>
                 <span className="db-nav-label">{label}</span>

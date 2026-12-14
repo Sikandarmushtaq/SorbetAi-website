@@ -59,6 +59,11 @@ export function NotificationProvider({ children }) {
   const userId = user?.id;
 
   const [owner, setOwner] = useState(false);
+  // AI Usage requires the explicit workspace membership role, not the platform role.
+  const [usageRole, setUsageRole] = useState(null);
+  const [usageRoleError, setUsageRoleError] = useState('');
+  const [roleRevision, setRoleRevision] = useState(0);
+  const reloadWorkspaceRole = useCallback(() => setRoleRevision(n => n + 1), []);
 
   const [roleLoading, setRoleLoading] =
     useState(true);
@@ -99,6 +104,8 @@ export function NotificationProvider({ children }) {
     let active = true;
 
     setOwner(false);
+    setUsageRole(null);
+    setUsageRoleError('');
     setRoleLoading(true);
 
     if (!userId) {
@@ -120,10 +127,14 @@ export function NotificationProvider({ children }) {
         ).toLowerCase();
 
         setOwner(role === 'owner');
+        const membership = data?.my_role ?? data?.workspace?.my_role;
+        setUsageRole(membership == null ? null : { userId, role: String(membership).toLowerCase() });
+        if (membership == null) setUsageRoleError('Workspace membership role was not returned.');
       })
       .catch(e => {
         if (active) {
           setError(e.message);
+          setUsageRoleError(e.message || 'Unable to verify workspace role.');
         }
       })
       .finally(() => {
@@ -135,7 +146,7 @@ export function NotificationProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, roleRevision]);
 
   const reload = useCallback(async () => {
     if (!owner) return;
@@ -364,8 +375,12 @@ export function NotificationProvider({ children }) {
     await refreshCount();
   }, [refreshCount]);
 
+  const canViewAiUsage = usageRole?.userId === userId && usageRole?.role === 'owner' && !roleLoading;
   const value = useMemo(() => ({
     owner,
+    canViewAiUsage,
+    usageRoleError,
+    reloadWorkspaceRole,
     roleLoading,
     notifications,
     unreadCount,
@@ -378,6 +393,9 @@ export function NotificationProvider({ children }) {
     markAllRead,
   }), [
     owner,
+    canViewAiUsage,
+    usageRoleError,
+    reloadWorkspaceRole,
     roleLoading,
     notifications,
     unreadCount,

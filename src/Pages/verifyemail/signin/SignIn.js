@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
 import GoogleButton from '../../../components/auth/GoogleButton';
+import { referralFromSearch, clearGoogleReferral } from '../../../services/referral-attribution';
 import { useAuth } from '../../../context/AuthContext';
 import { authApi, authErrorMessage, dashboardDestination } from '../../../services/auth.api';
 import './SignIn.css';
@@ -15,6 +16,7 @@ export default function SignIn() {
   const pageRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const referralCode = referralFromSearch(location.search);
   const { saveSession, sessionNotice, clearSessionNotice } = useAuth();
 
   const [step, setStep] = useState('email');
@@ -50,6 +52,7 @@ export default function SignIn() {
     const address = email.trim().toLowerCase();
     try {
       const result = await authApi.signIn(address, password);
+      clearGoogleReferral();
       const confirmedUser = await saveSession(result.tokens ?? result);
       // Never redirect using a local isAdmin flag. Verify role with /auth/me.
       if (!confirmedUser) throw new Error('Unable to verify your session. Please try again.');
@@ -172,7 +175,7 @@ export default function SignIn() {
 
           {(notice || sessionNotice) && <p className="signin-notice" role="status">{sessionNotice || notice}</p>}
           <p className="signin-signup">
-            Don’t have an account? <Link to="/signup" state={location.state}>Create an account</Link>
+            Don’t have an account? <Link to={{ pathname: '/signup', search: referralCode ? `?${new URLSearchParams({ ref: referralCode })}` : '' }} state={location.state}>Create an account</Link>
           </p>
         </section>
       </div>

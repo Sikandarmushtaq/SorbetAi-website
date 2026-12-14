@@ -22,6 +22,7 @@ import RequestsInboxPage from '../Pages/dashboard/pages/RequestsInboxPage';
 import ChangeRequestsPage from '../Pages/dashboard/pages/ChangeRequestsPage';
 import AppointmentsPage from '../Pages/dashboard/pages/AppointmentsPage';
 import AnalyticsPage from '../Pages/dashboard/pages/AnalyticsPage';
+import AiUsagePage from '../Pages/dashboard/pages/AiUsagePage';
 import ChannelsPage from '../Pages/dashboard/pages/ChannelsPage';
 import SupportPage from '../Pages/dashboard/pages/SupportPage';
 import BillingPage from '../Pages/dashboard/pages/BillingPage';
@@ -96,6 +97,7 @@ export default function DashboardRoutes() {
 
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="ai-usage" element={<AiUsagePage />} />
         <Route path="channels" element={<ChannelsPage />} />
         <Route path="whatsapp" element={<WhatsAppConnectionPage />} />
         <Route path="website-chat" element={<WebsiteChatPage />} />

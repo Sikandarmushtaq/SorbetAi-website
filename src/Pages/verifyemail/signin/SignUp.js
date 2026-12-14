@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -24,6 +24,7 @@ import './SignUp.css';
 import { countries, CountrySelect, normalizePhone, isPhoneValid } from './CountrySelect';
 import GoogleButton from '../../../components/auth/GoogleButton';
 import { authApi, authErrorMessage } from '../../../services/auth.api';
+import { referralFromSearch, clearGoogleReferral } from '../../../services/referral-attribution';
 
 gsap.registerPlugin(useGSAP);
 
@@ -58,15 +59,23 @@ function getPasswordRequirements(password) {
 export default function SignUp() {
   const pageRef = useRef(null);
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
 
   const [step, setStep] = useState(1);
   // Holds the ISO code of the country (PK, GB, US...).
   const [selectedCountry, setSelectedCountry] = useState('');
   const [countryError, setCountryError] = useState('');
   const [phoneError, setPhoneError] = useState('');
-  const [showPromo, setShowPromo] = useState(false);
+  const [promoCode, setPromoCode] = useState(() => referralFromSearch(search));
+  const [showPromo, setShowPromo] = useState(() => Boolean(referralFromSearch(search)));
   const [registrationData, setRegistrationData] = useState(emptyRegistration);
+
+  useEffect(() => {
+    const code = referralFromSearch(search);
+    setPromoCode(code);
+    setShowPromo(Boolean(code));
+    setRegistrationData(previous => ({ ...previous, promoCode: code }));
+  }, [search]);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -203,7 +212,7 @@ export default function SignUp() {
       email,
       phone: rawPhone,
       phoneInternational,
-      promoCode: String(formData.get('promoCode') || '').trim(),
+      promoCode: promoCode.trim(),
     };
 
     setRegistrationData(details);
@@ -247,6 +256,7 @@ export default function SignUp() {
         ...(registrationData.promoCode ? { promo_code: registrationData.promoCode } : {}),
       });
 
+      clearGoogleReferral();
       window.localStorage.setItem('bellbee_pending_verification_email', registrationData.email);
       navigate('/verify-email', {
         state: {
@@ -302,7 +312,7 @@ export default function SignUp() {
                 Start automating your business conversations today.
               </p>
 
-              <GoogleButton />
+              <GoogleButton referralCode={promoCode} />
 
               <div className="signup-divider">
                 <span />
@@ -459,7 +469,7 @@ export default function SignUp() {
                     aria-expanded={showPromo}
                   >
                     <TicketPercent size={17} />
-                    <span>Have a referral or promo code?</span>
+                    <span>{!showPromo && promoCode.trim() ? `Referral / promo code: ${promoCode.trim()}` : 'Have a referral or promo code? (optional)'}</span>
                     <span className="signup-promo-symbol">
                       {showPromo ? '−' : '+'}
                     </span>
@@ -471,7 +481,11 @@ export default function SignUp() {
                         type="text"
                         name="promoCode"
                         placeholder="Enter referral or promo code"
-                        defaultValue={registrationData.promoCode}
+                        value={promoCode}
+                        onChange={(event) => setPromoCode(event.target.value)}
+                        maxLength={40}
+                        autoComplete="off"
+                        aria-label="Referral or promo code (optional)"
                       />
                     </div>
                   )}
@@ -702,7 +716,7 @@ export default function SignUp() {
               </p>
             </>
           )}
-          <p className="signup-login">Already have an account? <Link to="/signin" state={state}>Sign in</Link></p>
+          <p className="signup-login">Already have an account? <Link to={{ pathname: '/signin', search: promoCode.trim() ? `?${new URLSearchParams({ ref: promoCode.trim() })}` : '' }} state={state}>Sign in</Link></p>
         </div>
 
         <p className="signup-copyright">

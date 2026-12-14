@@ -695,3 +695,9 @@
 @media(prefers-reduced-motion:reduce) { .rf-page :where(button,a) { transition:none!important; } }
 
 .rf-page .rf-primary-button:not(:disabled):hover { background:#ff8b6f; color:#10372a; transform:translateY(-2px); box-shadow:0 11px 23px rgba(255,122,89,.19); }
+.rf-signups-card { margin-top:16px; }
+.rf-refresh-button { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--db-border); border-radius:10px; background:var(--db-white); color:var(--db-green); padding:8px 12px; font-size:12px; font-weight:700; cursor:pointer; }
+.rf-refresh-button:disabled { opacity:.55; cursor:default; }
+.rf-page-header .rf-refresh-button { margin-top:12px; }
+.rf-your-code { flex-wrap:wrap; }
+.rf-your-code .rf-copy-button { min-height:32px; padding:6px 10px; }

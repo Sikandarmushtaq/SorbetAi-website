@@ -24,10 +24,11 @@ import AdminContactMessagesPage from "../Pages/admin/AdminContactMessagesPage";
 
 import {
   AdminAutomationPage,
-  AdminAiUsagePage,
   AdminProfilePage,
 } from "../Pages/admin/AdminBusinessPages";
 
+import AdminAiUsagePage from "../Pages/admin/AdminAiUsagePage";
+import AdminReferralsPage from "../Pages/admin/AdminReferralsPage";
 import AdminDeletionRequestsPage from "../Pages/admin/AdminDeletionRequestsPage";
 import AdminSuggestionsPage from "../Pages/admin/AdminSuggestionsPage";
 import AdminSupportTicketsPage from "../Pages/admin/AdminSupportTicketsPage";
@@ -57,8 +58,6 @@ const routeNames = {
   templates: "templates",
 
   analytics: "analytics",
-
-  referrals: "referrals",
 
   system: "system",
 
@@ -148,6 +147,8 @@ export default function AdminRoutes() {
           path="announcements"
           element={<AdminAnnouncementsPage />}
         />
+
+        <Route path="referrals" element={<AdminReferralsPage />} />
 
         {/* Existing admin modules */}
 

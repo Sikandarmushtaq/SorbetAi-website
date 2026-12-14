@@ -28,6 +28,7 @@ import {
   MessageSquare,
   Settings2,
   CheckCheck,
+  Brain,
 } from 'lucide-react';
 
 import {
@@ -51,6 +52,7 @@ import {
 } from '../common/DashboardToastProvider';
 
 const searchLinkDefinitions = [
+  { id: 'ai-usage', label: 'AI Usage', icon: Brain, keywords: 'ai requests tokens activity usage' },
   {
     id: 'customers',
     label: 'Browse Customers',
@@ -114,6 +116,7 @@ export default function Header() {
 
   const {
     owner,
+    canViewAiUsage,
     notifications,
     unreadCount,
     loading: notificationsLoading,
@@ -162,8 +165,8 @@ export default function Header() {
               item => item.id === link.id
             ),
         }))
-        .filter(link => link.route),
-    []
+        .filter(link => link.route && (!link.route.ownerOnly || canViewAiUsage)),
+    [canViewAiUsage]
   );
 
   const filteredQuickLinks = useMemo(

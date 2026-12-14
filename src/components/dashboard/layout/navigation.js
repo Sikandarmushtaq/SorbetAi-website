@@ -106,6 +106,7 @@ export const navigationGroups = [
         label: 'Analytics',
         icon: BarChart3,
       },
+      { id: 'ai-usage', label: 'AI Usage', icon: Brain, ownerOnly: true },
     ],
   },
 
@@ -130,6 +131,7 @@ export const navigationGroups = [
       },
       {
         id: 'referrals',
+        ownerOnly: true,
         label: 'Referrals',
         icon: Gift,
       },

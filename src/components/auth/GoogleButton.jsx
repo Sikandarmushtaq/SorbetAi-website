@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { referralFromSearch, rememberGoogleReferral, clearGoogleReferral, stageGoogleReferral } from '../../services/referral-attribution';
 import { useAuth } from '../../context/AuthContext';
 import { authApi, authErrorMessage } from '../../services/auth.api';
 import { readJwtPayload } from '../../services/apiClient';
@@ -52,7 +54,11 @@ function getGoogleAvatar(credential) {
   return undefined;
 }
 
-export default function GoogleButton() {
+export default function GoogleButton({ referralCode } = {}) {
+  const { search } = useLocation();
+  const referralRef = useRef('');
+  referralRef.current = referralCode ?? referralFromSearch(search);
+  const clickedReferral = useRef(null);
   const container = useRef(null);
   const signingIn = useRef(false);
   const [status, setStatus] = useState('');
@@ -65,11 +71,20 @@ export default function GoogleButton() {
     const handleCredential = async ({ credential }) => {
       if (!active || !credential || signingIn.current) return;
       signingIn.current = true;
+      const submittedReferral = clickedReferral.current ?? referralRef.current;
+      clickedReferral.current = null;
+      stageGoogleReferral(submittedReferral);
       setError('');
       setStatus('Signing in with Google…');
       try {
         const result = await authApi.signInWithGoogle(credential);
         if (active) {
+          // The Google login request is token-only. Persist the code for onboarding only.
+          if (result.is_onboarded === false && result.user?.id) {
+            rememberGoogleReferral(result.user.id, submittedReferral);
+          } else {
+            clearGoogleReferral();
+          }
           const confirmed = await saveSession(result.tokens, {
             userId: result.user?.id,
             isOnboarded: result.is_onboarded,
@@ -91,6 +106,10 @@ export default function GoogleButton() {
       initializeGoogle(google);
       activeCredentialHandler = handleCredential;
       google.renderButton(element, {
+        click_listener: () => {
+          clickedReferral.current = referralRef.current;
+          stageGoogleReferral(clickedReferral.current);
+        },
         theme: 'outline',
         size: 'large',
         text: 'continue_with',

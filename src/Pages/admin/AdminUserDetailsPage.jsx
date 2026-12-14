@@ -427,47 +427,18 @@ export default function AdminUserDetailsPage() {
           )}
 
           {tab === "AI usage" && (
-            <Section
-              title="AI usage & credits"
-              caption="Usage values are read-only and shown for illustrative purposes in preview mode."
-            >
-              {part.loading ? (
-                <AdminFeedback loading />
-              ) : part.error ? (
+            <Section title="AI usage" caption="Current UTC month · Workspaces owned by this user.">
+              {part.loading ? <AdminFeedback loading /> : part.error ? (
                 <AdminFeedback error={part.error} onRetry={part.reload} />
-              ) : null}
-              {!tabData &&
-                !adminApi.isConfigured("userUsage") &&
-                !user?.ai_usage &&
-                !user?.usage && (
-                  <p className="bb-admin-soft-empty">
-                    Configure REACT_APP_API_ADMIN_USER_USAGE_PATH to connect
-                    usage statistics.
-                  </p>
-                )}
-              <DetailsGrid
-                entries={[
-                  [
-                    "Total AI replies",
-                    details?.ai_replies ?? details?.total_ai_messages,
-                  ],
-                  ["AI requests", details?.ai_requests ?? details?.requests],
-                  [
-                    "Tokens used",
-                    details?.tokens_used ?? details?.total_tokens,
-                  ],
-                  [
-                    "Credits used",
-                    details?.credits_used ?? details?.consumed_credits,
-                  ],
-                  [
-                    "Credits remaining",
-                    details?.credits_remaining ?? details?.credit_balance,
-                  ],
-                  ["AI Brain status", details?.brain_status],
-                  ["Period", details?.period],
-                ]}
-              />
+              ) : !adminApi.isConfigured("userUsage") ? (
+                <p className="bb-admin-soft-empty">AI usage endpoint is not configured.</p>
+              ) : partData ? (
+                <DetailsGrid entries={[
+                  ["AI replies to customers (this month)", unwrapRecord(partData)?.ai_replies?.toLocaleString()],
+                  ["AI requests (this month)", unwrapRecord(partData)?.ai_requests?.toLocaleString()],
+                  ["Tokens (this month)", unwrapRecord(partData)?.tokens_used?.toLocaleString()],
+                ]} />
+              ) : <p className="bb-admin-soft-empty">No usage report returned.</p>}
             </Section>
           )}
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { clearGoogleReferral, readGoogleReferral, rememberGoogleReferral } from '../../../services/referral-attribution';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
@@ -13,6 +14,7 @@ export default function Onboarding() {
   const { user, needsOnboarding, refreshUser, saveSession, signOut } = useAuth();
   const { state } = useLocation();
   const [country, setCountry] = useState('');
+  const [promoCode, setPromoCode] = useState(() => readGoogleReferral(user?.id));
   const [fieldErrors, setFieldErrors] = useState({});
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,7 +30,7 @@ export default function Onboarding() {
     const fields = new FormData(event.currentTarget);
     const rawPhone = fields.get('phone').trim();
     const workspaceName = fields.get('workspace_name').trim();
-    const promoCode = fields.get('promo_code').trim();
+    const submittedPromoCode = promoCode.trim();
     const international = rawPhone.replace(/^00/, '+');
     const phone = international.startsWith('+')
       ? `+${international.replace(/\D/g, '')}`
@@ -51,14 +53,17 @@ export default function Onboarding() {
         country,
         phone,
         workspace_name: workspaceName,
-        ...(promoCode ? { promo_code: promoCode } : {}),
+        ...(submittedPromoCode ? { promo_code: submittedPromoCode } : {}),
       });
+      clearGoogleReferral();
       await saveSession(result.tokens, { userId: user.id, isOnboarded: true });
     } catch (error) {
       if (error.code === 'MEMBER_409') {
         const currentUser = await refreshUser();
         if (!currentUser || currentUser.is_onboarded === false || (!currentUser.phone && !currentUser.workspaces?.length)) {
           setMessage(authErrorMessage(error));
+        } else {
+          clearGoogleReferral();
         }
       } else if (Array.isArray(error.errors) && error.errors.length) {
         const fields = ['country', 'phone', 'workspace_name', 'promo_code'];
@@ -118,8 +123,14 @@ export default function Onboarding() {
             {fieldErrors.workspace_name && <small role="alert">{fieldErrors.workspace_name}</small>}
           </div>
           <div>
-            <label htmlFor="onboarding-promo">Promo code <span>(optional)</span></label>
-            <input id="onboarding-promo" name="promo_code" maxLength={40} aria-invalid={Boolean(fieldErrors.promo_code)} />
+            <label htmlFor="onboarding-promo">Referral / promo code <span>(optional)</span></label>
+            <input id="onboarding-promo" name="promo_code" maxLength={40} value={promoCode}
+              onChange={(event) => {
+                setPromoCode(event.target.value);
+                rememberGoogleReferral(user.id, event.target.value);
+              }}
+              placeholder="Enter referral or promo code" autoComplete="off"
+              aria-invalid={Boolean(fieldErrors.promo_code)} />
             {fieldErrors.promo_code && <small role="alert">{fieldErrors.promo_code}</small>}
           </div>
           {message && <p role="alert">{message}</p>}
@@ -128,7 +139,10 @@ export default function Onboarding() {
           </button>
         </form>
         <button type="button" className="profile-setup-signout" disabled={isSubmitting}
-          onClick={() => signOut().catch((error) => setMessage(authErrorMessage(error)))}>
+          onClick={() => {
+            clearGoogleReferral();
+            signOut().catch((error) => setMessage(authErrorMessage(error)));
+          }}>
           Sign out
         </button>
       </section>

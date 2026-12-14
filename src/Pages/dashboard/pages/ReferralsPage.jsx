@@ -15,7 +15,7 @@ import {
   Info,
   Link2,
   MessageCircle,
-  PiggyBank,
+  Clock,
   QrCode,
   RefreshCw,
   Ticket,
@@ -25,6 +25,9 @@ import {
 
 import { QRCodeSVG } from 'qrcode.react';
 
+import { useAuth } from '../../../context/AuthContext';
+import { getCurrentWorkspace } from '../../../services/apiClient';
+import { ReferralSignupTable, parseReferralSignups, useReferralData } from '../../../components/dashboard/common/ReferralSignupTable';
 import { referralsApi } from '../../../services/dashboard/referrals.api.js';
 
 import {
@@ -51,31 +54,6 @@ function readableNumber(value) {
   return Number.isFinite(number)
     ? number.toLocaleString('en-GB')
     : '—';
-}
-
-function savingsValue(value, currency) {
-  if (value === null || value === undefined || value === '') {
-    return '—';
-  }
-
-  const number = Number(value);
-
-  if (!Number.isFinite(number)) return '—';
-
-  if (number === 0) return '0';
-
-  if (!currency) {
-    return number.toLocaleString('en-GB');
-  }
-
-  try {
-    return new Intl.NumberFormat('en-GB', {
-      style: 'currency',
-      currency,
-    }).format(number);
-  } catch {
-    return `${number.toLocaleString('en-GB')} ${currency}`;
-  }
 }
 
 function getReferralData(response) {
@@ -105,6 +83,21 @@ function StatCard({ icon: Icon, title, value, accent }) {
 }
 
 export default function ReferralsPage() {
+  const { user } = useAuth();
+  return <ReferralWorkspaceGate key={user?.id || 'anonymous'} />;
+}
+
+function ReferralWorkspaceGate() {
+  const [revision, setRevision] = useState(0);
+  const loadWorkspace = useCallback(() => getCurrentWorkspace(), []);
+  const { data, loading, error } = useReferralData(loadWorkspace, revision);
+  const role = String(data?.my_role ?? data?.workspace?.my_role ?? '').toLowerCase();
+  const workspaceId = data?.workspace?.id ?? data?.id ?? data?.workspace_id;
+  if (loading || error || role !== 'owner' || !workspaceId) return <div className="rf-page"><header className="rf-page-header"><h1>Referrals</h1></header><section className="rf-card" role={error ? 'alert' : 'status'}>{loading ? 'Checking workspace access…' : error ? <><p>{error}</p><button type="button" className="rf-add-button" onClick={() => setRevision(n => n + 1)}>Retry</button></> : role === 'owner' ? 'Workspace ID was not returned. Please reload the dashboard.' : 'Only the workspace owner can manage referrals.'}</section></div>;
+  return <OwnerReferrals key={workspaceId} workspaceId={workspaceId} />;
+}
+
+function OwnerReferrals({ workspaceId }) {
   const { showNotice, Notice } = useNotice();
 
   const linkInputRef = useRef(null);
@@ -119,8 +112,13 @@ export default function ReferralsPage() {
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [error, setError] = useState('');
+  const [applyError, setApplyError] = useState('');
 
   const configured = referralsApi.isConfigured();
+  const [signupRevision, setSignupRevision] = useState(0);
+  const loadSignups = useCallback(async signal => parseReferralSignups(await referralsApi.signups(workspaceId, signal)), [workspaceId]);
+  const signupList = useReferralData(loadSignups, signupRevision);
+  const refreshSignups = () => setSignupRevision(n => n + 1);
 
   const loadReferrals = useCallback(async () => {
     setLoading(true);
@@ -136,7 +134,7 @@ export default function ReferralsPage() {
     }
 
     try {
-      const response = await referralsApi.request();
+      const response = await referralsApi.overview(workspaceId);
 
       setReferral(getReferralData(response));
     } catch (requestError) {
@@ -148,7 +146,7 @@ export default function ReferralsPage() {
     } finally {
       setLoading(false);
     }
-  }, [configured]);
+  }, [configured, workspaceId]);
 
   useEffect(() => {
     loadReferrals();
@@ -156,8 +154,8 @@ export default function ReferralsPage() {
 
   const referralCode = String(
     firstValue(
-      referral?.code,
       referral?.referral_code,
+      referral?.code,
       referral?.invite_code
     ) || ''
   );
@@ -177,14 +175,25 @@ export default function ReferralsPage() {
     try {
       const parsed = new URL(referralLink);
 
-      return (
-        parsed.protocol === 'https:' ||
-        parsed.protocol === 'http:'
-      );
+      const isLoopback = (host) => ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(host);
+      return ['https:', 'http:'].includes(parsed.protocol) &&
+        !parsed.username && !parsed.password &&
+        (!isLoopback(parsed.hostname) || isLoopback(window.location.hostname));
     } catch {
       return false;
     }
   })();
+
+  const canApply = referral?.can_apply_code === true;
+  const appliedCode = referral?.applied_referral_code;
+  const rewardsEnabled = referral?.rewards_enabled === true;
+  const deadline = referral?.apply_deadline ? new Date(referral.apply_deadline) : null;
+  const deadlineLabel = deadline && Number.isFinite(deadline.getTime()) ? deadline.toLocaleString() : '';
+  const applyDescription = appliedCode
+    ? `Referral code applied: ${appliedCode}`
+    : canApply
+      ? (deadlineLabel ? `Apply your friend's code by ${deadlineLabel}.` : 'Apply your friend’s code while eligible.')
+      : (referral ? 'You are no longer eligible to apply a referral code.' : 'Eligibility will appear after your referral details load.');
 
   const stats =
     referral?.stats ||
@@ -209,18 +218,7 @@ export default function ReferralsPage() {
     referral?.subscribed
   );
 
-  const saved = firstValue(
-    stats.total_savings,
-    stats.you_saved,
-    stats.saved,
-    referral?.total_savings,
-    referral?.you_saved
-  );
-
-  const currency = firstValue(
-    stats.currency,
-    referral?.currency
-  );
+  const pending = stats.signups_pending;
 
   const inviteBenefit =
     referral?.invitee_benefit ||
@@ -228,12 +226,9 @@ export default function ReferralsPage() {
     referral?.reward_description ||
     'Share Bellbee with other businesses.';
 
-  const infoMessage =
-    referral?.banner_message ||
-    referral?.notice ||
-    (validLink
-      ? 'Referral rewards are starting soon. Your link already works, so friends who sign up with it are counted.'
-      : 'Your referral programme information will appear when your personal link is available.');
+  const infoMessage = referral?.banner_message ||
+    (referral && !rewardsEnabled ? 'Referral rewards are coming soon.' :
+      'Share your referral link with other businesses.');
 
   const copyReferral = async () => {
     const value = validLink
@@ -270,6 +265,12 @@ export default function ReferralsPage() {
     }
   };
 
+  const copyCode = async () => {
+    if (!referralCode) return;
+    try { await navigator.clipboard.writeText(referralCode); showNotice('Referral code copied.'); }
+    catch { showNotice('Please select and copy the referral code manually.'); }
+  };
+
   const shareOnWhatsApp = () => {
     if (!validLink) {
       showNotice(
@@ -298,7 +299,12 @@ export default function ReferralsPage() {
 
     const code = friendCode.trim().toUpperCase();
 
-    if (!code || applying) return;
+    if (!code || applying || loading || !canApply) return;
+    setApplyError('');
+    if (code === referralCode.toUpperCase()) {
+      setApplyError('You cannot apply your own referral code.');
+      return;
+    }
 
     if (!configured) {
       showNotice(
@@ -310,26 +316,23 @@ export default function ReferralsPage() {
     setApplying(true);
 
     try {
-      await referralsApi.request({
-        method: 'POST',
-        action: 'apply',
-        body: {
-          referral_code: code,
-        },
-      });
+      const result = await referralsApi.apply(workspaceId, code);
 
+      const applied = getReferralData(result);
+      setReferral((previous) => ({ ...previous, ...applied, can_apply_code: false }));
       setFriendCode('');
-
-      showNotice(
-        'Referral code submitted successfully.'
-      );
+      showNotice('Referral code applied successfully.');
 
       await loadReferrals();
+      refreshSignups();
     } catch (requestError) {
-      showNotice(
-        requestError?.message ||
-        'Unable to apply this referral code.'
-      );
+      const fieldMessage = Array.isArray(requestError?.errors)
+        ? requestError.errors.find((item) => item.field === 'referral_code')?.message
+        : '';
+      setApplyError(fieldMessage || requestError?.message || 'Unable to apply this referral code.');
+      if (!['REFERRAL_409_SELF', 'REFERRAL_422_INVALID_CODE'].includes(requestError?.code)) {
+        await loadReferrals();
+      }
     } finally {
       setApplying(false);
     }
@@ -344,6 +347,7 @@ export default function ReferralsPage() {
         <p>
           Share your link with other businesses.
         </p>
+        <button type="button" className="rf-refresh-button" disabled={loading || signupList.loading} onClick={() => { loadReferrals(); refreshSignups(); }}><RefreshCw size={15} /> Refresh</button>
       </header>
 
       {Notice}
@@ -381,6 +385,12 @@ export default function ReferralsPage() {
         </span>
       </section>
 
+      {referralLink && !validLink && (
+        <div className="rf-error" role="status">
+          The referral link is not valid for this website. Please contact support.
+        </div>
+      )}
+
       {/* INVITE / FRIEND CODE */}
       <div className="rf-main-grid">
         {/* LEFT CARD */}
@@ -414,7 +424,7 @@ export default function ReferralsPage() {
               value={
                 loading
                   ? 'Loading your referral link…'
-                  : referralLink ||
+                  : (validLink ? referralLink : '') ||
                     referralCode ||
                     'Referral link not available'
               }
@@ -460,6 +470,7 @@ export default function ReferralsPage() {
                 ? '…'
                 : referralCode || 'Not available'}
             </strong>
+            <button type="button" className="rf-copy-button" disabled={loading || !referralCode} onClick={copyCode}><Copy size={14} /> Copy code</button>
           </div>
         </section>
 
@@ -474,8 +485,7 @@ export default function ReferralsPage() {
               <h2>Did a friend invite you?</h2>
 
               <p>
-                Add their code within 72 hours of
-                signing up.
+                {applyDescription}
               </p>
             </div>
           </div>
@@ -495,7 +505,8 @@ export default function ReferralsPage() {
                   event.target.value.toUpperCase()
                 )
               }
-              disabled={applying}
+              disabled={applying || loading || !canApply}
+              aria-invalid={Boolean(applyError)}
               required
             />
 
@@ -506,12 +517,14 @@ export default function ReferralsPage() {
                 applying ||
                 loading ||
                 !friendCode.trim() ||
-                !configured
+                !configured ||
+                !canApply
               }
             >
               {applying ? 'Adding…' : 'Add'}
             </button>
           </form>
+          {applyError && <p className="rf-error" role="alert">{applyError}</p>}
         </section>
       </div>
 
@@ -532,6 +545,17 @@ export default function ReferralsPage() {
         />
 
         <StatCard
+          icon={Clock}
+          title="PENDING SIGNUPS"
+          value={
+            loading
+              ? '—'
+              : readableNumber(pending)
+          }
+          accent="subscribed"
+        />
+
+        <StatCard
           icon={Sparkles}
           title="SUBSCRIBED"
           value={
@@ -539,19 +563,14 @@ export default function ReferralsPage() {
               ? '—'
               : readableNumber(subscribed)
           }
-          accent="subscribed"
-        />
-
-        <StatCard
-          icon={PiggyBank}
-          title="YOU SAVED"
-          value={
-            loading
-              ? '—'
-              : savingsValue(saved, currency)
-          }
           accent="savings"
         />
+      </section>
+
+      <section className="rf-card rf-signups-card">
+        <div className="rft-heading"><div><h2>Businesses you invited</h2><p>Track signup and registration status for businesses using your code.</p></div><button type="button" className="rf-refresh-button" disabled={signupList.loading} onClick={refreshSignups}><RefreshCw size={14} /> Refresh</button></div>
+        {signupList.loading ? <p className="rft-feedback" role="status">Loading referred businesses…</p> : signupList.error ? <p className="rft-feedback" role="alert">{signupList.error}</p> : signupList.data?.rows.length ? <ReferralSignupTable rows={signupList.data.rows} /> : <p className="rft-feedback">No referred businesses yet.</p>}
+        {signupList.data?.total != null && signupList.data.total > signupList.data.rows.length && <p className="rft-feedback">Showing {signupList.data.rows.length} of {signupList.data.total} records returned. Additional owner pagination is not documented.</p>}
       </section>
 
       {/* QR CODE POPUP */}
