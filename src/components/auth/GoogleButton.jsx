@@ -69,7 +69,11 @@ export default function GoogleButton({ referralCode } = {}) {
     const element = container.current;
     let active = true;
     const handleCredential = async ({ credential }) => {
-      if (!active || !credential || signingIn.current) return;
+      if (!active || signingIn.current) return;
+      if (typeof credential !== 'string' || !credential.trim()) {
+        setError('Google Sign-In did not return a token. Please try again.');
+        return;
+      }
       signingIn.current = true;
       const submittedReferral = clickedReferral.current ?? referralRef.current;
       clickedReferral.current = null;
@@ -79,6 +83,9 @@ export default function GoogleButton({ referralCode } = {}) {
       try {
         const result = await authApi.signInWithGoogle(credential);
         if (active) {
+          if (!result?.user?.id || !result?.tokens?.access_token || !result?.tokens?.refresh_token) {
+            throw new Error('Google Sign-In did not return a complete session. Please try again.');
+          }
           // The Google login request is token-only. Persist the code for onboarding only.
           if (result.is_onboarded === false && result.user?.id) {
             rememberGoogleReferral(result.user.id, submittedReferral);

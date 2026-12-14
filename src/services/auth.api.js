@@ -5,11 +5,34 @@ function post(path, body) {
   return apiRequest(path, { method: 'POST', body });
 }
 
+// Guard the two Google endpoints against swapped build-time environment values.
+function googlePath(path, expected, envName) {
+  if (path !== expected) {
+    throw new Error(`${envName} must be ${expected}. Correct the frontend environment and rebuild.`);
+  }
+  return path;
+}
+
 export const authApi = {
   signIn: (email, password) => post(AUTH_PATHS.login, { email, password }),
   signUp: (details) => post(AUTH_PATHS.signup, details),
-  signInWithGoogle: (token) => post(AUTH_PATHS.google, { token }),
-  completeOnboarding: (details) => post(AUTH_PATHS.googleOnboard, details),
+  signInWithGoogle: async (token) => {
+    const path = googlePath(AUTH_PATHS.google, '/api/v1/auth/google', 'REACT_APP_API_AUTH_GOOGLE_PATH');
+    if (typeof token !== 'string' || !token.trim()) {
+      throw new Error('Google Sign-In did not return a token. Please try again.');
+    }
+    return post(path, { token: token.trim() });
+  },
+  completeOnboarding: async ({ phone, country, workspace_name, promo_code } = {}) => {
+    const path = googlePath(AUTH_PATHS.googleOnboard, '/api/v1/auth/google/onboard', 'REACT_APP_API_AUTH_GOOGLE_ONBOARD_PATH');
+    const promo = typeof promo_code === 'string' ? promo_code.trim() : '';
+    return post(path, {
+      phone,
+      country,
+      workspace_name,
+      ...(promo ? { promo_code: promo } : {}),
+    });
+  },
   verifyEmail: (token) => post(AUTH_PATHS.verifyEmail, { token }),
   resendVerification: (email) => post(AUTH_PATHS.resendVerification, { email }),
   forgotPassword: (email) => post(AUTH_PATHS.forgotPassword, { email }),

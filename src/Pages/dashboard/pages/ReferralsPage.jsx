@@ -152,24 +152,10 @@ function OwnerReferrals({ workspaceId }) {
     loadReferrals();
   }, [loadReferrals]);
 
-  const referralCode = String(
-    firstValue(
-      referral?.referral_code,
-      referral?.code,
-      referral?.invite_code
-    ) || ''
-  );
-
-  // The referral URL must be supplied by the backend.
-  // Do not invent an unverified signup route.
-  const referralLink = String(
-    firstValue(
-      referral?.referral_link,
-      referral?.link,
-      referral?.referral_url,
-      referral?.invite_url
-    ) || ''
-  );
+  // The API returns two distinct fields. Never substitute a URL for a code.
+  const rawCode = typeof referral?.referral_code === 'string' ? referral.referral_code.trim() : '';
+  const referralCode = /^(?:BBR[A-Z0-9]{9}|BB-R-[A-Z0-9]{6})$/i.test(rawCode) ? rawCode : '';
+  const referralLink = typeof referral?.referral_link === 'string' ? referral.referral_link.trim() : '';
 
   const validLink = (() => {
     try {
@@ -178,7 +164,9 @@ function OwnerReferrals({ workspaceId }) {
       const isLoopback = (host) => ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(host);
       return ['https:', 'http:'].includes(parsed.protocol) &&
         !parsed.username && !parsed.password &&
-        (!isLoopback(parsed.hostname) || isLoopback(window.location.hostname));
+        (!isLoopback(parsed.hostname) || isLoopback(window.location.hostname)) &&
+        Boolean(referralCode) && parsed.pathname === '/signup' &&
+        parsed.searchParams.get('ref') === referralCode;
     } catch {
       return false;
     }
@@ -231,9 +219,7 @@ function OwnerReferrals({ workspaceId }) {
       'Share your referral link with other businesses.');
 
   const copyReferral = async () => {
-    const value = validLink
-      ? referralLink
-      : referralCode;
+    const value = validLink ? referralLink : '';
 
     if (!value || copying) return;
 
@@ -244,11 +230,7 @@ function OwnerReferrals({ workspaceId }) {
 
       setCopied(true);
 
-      showNotice(
-        validLink
-          ? 'Referral link copied.'
-          : 'Referral code copied.'
-      );
+      showNotice('Referral link copied.');
 
       window.setTimeout(() => {
         setCopied(false);
@@ -385,6 +367,11 @@ function OwnerReferrals({ workspaceId }) {
         </span>
       </section>
 
+      {rawCode && !referralCode && (
+        <div className="rf-error" role="status">
+          The server returned an invalid referral code. Please contact support.
+        </div>
+      )}
       {referralLink && !validLink && (
         <div className="rf-error" role="status">
           The referral link is not valid for this website. Please contact support.
@@ -424,9 +411,7 @@ function OwnerReferrals({ workspaceId }) {
               value={
                 loading
                   ? 'Loading your referral link…'
-                  : (validLink ? referralLink : '') ||
-                    referralCode ||
-                    'Referral link not available'
+                  : validLink ? referralLink : 'Referral link not available'
               }
               readOnly
               aria-label="Your referral link"
@@ -438,7 +423,7 @@ function OwnerReferrals({ workspaceId }) {
               onClick={copyReferral}
               disabled={
                 loading ||
-                (!validLink && !referralCode)
+                !validLink
               }
             >
               {copied ? (
@@ -447,7 +432,7 @@ function OwnerReferrals({ workspaceId }) {
                 <Copy size={16} />
               )}
 
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? 'Copied' : 'Copy link'}
             </button>
 
             <button

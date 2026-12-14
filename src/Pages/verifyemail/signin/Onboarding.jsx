@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { clearGoogleReferral, readGoogleReferral, rememberGoogleReferral } from '../../../services/referral-attribution';
+import { clearGoogleReferral, readGoogleReferral, rememberGoogleReferral, referralFromSearch } from '../../../services/referral-attribution';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
@@ -12,9 +12,9 @@ import './ProfileSetup.css';
 
 export default function Onboarding() {
   const { user, needsOnboarding, refreshUser, saveSession, signOut } = useAuth();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
   const [country, setCountry] = useState('');
-  const [promoCode, setPromoCode] = useState(() => readGoogleReferral(user?.id));
+  const [promoCode, setPromoCode] = useState(() => readGoogleReferral(user?.id) || referralFromSearch(search));
   const [fieldErrors, setFieldErrors] = useState({});
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,7 +56,15 @@ export default function Onboarding() {
         ...(submittedPromoCode ? { promo_code: submittedPromoCode } : {}),
       });
       clearGoogleReferral();
-      await saveSession(result.tokens, { userId: user.id, isOnboarded: true });
+      if (result?.tokens?.access_token && result?.tokens?.refresh_token) {
+        await saveSession(result.tokens, { userId: user.id, isOnboarded: true });
+      } else {
+        // If onboarding does not rotate tokens, retain the existing authenticated session.
+        const currentUser = await refreshUser();
+        if (!currentUser || (currentUser.is_onboarded !== true && !currentUser.workspaces?.length)) {
+          setMessage('Your business setup was submitted, but the session could not be confirmed. Please refresh before retrying.');
+        }
+      }
     } catch (error) {
       if (error.code === 'MEMBER_409') {
         const currentUser = await refreshUser();
