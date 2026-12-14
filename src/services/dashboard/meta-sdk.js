@@ -16,6 +16,8 @@ export function prepareMetaSdk(appId) {
       script.id = scriptId;
       script.src = 'https://connect.facebook.net/en_US/sdk.js';
       script.async = true;
+      script.defer = true;
+      script.crossOrigin = 'anonymous';
       const previousInit = window.fbAsyncInit;
       let settled = false;
       const timeout = window.setTimeout(fail, 20000);
@@ -53,7 +55,7 @@ export function prepareMetaSdk(appId) {
       if (!/^v\d+\.\d+$/.test(version || '')) throw new Error('Set the Meta Graph API version configured for your app.');
       log('Initializing SDK', { appId: String(appId), version });
       try {
-        FB.init({ appId: String(appId), version, xfbml: false, cookie: false });
+        FB.init({ appId: String(appId), version, autoLogAppEvents: true, xfbml: true });
       } catch (error) {
         warn('FB.init threw an error', { name: error?.name || 'Error' });
         throw error;
@@ -121,7 +123,7 @@ export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting =
   waitingTimer = window.setTimeout(() => {
     if (!closed && !code) {
       warn('No authorization callback after 15 seconds (popup state unknown)');
-      onWaiting('No authorization response yet. If Facebook did not open, allow pop-ups for this site and cancel setup before trying again. If it is open, continue there.');
+      onWaiting('No authorization response yet. If Facebook is open, continue there. Otherwise verify the allowed domain and login configuration in Meta, then cancel setup before retrying.');
     }
   }, 15000);
   try {
@@ -141,7 +143,9 @@ export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting =
       config_id: String(configId),
       response_type: 'code',
       override_default_response_type: true,
-      extras: { featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' },
+      // Standard Embedded Signup v4: products are selected in the Meta configuration.
+      // Feature Type None; no coexistence-only selector.
+      extras: { setup: {} },
     });
     log('FB.login returned (popup opening not confirmed)');
   } catch (error) {

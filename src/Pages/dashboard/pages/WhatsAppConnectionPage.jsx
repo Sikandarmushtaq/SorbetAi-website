@@ -14,6 +14,11 @@ const connectionChanged = () => window.dispatchEvent(new Event('bellbee:channels
 const validId = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value || ''));
 const capacityKnown = channel => ['endpoint_limit', 'allocated', 'reserved'].every(key => Number.isInteger(channel?.[key]) && channel[key] >= 0);
 const available = channel => capacityKnown(channel) && channel.endpoint_limit > channel.allocated + channel.reserved;
+const processingAttempt = item => activeAttempt(item.status) && item.status !== 'created';
+const createdExpiry = items => {
+  const times = items.filter(item => item.status === 'created').map(item => Date.parse(item.expires_at)).filter(Number.isFinite);
+  return times.length ? Math.min(...times) : null;
+};
 
 async function allPages(fetchPage, query = {}, validate) {
   let cursor;
@@ -144,19 +149,36 @@ export default function WhatsAppConnectionPage() {
     setNotice(result.status === 'completed' ? 'WhatsApp setup completed.' : `Setup ${statusText(result.status)}${result.error_code ? ` (${result.error_code})` : ''}.`);
   }, []);
 
-  // Poll details for every discovered attempt, including non-slot reauthorization.
-  // Refresh discovery + capacity when status changes and periodically to keep flags current.
+  // Only poll accepted backend processing; created attempts wait for Facebook or expiry.
   const attemptKey = attempts.map(item => item.id).join(',');
+  const processingKey = attempts.filter(processingAttempt).map(item => item.id).join(',');
+  const nextCreatedExpiry = createdExpiry(attempts);
+  // One authoritative refresh when a created attempt expires. No rapid polling while
+  // waiting for Facebook; manual Refresh remains available for changes in another tab.
   useEffect(() => {
-    if (!recoveryOk || !attemptKey || busy || loading) return undefined;
-    const ids = attemptKey.split(',');
+    if (!recoveryOk || nextCreatedExpiry === null || busy || loading) return undefined;
+    let stopped = false;
+    let timer;
+    const controller = new AbortController();
+    const checkExpiry = async () => {
+      if (stopped) return;
+      if (lock.current) { timer = setTimeout(checkExpiry, 1000); return; }
+      await refresh(true, false, controller.signal);
+      if (!stopped && active.current) connectionChanged();
+    };
+    timer = setTimeout(checkExpiry, Math.min(2147483647, Math.max(0, nextCreatedExpiry - Date.now()) + 250));
+    return () => { stopped = true; clearTimeout(timer); controller.abort(); };
+  }, [recoveryOk, nextCreatedExpiry, busy, loading, refresh]);
+  useEffect(() => {
+    if (!recoveryOk || !processingKey || busy || loading) return undefined;
+    const ids = processingKey.split(',');
     let stopped = false;
     let timer;
     let cycles = 0;
     const controller = new AbortController();
     const tick = async () => {
       if (stopped) return;
-      if (lock.current) { timer = setTimeout(tick, 1500); return; }
+      if (lock.current) { timer = setTimeout(tick, 2000); return; }
       const started = generation.current;
       try {
         const results = await Promise.all(ids.map(id => whatsappConnectionApi.get(id, controller.signal)));
@@ -172,23 +194,24 @@ export default function WhatsAppConnectionPage() {
         cycles += 1;
         if (changed || terminal.length || cycles % 5 === 0) {
           await refresh(true, false, controller.signal);
-          if (!stopped && terminal.length) connectionChanged();
+          if (active.current && terminal.length) connectionChanged();
         } else setPollError('');
       } catch (failure) {
         if (!stopped && active.current && started === generation.current && !lock.current) {
           if (failure.status === 404) await refresh(true, false, controller.signal);
           else {
             setPollError(failure.message || 'Unable to check onboarding status. Refresh to try again.');
-            if ([401, 403].includes(failure.status)) stopped = true;
+            // Stop on an unsuccessful status read; the user can Refresh to retry.
+            stopped = true;
           }
         }
       } finally {
-        if (!stopped) timer = setTimeout(tick, 1500);
+        if (!stopped) timer = setTimeout(tick, 2000);
       }
     };
-    timer = setTimeout(tick, 1500);
+    timer = setTimeout(tick, 2000);
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
-  }, [attemptKey, attempts, recoveryOk, busy, loading, refresh, showTerminal]);
+  }, [processingKey, attempts, recoveryOk, busy, loading, refresh, showTerminal]);
 
   useEffect(() => {
     if (stage === 'ready') attemptPanel.current?.scrollIntoView({ block: 'nearest' });
