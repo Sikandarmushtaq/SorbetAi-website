@@ -28,7 +28,7 @@ import {
 
 import { automationSettingsApi } from '../../../services/dashboard/automation-settings.api.js';
 import { templatesApi } from '../../../services/dashboard/templates.api.js';
-import { channelsApi } from '../../../services/dashboard/channels.api.js';
+import { channelsApi, getWhatsAppChannel, isWhatsAppConnected as hasConnectedWhatsApp } from '../../../services/dashboard/channels.api.js';
 
 import { useNotice } from '../../../components/dashboard/common/DashboardUI';
 
@@ -250,32 +250,7 @@ function extractTemplates(response) {
   );
 }
 
-function extractWhatsApp(response) {
-  const data = unpackResponse(response);
 
-  const channels = Array.isArray(data)
-    ? data
-    : Array.isArray(data?.channels)
-      ? data.channels
-      : Array.isArray(data?.items)
-        ? data.items
-        : [];
-
-  return (
-    data?.whatsapp ||
-    channels.find((channel) => {
-      const type = String(
-        channel?.type ||
-          channel?.name ||
-          channel?.channel ||
-          ''
-      ).toLowerCase();
-
-      return type.includes('whatsapp');
-    }) ||
-    null
-  );
-}
 
 /* ==========================================
    REUSABLE SWITCH
@@ -507,19 +482,7 @@ export default function AutomationPage() {
       }
 
       if (results[1].status === 'fulfilled') {
-        const whatsapp = extractWhatsApp(
-          results[1].value
-        );
-
-        setIsWhatsAppConnected(
-          Boolean(
-            whatsapp?.connected ||
-              whatsapp?.is_connected ||
-              String(
-                whatsapp?.status || ''
-              ).toLowerCase() === 'connected'
-          )
-        );
+        setIsWhatsAppConnected(hasConnectedWhatsApp(getWhatsAppChannel(results[1].value)));
       }
     }
 
@@ -621,8 +584,7 @@ export default function AutomationPage() {
 
     if (
       settings.templateFirst &&
-      templateStatusKnown &&
-      !hasApprovedTemplate
+      (!templateStatusKnown || !hasApprovedTemplate)
     ) {
       showNotice(
         'Template-First Mode requires at least one approved WhatsApp template.'

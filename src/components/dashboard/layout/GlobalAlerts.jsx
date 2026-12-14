@@ -1,4 +1,4 @@
-import { channelsApi } from '../../../services/dashboard/channels.api.js';
+import { channelsApi, getWhatsAppChannel, isWhatsAppConnected } from '../../../services/dashboard/channels.api.js';
 import './GlobalAlerts.css';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,18 +15,20 @@ export default function GlobalAlerts() {
   useEffect(() => {
     let active = true;
     if (!channelsApi.isConfigured()) return undefined;
-    channelsApi.request()
-      .then((response) => {
-        const channels = Array.isArray(response) ? response : response?.items || response?.channels || [];
-        const whatsapp = response?.whatsapp || channels.find((channel) => String(channel.type || channel.name || channel.channel).toLowerCase().includes('whatsapp'));
-        const connected = Boolean(whatsapp?.is_connected || whatsapp?.connected || String(whatsapp?.status).toLowerCase() === 'connected');
-        if (active) {
-          setWhatsappKnown(true);
-          setWhatsappVisible(!connected);
-        }
-      })
-      .catch(() => { if (active) setWhatsappKnown(false); });
-    return () => { active = false; };
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      channelsApi.summary().then(response => {
+        if (!active || current !== generation) return;
+        const whatsapp = getWhatsAppChannel(response);
+        const known = Boolean(whatsapp && whatsapp.endpoint_limit > 0);
+        setWhatsappKnown(known);
+        setWhatsappVisible(known && !isWhatsAppConnected(whatsapp));
+      }).catch(() => { if (active && current === generation) setWhatsappKnown(false); });
+    };
+    refresh();
+    window.addEventListener('bellbee:channels-changed', refresh);
+    return () => { active = false; window.removeEventListener('bellbee:channels-changed', refresh); };
   }, []);
 
   const showWhatsappAlert = whatsappKnown && whatsappVisible;
@@ -37,8 +39,8 @@ export default function GlobalAlerts() {
     <section className="db-global-alerts" aria-label="Account alerts">
       {showWhatsappAlert && <div className="db-alert db-whatsapp-alert">
         <span className="db-alert-icon"><MessageSquare size={18} /></span>
-        <div className="db-alert-content"><strong>Your WhatsApp is disconnected, AI is paused</strong><span>Reconnect your WhatsApp account to receive customer messages.</span></div>
-        <button type="button" className="db-alert-action" onClick={() => navigate('/whatsapp')}>Reconnect <ArrowRight size={14} /></button>
+        <div className="db-alert-content"><strong>WhatsApp is not connected</strong><span>Check your WhatsApp connection to receive customer messages.</span></div>
+        <button type="button" className="db-alert-action" onClick={() => navigate('/dashboard/whatsapp')}>Reconnect <ArrowRight size={14} /></button>
         <button type="button" className="db-alert-close" onClick={() => setWhatsappVisible(false)} aria-label="Dismiss WhatsApp alert"><X size={15} /></button>
       </div>}
       {showPlanAlert && <div className="db-alert db-plan-alert">

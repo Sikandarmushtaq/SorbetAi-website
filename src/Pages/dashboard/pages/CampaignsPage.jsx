@@ -184,6 +184,7 @@ export default function CampaignsPage() {
         );
       }
 
+      setTemplates([]);
       if (templateResult.status === 'fulfilled') {
         setTemplates(
           getItems(templateResult.value, 'templates')
@@ -286,7 +287,7 @@ export default function CampaignsPage() {
 
     if (
       draft.message_type === 'template' &&
-      !draft.template_id
+      !approvedTemplates.some(template => String(getId(template)) === String(draft.template_id))
     ) {
       showNotice(
         'Please choose an approved message template.'

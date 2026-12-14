@@ -1,5 +1,6 @@
 import "../../components/dashboard/common/DashboardControls.css";
 import AdminCommerceSummary from "./AdminCommerceSummary";
+import { channelClaimsApi } from "../../services/admin/channelClaims.api";
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -493,6 +494,33 @@ const PREVIEW_STATUS_OPTIONS = {
   ],
 };
 
+function AssetClaimRelease() {
+  const [claimId, setClaimId] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || !window.confirm(`Release the verified asset claim ${claimId.trim()}?`)) return;
+    setBusy(true); setError(''); setResult(null);
+    try { setResult(await channelClaimsApi.release(claimId.trim(), reason)); }
+    catch (failure) { setError(failure.message || 'Claim release failed.'); }
+    finally { setBusy(false); }
+  }
+  return <section className="dp-panel bb-admin-panel">
+    <div className="bb-admin-panel-heading"><h2>Release asset claim</h2></div>
+    <p className="bb-admin-panel-lead">Use only a verified claim UUID supplied by operations. The backend does not expose a claim listing in this contract.</p>
+    <form className="bb-admin-toolbar" onSubmit={submit}>
+      <label className="bb-admin-filter-search">Claim ID<input aria-label="Claim UUID" required value={claimId} disabled={busy} onChange={e => { setClaimId(e.target.value); setResult(null); }} placeholder="Claim UUID" /></label>
+      <label className="bb-admin-filter-search">Reason<input aria-label="Release reason" required minLength={3} maxLength={500} value={reason} disabled={busy} onChange={e => setReason(e.target.value)} placeholder="Reason for release" /></label>
+      <button className="bb-admin-btn bb-admin-btn-light" type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Release claim'}</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {result && <div role="status"><p>Claim: {result.claim_id} · <AdminStatus value={result.state} /></p><p>Workspace: {result.workspace_id} · Connection: {result.connection_id}{result.endpoint_id ? ` · Endpoint: ${result.endpoint_id}` : ''}</p></div>}
+  </section>;
+}
+
 export default function AdminModulePage({
   moduleKey,
 }) {
@@ -613,6 +641,7 @@ export default function AdminModulePage({
       </AdminPageHeader>
 
       {moduleKey==='businesses' && <AdminCommerceSummary />}
+      {moduleKey==='channels' && <AssetClaimRelease />}
       <section className="dp-panel bb-admin-panel">
         <div className="bb-admin-panel-heading">
           <h2>

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import {
-  channelsApi,
+  channelsApi, getWhatsAppChannel, isWhatsAppConnected,
 } from "../../../services/dashboard/channels.api.js";
 
 import {
@@ -139,46 +139,6 @@ function BrandIcon({ type }) {
   );
 }
 
-function channelRecords(response) {
-  const data = response?.data || response;
-
-  const records = Array.isArray(data)
-    ? data
-    : data?.items || data?.channels || [];
-
-  return Array.isArray(records) ? records : [];
-}
-
-function isConnected(channel) {
-  return Boolean(
-    channel &&
-      (channel.connected === true ||
-        channel.is_connected === true ||
-        ["connected", "active"].includes(
-          String(channel.status || "").toLowerCase()
-        ))
-  );
-}
-
-function findChannel(channels, names) {
-  return channels.find((channel) => {
-    const identifier = [
-      channel.type,
-      channel.name,
-      channel.channel,
-      channel.provider,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .replaceAll("_", " ");
-
-    return names.some((name) =>
-      identifier.includes(name)
-    );
-  });
-}
-
 export default function ChannelsPage() {
   const navigate = useNavigate();
 
@@ -242,7 +202,7 @@ export default function ChannelsPage() {
         if (!isActive()) return;
 
         setChannels(
-          channelRecords(response)
+          response?.channels || []
         );
 
         setLoaded(true);
@@ -291,45 +251,14 @@ export default function ChannelsPage() {
     };
   }, [fetchChannels]);
 
-  const whatsapp = findChannel(
-    channels,
-    ["whatsapp"]
-  );
-
-  const facebook = findChannel(
-    channels,
-    ["facebook", "messenger"]
-  );
-
-  const instagram = findChannel(
-    channels,
-    ["instagram"]
-  );
-
-  const socialConnected =
-    isConnected(facebook) ||
-    isConnected(instagram);
-
-  function statusFor(channel, type) {
-    if (loading) {
-      return "Checking status…";
-    }
-
-    if (error || !loaded) {
-      return "Status unavailable";
-    }
-
-    if (type === "social") {
-      return socialConnected
-        ? "Connected"
-        : "Not connected";
-    }
-
-    if (isConnected(channel)) {
-      return "Connected";
-    }
-
-    return channel?.status || "Not connected";
+  const whatsapp = getWhatsAppChannel({ channels });
+  function statusForWhatsApp() {
+    if (loading) return "Checking status…";
+    if (error || !loaded || !whatsapp) return "Status unavailable";
+    if (isWhatsAppConnected(whatsapp)) return "Connected";
+    if (whatsapp.endpoint_limit === 0) return "Not entitled";
+    const connection = whatsapp.connections?.find(item => item.status !== "disconnected");
+    return connection ? connection.status.replaceAll("_", " ") : "Not connected";
   }
 
   const cards = [
@@ -338,7 +267,8 @@ export default function ChannelsPage() {
       title: "WhatsApp",
       description:
         "Your AI assistant replies to customers automatically on WhatsApp.",
-      status: statusFor(whatsapp, "whatsapp"),
+      status: statusForWhatsApp(),
+      detail: whatsapp && !error && loaded ? `${whatsapp.allocated} / ${whatsapp.endpoint_limit} numbers allocated · ${whatsapp.reserved} reserved` : "",
       route: "/dashboard/whatsapp",
       button: "Manage Channel",
     },
@@ -356,7 +286,7 @@ export default function ChannelsPage() {
       title: "Facebook & Instagram",
       description:
         "Answer Messenger and Instagram messages and comments with the same AI assistant.",
-      status: statusFor(null, "social"),
+      status: "Status unavailable",
       route: "/dashboard/facebook-instagram",
       button: "Manage Social Channels",
     },
@@ -457,6 +387,7 @@ export default function ChannelsPage() {
               <h2>{card.title}</h2>
 
               <p>{card.description}</p>
+              {card.detail && <p>{card.detail}</p>}
             </div>
 
             <button

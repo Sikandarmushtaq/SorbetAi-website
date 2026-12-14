@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   ArrowLeft,
@@ -3255,6 +3255,13 @@ function ConversationPanel({
         >
           {sendError}
         </p>
+      )}
+
+      {!accessBlocked && current?.channel === 'whatsapp' && (
+        <div className="dp-chat-send-error" style={{ color: 'var(--db-green)' }}>
+          <Link to={`/dashboard/templates${current.endpoint_id ? `?endpoint_id=${encodeURIComponent(current.endpoint_id)}` : ''}`}>View WhatsApp templates</Link>
+          {' · '}Template sending is not available in this inbox integration.
+        </div>
       )}
 
       {/* CLOSED CONVERSATION */}

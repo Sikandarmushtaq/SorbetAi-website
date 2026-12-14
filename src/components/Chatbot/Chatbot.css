@@ -1,4 +1,3 @@
-
 /* =========================================
    CHATBOT WIDGET
 ========================================= */
@@ -14,14 +13,13 @@
   align-items: flex-end;
   gap: 12px;
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   color: var(--green);
 }
 
 .bellbee-chatbot * {
   box-sizing: border-box;
 }
-
 
 /* =========================================
    CHAT PANEL
@@ -44,7 +42,6 @@
   overflow: hidden;
   transform-origin: bottom right;
 }
-
 
 /* =========================================
    CHAT HEADER
@@ -91,7 +88,6 @@
   background: rgba(255, 250, 240, 0.35);
 }
 
-
 /* =========================================
    PRE-CHAT FORM
 ========================================= */
@@ -129,7 +125,7 @@
   margin: 0;
   color: var(--green);
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 14px;
   font-weight: 700;
 }
@@ -140,7 +136,6 @@
   font-size: 12px;
   line-height: 1.5;
 }
-
 
 /* =========================================
    FORM FIELDS
@@ -187,7 +182,7 @@
   background: #fff;
   color: var(--green);
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 12px;
 
   transition: border-color 0.25s ease;
@@ -207,7 +202,6 @@
   font-size: 10px;
   font-weight: 500;
 }
-
 
 /* =========================================
    VERIFICATION PLACEHOLDER
@@ -264,7 +258,6 @@
   font-weight: 800;
 }
 
-
 /* =========================================
    START CHAT BUTTON
 ========================================= */
@@ -279,7 +272,7 @@
   background: var(--coral);
   color: var(--green);
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 13px;
   font-weight: 800;
 
@@ -299,7 +292,6 @@
   cursor: not-allowed;
   opacity: 0.65;
 }
-
 
 /* =========================================
    CONVERSATION
@@ -328,7 +320,6 @@
   scrollbar-color: #b4b7b5 transparent;
 }
 
-
 /* =========================================
    MESSAGE ALIGNMENT
 ========================================= */
@@ -345,7 +336,6 @@
 .chatbot-message-row.user-row {
   justify-content: flex-end;
 }
-
 
 /* =========================================
    MESSAGE BUBBLES
@@ -407,7 +397,6 @@
   opacity: 0.7;
 }
 
-
 /* =========================================
    TYPING INDICATOR
 ========================================= */
@@ -452,7 +441,6 @@
   }
 }
 
-
 /* =========================================
    API STATUS
 ========================================= */
@@ -478,7 +466,6 @@
   font-size: 10px;
   line-height: 1.5;
 }
-
 
 /* =========================================
    MESSAGE COMPOSER
@@ -521,7 +508,7 @@
   background: var(--bg);
 }
 
-.chatbot-message-form > input[type='text'] {
+.chatbot-message-form > input[type="text"] {
   flex: 1;
   min-width: 0;
   height: 37px;
@@ -535,11 +522,11 @@
   background: #fff;
   color: var(--green);
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 12px;
 }
 
-.chatbot-message-form > input[type='text']:focus {
+.chatbot-message-form > input[type="text"]:focus {
   border-color: var(--coral);
 }
 
@@ -547,7 +534,6 @@
   color: #929995;
   opacity: 1;
 }
-
 
 /* =========================================
    SEND BUTTON
@@ -570,7 +556,7 @@
   background: var(--yellow);
   color: var(--green);
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 11px;
   font-weight: 800;
 
@@ -593,7 +579,6 @@
 .chatbot-send-button svg {
   display: none;
 }
-
 
 /* =========================================
    SELECTED ATTACHMENT
@@ -635,7 +620,6 @@
   cursor: pointer;
 }
 
-
 /* =========================================
    FLOATING CHAT BUTTON
 ========================================= */
@@ -665,7 +649,7 @@
 }
 
 .chatbot-launcher > span {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 27px;
   font-weight: 800;
   line-height: 1;
@@ -683,7 +667,6 @@
 .chatbot-launcher.is-open:hover {
   transform: scale(1.08) rotate(5deg);
 }
-
 
 /* =========================================
    MOBILE
@@ -712,7 +695,6 @@
   }
 }
 
-
 /* =========================================
    SMALL MOBILE
 ========================================= */
@@ -737,7 +719,6 @@
     padding: 0 9px;
   }
 }
-
 
 /* addd */
 
@@ -772,27 +753,134 @@
 }
 
 /* Official platform widget configuration; does not affect embeddable widgets. */
-.bellbee-chatbot .chatbot-header,.bellbee-chatbot .chatbot-launcher,.bellbee-chatbot .chatbot-start-button,.bellbee-chatbot .chatbot-send-button{background:var(--chatbot-brand,#10372a);color:var(--chatbot-brand-text,#fffaf0)}
-.bellbee-chatbot .chatbot-launcher img{width:32px;height:32px;object-fit:contain;border-radius:50%}
-.bellbee-chatbot .chatbot-runtime-status{font-size:12px;padding:6px 12px;margin:0;text-align:center;color:var(--fg,#10372a)}
-.bellbee-chatbot .chatbot-runtime-action,.bellbee-chatbot .chatbot-quick-replies button{font:inherit;font-size:12px;border:1px solid #10372a33;border-radius:12px;padding:8px;background:#fffaf0;color:#10372a;cursor:pointer}
-.bellbee-chatbot .chatbot-quick-replies{display:flex;gap:5px;flex-wrap:wrap;padding:8px}
-.bellbee-chatbot .chatbot-form-body{overflow-y:auto}
+.bellbee-chatbot .chatbot-header,
+.bellbee-chatbot .chatbot-launcher,
+.bellbee-chatbot .chatbot-start-button,
+.bellbee-chatbot .chatbot-send-button {
+  background: var(--chatbot-brand, #10372a);
+  color: var(--chatbot-brand-text, #fffaf0);
+}
+.bellbee-chatbot .chatbot-launcher img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+.bellbee-chatbot .chatbot-runtime-status {
+  font-size: 12px;
+  padding: 6px 12px;
+  margin: 0;
+  text-align: center;
+  color: var(--fg, #10372a);
+}
+.bellbee-chatbot .chatbot-runtime-action,
+.bellbee-chatbot .chatbot-quick-replies button {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid #10372a33;
+  border-radius: 12px;
+  padding: 8px;
+  background: #fffaf0;
+  color: #10372a;
+  cursor: pointer;
+}
+.bellbee-chatbot .chatbot-quick-replies {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 8px;
+}
+.bellbee-chatbot .chatbot-form-body {
+  overflow-y: auto;
+}
 
 /* Official marketing chatbot: verification feedback and compact reply time. */
-.bellbee-chatbot .chatbot-header-copy{display:flex;flex-direction:column;gap:3px;padding:9px 0;min-width:0}
-.bellbee-chatbot .chatbot-header-reply{font-size:11px;font-weight:400;line-height:1.35;opacity:.9;overflow-wrap:anywhere}
-.bellbee-chatbot .chatbot-field>label small{font-weight:400;color:#6e7972}
-.bellbee-chatbot .chatbot-phone-row{display:flex;align-items:center;gap:6px;min-width:0}
-.bellbee-chatbot .chatbot-phone-row input{min-width:0;flex:1}
-.bellbee-chatbot .chatbot-phone-row select{max-width:115px;height:39px;border:1px solid #dedfdf;border-radius:10px;background:#fffaf0;color:#10372a;font:inherit;padding:0 5px}
-.bellbee-chatbot .chatbot-verification-box{min-width:0;display:flex;flex-direction:column;gap:6px}
-.bellbee-chatbot .chatbot-verification-status{font-size:11px;color:#10372a;line-height:1.4}
-.bellbee-chatbot .chatbot-retry{border:1px solid currentColor;background:transparent;color:inherit;font:inherit;border-radius:8px;padding:5px 9px;cursor:pointer;align-self:flex-start}
-.bellbee-chatbot .chatbot-local-toast{margin:8px 12px 0;border-radius:9px;padding:8px 12px;font-size:12px;line-height:1.4;flex-shrink:0;background:#e4efdf;color:#10372a}
-.bellbee-chatbot .chatbot-local-toast.error{background:#fff0ed;color:#a53c30}
+.bellbee-chatbot .chatbot-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 0;
+  min-width: 0;
+}
+.bellbee-chatbot .chatbot-header-reply {
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.35;
+  opacity: 0.9;
+  overflow-wrap: anywhere;
+}
+.bellbee-chatbot .chatbot-field > label small {
+  font-weight: 400;
+  color: #6e7972;
+}
+.bellbee-chatbot .chatbot-phone-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bellbee-chatbot .chatbot-phone-row input {
+  min-width: 0;
+  flex: 1;
+}
+.bellbee-chatbot .chatbot-phone-row select {
+  max-width: 115px;
+  height: 39px;
+  border: 1px solid #dedfdf;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #10372a;
+  font: inherit;
+  padding: 0 5px;
+}
+.bellbee-chatbot .chatbot-verification-box {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bellbee-chatbot .chatbot-verification-status {
+  font-size: 11px;
+  color: #10372a;
+  line-height: 1.4;
+}
+.bellbee-chatbot .chatbot-retry {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border-radius: 8px;
+  padding: 5px 9px;
+  cursor: pointer;
+  align-self: flex-start;
+}
+.bellbee-chatbot .chatbot-local-toast {
+  margin: 8px 12px 0;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  flex-shrink: 0;
+  background: #e4efdf;
+  color: #10372a;
+}
+.bellbee-chatbot .chatbot-local-toast.error {
+  background: #fff0ed;
+  color: #a53c30;
+}
 
 /* Keep marketing visitor bubbles readable and correctly aligned. */
-.bellbee-chatbot .chatbot-message-row.user-row{justify-content:flex-end;min-width:0}
-.bellbee-chatbot .chatbot-message.user-message{background:var(--chatbot-brand,#10372a);color:var(--chatbot-brand-text,#fffaf0);max-width:85%}
-.bellbee-chatbot .chatbot-message.user-message p,.bellbee-chatbot .chatbot-message.user-message .chatbot-message-sender,.bellbee-chatbot .chatbot-message.user-message .chatbot-message-status{color:inherit}
+.bellbee-chatbot .chatbot-message-row.user-row {
+  justify-content: flex-end;
+  min-width: 0;
+}
+.bellbee-chatbot .chatbot-message.user-message {
+  background: var(--chatbot-brand, #10372a);
+  color: var(--chatbot-brand-text, #fffaf0);
+  max-width: 85%;
+}
+.bellbee-chatbot .chatbot-message.user-message p,
+.bellbee-chatbot .chatbot-message.user-message .chatbot-message-sender,
+.bellbee-chatbot .chatbot-message.user-message .chatbot-message-status {
+  color: inherit;
+}
