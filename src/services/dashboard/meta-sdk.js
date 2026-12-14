@@ -4,7 +4,38 @@ let initializedApp;
 const scriptId = 'bellbee-meta-sdk';
 const log = (message, details = {}) => console.info(`[Bellbee Meta] ${message}`, details);
 const warn = (message, details = {}) => console.warn(`[Bellbee Meta] ${message}`, details);
-const allowedOrigins = new Set(['https://www.facebook.com', 'https://web.facebook.com', 'https://facebook.com', 'https://m.facebook.com']);
+// Accept only HTTPS origins belonging to Facebook, including its OAuth and
+// Business subdomains. A string like evilfacebook.com is not accepted.
+function isMetaOrigin(origin) {
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'https:' && !url.port &&
+      (url.hostname === 'facebook.com' || url.hostname.endsWith('.facebook.com'));
+  } catch { return false; }
+}
+
+// Never dump provider payloads. Only emit known statuses, bounded numeric error
+// codes, and presence flags; strings such as error_message can contain PII.
+function safeEnum(value) {
+  return typeof value === 'string' && /^[A-Z_]{1,80}$/.test(value) ? value : null;
+}
+function safeErrorCode(value) {
+  return /^(?:[0-9]{1,12})$/.test(String(value ?? '')) ? String(value) : null;
+}
+function callbackDiagnostics(response) {
+  const status = ['connected', 'not_authorized', 'unknown'].includes(response?.status) ? response.status : null;
+  return {
+    status,
+    hasAuthResponse: Boolean(response?.authResponse),
+    hasCode: typeof response?.authResponse?.code === 'string' && Boolean(response.authResponse.code),
+    hasTopLevelCode: typeof response?.code === 'string' && Boolean(response.code),
+    hasAccessToken: Boolean(response?.authResponse?.accessToken),
+    hasError: Boolean(response?.error || response?.error_code || response?.error_message || response?.error_reason),
+    errorCode: safeErrorCode(response?.error?.code ?? response?.error_code),
+    errorSubcode: safeErrorCode(response?.error?.error_subcode ?? response?.error_subcode),
+    hasErrorDescription: Boolean(response?.error?.message || response?.error_description || response?.error_message),
+  };
+}
 
 // sdk.js initially exposes a queueing facade. Its functions are not proof that
 // the actual login implementation has loaded. fbAsyncInit is the readiness hook.
@@ -120,12 +151,16 @@ export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting =
   let code = '';
   let hints = {};
   let finishEvent = false;
+  let lastEvent = null;
+  let callbackFailed = false;
+  let failureTimer;
   let hintTimer;
   let waitingTimer;
   const cleanup = () => {
     closed = true;
     window.clearTimeout(hintTimer);
     window.clearTimeout(waitingTimer);
+    window.clearTimeout(failureTimer);
     window.removeEventListener('message', onMessage);
     code = '';
     hints = {};
@@ -141,25 +176,50 @@ export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting =
     cleanup();
     onCancel(reason);
   };
+  function failWithoutCode() {
+    if (closed || code) return;
+    if (lastEvent === 'FINISH' || lastEvent?.startsWith('FINISH_')) {
+      cancel('Meta reported signup completion but no authorization code was returned. Click Finish on the final Meta screen rather than closing the popup, then start a fresh setup if needed.');
+    } else if (lastEvent === 'CANCEL') {
+      cancel('Meta reported that signup was cancelled. Start a fresh setup when ready.');
+    } else if (lastEvent === 'ERROR') {
+      cancel('Meta reported a signup error and did not return an authorization code. Check the sanitized Console diagnostics.');
+    } else {
+      cancel('Facebook did not return an authorization code. No signup outcome was confirmed. Check Console diagnostics and whether the popup was visible.');
+    }
+  }
   function onMessage(event) {
-    if (closed || !allowedOrigins.has(event.origin)) return;
+    if (closed || !isMetaOrigin(event.origin)) return;
     let payload;
     try { payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }
     if (payload?.type !== 'WA_EMBEDDED_SIGNUP') return;
-    const eventName = String(payload.event || '');
-    log('Embedded Signup event received', { event: ['CANCEL', 'ERROR'].includes(eventName) ? eventName : eventName.startsWith('FINISH') ? 'FINISH' : 'OTHER' });
-    if (payload.event === 'CANCEL') {
-      if (!code) cancel('Meta setup was cancelled before authorization completed.');
+    const eventName = safeEnum(payload.event) || 'OTHER';
+    lastEvent = eventName;
+    log('Embedded Signup event received', {
+      origin: event.origin,
+      event: eventName,
+      currentStep: safeEnum(payload.data?.current_step),
+      errorCode: safeErrorCode(payload.data?.error_code),
+      hasErrorMessage: Boolean(payload.data?.error_message),
+      hasSessionId: Boolean(payload.data?.session_id),
+      hasWabaId: Boolean(payload.data?.waba_id),
+      hasPhoneNumberId: Boolean(payload.data?.phone_number_id),
+    });
+    if (eventName === 'CANCEL' || eventName === 'ERROR') {
+      // The OAuth callback and session event are independent. In particular an
+      // ERROR can be reported by a user without proving the OAuth flow ended.
+      // Do not release the backend reservation before the callback on that basis.
+      if (!code && callbackFailed) failWithoutCode();
+      else if (!code) onWaiting(eventName === 'CANCEL'
+        ? 'Meta reported cancellation. Waiting for the authorization callback; cancel setup if it does not return.'
+        : 'Meta reported a signup error. Review the Meta window and Console diagnostics.');
       return;
     }
-    if (payload.event === 'ERROR') {
-      if (!code) cancel('Meta reported a signup error. Check your Meta app settings and try again.');
-      return;
-    }
-    if (String(payload.event).startsWith('FINISH')) {
+    if (eventName === 'FINISH' || eventName.startsWith('FINISH_')) {
       finishEvent = true;
       hints = { account_hint: payload.data?.waba_id, endpoint_hint: payload.data?.phone_number_id };
       if (code) finish();
+      else if (callbackFailed) failWithoutCode();
     }
   }
   window.addEventListener('message', onMessage);
@@ -170,18 +230,29 @@ export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting =
     }
   }, 15000);
   try {
-    log('META LOGIN TRIGGERED', { userActivation: navigator.userActivation?.isActive ?? null });
+    log('META LOGIN TRIGGERED', {
+      userActivation: navigator.userActivation?.isActive ?? null,
+      appId: initializedApp,
+      configId: String(configId),
+      responseType: 'code',
+      overrideDefaultResponseType: true,
+      extrasMode: 'standard V4 setup',
+    });
     FB.login(response => {
-      log('FB.login callback received', { hasCode: Boolean(response?.authResponse?.code), hasAuthResponse: Boolean(response?.authResponse) });
-      if (closed || code) return;
-      code = response?.authResponse?.code || '';
+      if (closed || code || callbackFailed) return;
+      log('FB.login callback received', { ...callbackDiagnostics(response), lastSessionEvent: lastEvent });
+      window.clearTimeout(waitingTimer);
+      code = typeof response?.authResponse?.code === 'string' ? response.authResponse.code : '';
       if (!code) {
-        cancel('Facebook did not return an authorization code. The popup may have been closed, blocked or denied. Check browser and Meta app settings.');
+        callbackFailed = true;
+        // Briefly allow an independently delivered FINISH/CANCEL/ERROR event
+        // to arrive before categorizing the missing-code callback.
+        if (lastEvent) failWithoutCode();
+        else failureTimer = window.setTimeout(failWithoutCode, 1200);
         return;
       }
-      window.clearTimeout(waitingTimer);
       if (finishEvent) finish();
-      else hintTimer = window.setTimeout(finish, 3000); // optional asset hints can arrive after the OAuth callback
+      else hintTimer = window.setTimeout(finish, 500); // optional hints; submit promptly before code expiry
     }, {
       config_id: String(configId),
       response_type: 'code',
@@ -196,5 +267,5 @@ export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting =
     cleanup();
     throw error;
   }
-  return cleanup;
+  return cleanup
 }
