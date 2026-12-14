@@ -6,63 +6,103 @@ const log = (message, details = {}) => console.info(`[Bellbee Meta] ${message}`,
 const warn = (message, details = {}) => console.warn(`[Bellbee Meta] ${message}`, details);
 const allowedOrigins = new Set(['https://www.facebook.com', 'https://web.facebook.com', 'https://facebook.com', 'https://m.facebook.com']);
 
+// sdk.js initially exposes a queueing facade. Its functions are not proof that
+// the actual login implementation has loaded. fbAsyncInit is the readiness hook.
+function isBootstrapFacade(FB) {
+  if (!FB || typeof FB.init !== 'function' || typeof FB.login !== 'function') return true;
+  // Compatibility guard for a script already present on the page. The current
+  // Meta bootstrap buffers init options and login calls in __buffer.
+  if (!FB.__buffer) return false;
+  try {
+    const initSource = Function.prototype.toString.call(FB.init);
+    const loginSource = Function.prototype.toString.call(FB.login);
+    return /__buffer\s*\.\s*opts/.test(initSource) || /__buffer\s*\.\s*calls/.test(loginSource);
+  } catch { return true; }
+}
+
+function sdkUsable() {
+  return !isBootstrapFacade(window.FB);
+}
+
 export function prepareMetaSdk(appId) {
-  log('Preparing SDK', { origin: window.location.origin, secureContext: window.isSecureContext, sdkPresent: Boolean(window.FB?.login) });
+  log('Preparing SDK', { origin: window.location.origin, secureContext: window.isSecureContext, sdkPresent: Boolean(window.FB?.login), bootstrapFacade: Boolean(window.FB && isBootstrapFacade(window.FB)) });
   if (!appId) return Promise.reject(new Error('Meta app ID is missing.'));
   if (!loading) {
     loading = new Promise((resolve, reject) => {
-      if (window.FB?.init && window.FB?.login) { resolve(window.FB); return; }
-      const script = document.createElement('script');
-      script.id = scriptId;
-      script.src = 'https://connect.facebook.net/en_US/sdk.js';
-      script.async = true;
-      script.defer = true;
-      script.crossOrigin = 'anonymous';
+      const existing = Array.from(document.scripts).find(node =>
+        /^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js(?:[?#]|$)/.test(node.src || '')
+      );
+      // A fully initialized SDK from an existing script can be reused.
+      if (sdkUsable()) { resolve(window.FB); return; }
+      const script = existing || document.createElement('script');
       const previousInit = window.fbAsyncInit;
       let settled = false;
-      const timeout = window.setTimeout(fail, 20000);
-      function restore() {
+      let callbackSeen = false;
+      let timeout;
+      let interval;
+      function cleanup() {
         window.clearTimeout(timeout);
+        window.clearInterval(interval);
+        script.removeEventListener('error', fail);
+        script.removeEventListener('load', bootstrapLoaded);
         if (window.fbAsyncInit === sdkReady) window.fbAsyncInit = previousInit;
       }
       function fail() {
         if (settled) return;
         settled = true;
-        restore();
-        script.remove();
-        warn('SDK load failed or timed out');
-        reject(new Error('Meta SDK could not load. Check your connection, browser extensions and Facebook script restrictions.'));
+        cleanup();
+        // Do not reinject over an existing FB facade: Meta's loader skips an
+        // existing namespace. A full page reload is safer after partial load.
+        if (!existing && !window.FB) script.remove();
+        warn('SDK runtime failed or timed out', { bootstrapFacade: Boolean(window.FB && isBootstrapFacade(window.FB)) });
+        reject(new Error('Meta SDK runtime did not finish loading. Reload the page and check the Facebook bundle request or browser restrictions.'));
       }
       function ready() {
-        if (settled || !window.FB?.init || !window.FB?.login) return;
+        if (settled || !sdkUsable()) return;
+        // For a newly injected SDK, wait for the official readiness callback.
+        // An existing script may have fired that callback before this helper ran.
+        if (!callbackSeen && !existing) return;
         settled = true;
-        restore();
+        cleanup();
+        log('Full SDK runtime ready', { fbAsyncInitReceived: callbackSeen });
         resolve(window.FB);
       }
       function sdkReady() {
+        callbackSeen = true;
+        log('fbAsyncInit received');
         try { if (typeof previousInit === 'function') previousInit(); }
         finally { ready(); }
       }
+      function bootstrapLoaded() {
+        // The outer script loads another bundle asynchronously; do not resolve here.
+        log('SDK bootstrap script loaded', { bootstrapFacade: Boolean(window.FB && isBootstrapFacade(window.FB)) });
+      }
       window.fbAsyncInit = sdkReady;
-      script.onload = ready;
-      script.onerror = fail;
-      document.head.appendChild(script);
+      script.addEventListener('error', fail);
+      script.addEventListener('load', bootstrapLoaded);
+      timeout = window.setTimeout(fail, 30000);
+      interval = window.setInterval(ready, 100);
+      if (!existing) {
+        script.id = scriptId;
+        script.src = 'https://connect.facebook.net/en_US/sdk.js';
+        script.async = true;
+        script.defer = true;
+        script.crossOrigin = 'anonymous';
+        document.head.appendChild(script);
+      }
     }).catch(error => { loading = null; throw error; });
   }
-  return loading.then(FB => {
+  return loading.then(() => {
+    if (!sdkUsable()) throw new Error('Meta SDK runtime is not ready. Reload and try again.');
+    const FB = window.FB;
     if (initializedApp !== String(appId)) {
       const version = process.env.REACT_APP_META_GRAPH_API_VERSION;
       if (!/^v\d+\.\d+$/.test(version || '')) throw new Error('Set the Meta Graph API version configured for your app.');
       log('Initializing SDK', { appId: String(appId), version });
-      try {
-        FB.init({ appId: String(appId), version, autoLogAppEvents: true, xfbml: true });
-      } catch (error) {
-        warn('FB.init threw an error', { name: error?.name || 'Error' });
-        throw error;
-      }
+      FB.init({ appId: String(appId), version, autoLogAppEvents: true, xfbml: true });
       initializedApp = String(appId);
     }
-    log('SDK ready', { appId: String(appId), loginAvailable: typeof FB.login === 'function' });
+    log('SDK ready', { appId: String(appId), loginAvailable: true, bootstrapFacade: false });
     return FB;
   });
 }
@@ -71,7 +111,10 @@ export function prepareMetaSdk(appId) {
 // The SDK returns no reliable popup handle. A slow callback is not proof of a blocked popup.
 export function launchEmbeddedSignup(FB, configId, onCode, onCancel, onWaiting = () => {}) {
   log('Launch helper entered', { origin: window.location.origin, secureContext: window.isSecureContext, userActivation: navigator.userActivation?.isActive ?? null, configId: String(configId || ''), sdkInitialized: Boolean(initializedApp) });
-  if (!FB?.login) throw new Error('Meta SDK is not ready.');
+  // Use the current SDK, never a captured bootstrap reference.
+  if (!sdkUsable()) throw new Error('Meta SDK runtime is not ready. Reload and try again.');
+  FB = window.FB;
+  if (!initializedApp) throw new Error('Meta SDK has not been initialized.');
   if (!configId) throw new Error('Meta signup config ID is missing.');
   let closed = false;
   let code = '';
