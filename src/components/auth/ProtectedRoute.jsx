@@ -1,9 +1,16 @@
-import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import { isPlatformSuperadmin } from '../../services/auth.api';
+import { Navigate, useLocation } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { isPlatformSuperadmin } from "../../services/auth.api";
 
 export default function ProtectedRoute({ children }) {
-  const { user, isAuthenticated, isLoading, needsOnboarding, sessionError, refreshUser } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    needsOnboarding,
+    sessionError,
+    refreshUser,
+  } = useAuth();
   const location = useLocation();
 
   if (isLoading || sessionError) {
@@ -13,8 +20,13 @@ export default function ProtectedRoute({ children }) {
           <p role="status">Checking your session…</p>
         ) : (
           <div role="alert">
-            <p>We couldn’t check your session. Check your connection and try again.</p>
-            <button type="button" onClick={() => refreshUser()}>Try again</button>
+            <p>
+              We couldn’t check your session. Check your connection and try
+              again.
+            </p>
+            <button type="button" onClick={() => refreshUser()}>
+              Try again
+            </button>
           </div>
         )}
       </main>
@@ -29,7 +41,7 @@ export default function ProtectedRoute({ children }) {
     return <Navigate to="/admin" replace />;
   }
 
-  if (needsOnboarding && location.pathname !== '/onboarding') {
+  if (needsOnboarding && location.pathname !== "/onboarding") {
     return <Navigate to="/onboarding" replace state={{ from: location }} />;
   }
 

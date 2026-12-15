@@ -1,6 +1,5 @@
-
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 import {
   ArrowUpRight,
@@ -26,16 +25,16 @@ import {
   UtensilsCrossed,
   X,
   BookOpenText,
-} from 'lucide-react';
+} from "lucide-react";
 
 import {
   // FaAndroid,
   FaFacebookMessenger,
   FaInstagram,
   FaWhatsapp,
-} from 'react-icons/fa';
+} from "react-icons/fa";
 
-import './Navbar.css';
+import "./Navbar.css";
 
 /*
   Every destination below is a LOCAL React Router path.
@@ -44,71 +43,74 @@ import './Navbar.css';
 
 const navigation = [
   {
-    label: 'Product',
+    label: "Product",
     groups: [
       {
-        title: 'CHANNELS',
+        title: "CHANNELS",
         items: [
           {
-            title: 'WhatsApp AI agent',
-            description: 'Answers customers on your WhatsApp Business number.',
-            to: '/whatsapp-ai-agent',
+            title: "WhatsApp AI agent",
+            description: "Answers customers on your WhatsApp Business number.",
+            to: "/whatsapp-ai-agent",
             icon: FaWhatsapp,
-            color: 'whatsapp',
+            color: "whatsapp",
           },
           {
-            title: 'Instagram',
-            description: 'Instagram messages answered by the same AI.',
-            to: '/instagram-ai-automation',
+            title: "Instagram",
+            description: "Instagram messages answered by the same AI.",
+            to: "/instagram-ai-automation",
             icon: FaInstagram,
-            color: 'instagram',
+            color: "instagram",
           },
           {
-            title: 'Messenger',
-            description: 'Facebook Messenger chats answered by the same AI.',
-            to: '/messenger-ai-automation',
+            title: "Messenger",
+            description: "Facebook Messenger chats answered by the same AI.",
+            to: "/messenger-ai-automation",
             icon: FaFacebookMessenger,
-            color: 'messenger',
+            color: "messenger",
           },
           {
-            title: 'Website chat',
-            description: 'A chat window for your website, run by the same AI.',
-            to: '/website-chat',
+            title: "Website chat",
+            description: "A chat window for your website, run by the same AI.",
+            to: "/website-chat",
             icon: Globe2,
-            color: 'lavender',
+            color: "lavender",
           },
           {
-            title: 'One inbox',
-            description: 'Every channel in one place, and your team can step in.',
-            to: '/omnichannel-messaging',
+            title: "One inbox",
+            description:
+              "Every channel in one place, and your team can step in.",
+            to: "/omnichannel-messaging",
             icon: MessagesSquare,
-            color: 'yellow',
+            color: "yellow",
           },
         ],
       },
       {
-        title: 'AI & TOOLS',
+        title: "AI & TOOLS",
         items: [
           {
-            title: 'AI Assistant',
-            description: 'Set up your AI by talking to it. You approve every change.',
-            to: '/ai-assistant',
+            title: "AI Assistant",
+            description:
+              "Set up your AI by talking to it. You approve every change.",
+            to: "/ai-assistant",
             icon: Bot,
-            color: 'coral',
+            color: "coral",
           },
           {
-            title: 'AI Brain',
-            description: 'Your services, products, hours and answers, all in one place.',
-            to: '/ai-brain',
+            title: "AI Brain",
+            description:
+              "Your services, products, hours and answers, all in one place.",
+            to: "/ai-brain",
             icon: BrainCircuit,
-            color: 'lavender',
+            color: "lavender",
           },
           {
-            title: 'Human handoff',
-            description: 'Hands the chat to your team when a person is needed.',
-            to: '/human-handoff',
+            title: "Human handoff",
+            description: "Hands the chat to your team when a person is needed.",
+            to: "/human-handoff",
             icon: Handshake,
-            color: 'yellow',
+            color: "yellow",
           },
           // {
           //   title: 'Android app',
@@ -122,132 +124,135 @@ const navigation = [
     ],
   },
   {
-    label: 'Solutions',
+    label: "Solutions",
     groups: [
       {
-        title: 'WHAT IT DOES FOR YOU',
+        title: "WHAT IT DOES FOR YOU",
         items: [
           {
-            title: 'AI customer support',
-            description: 'Answers questions from your own business information.',
-            to: '/ai-customer-support',
+            title: "AI customer support",
+            description:
+              "Answers questions from your own business information.",
+            to: "/ai-customer-support",
             icon: MessagesSquare,
-            color: 'lavender',
+            color: "lavender",
           },
           {
-            title: 'Orders in chat',
-            description: 'Takes orders from your product catalog inside the chat.',
-            to: '/orders-in-chat',
+            title: "Orders in chat",
+            description:
+              "Takes orders from your product catalog inside the chat.",
+            to: "/orders-in-chat",
             icon: ShoppingBag,
-            color: 'coral',
+            color: "coral",
           },
           {
-            title: 'Appointment booking',
-            description: 'Books, moves and cancels appointments around your hours.',
-            to: '/appointment-booking',
+            title: "Appointment booking",
+            description:
+              "Books, moves and cancels appointments around your hours.",
+            to: "/appointment-booking",
             icon: CalendarDays,
-            color: 'yellow',
+            color: "yellow",
           },
           {
-            title: 'Lead capture',
-            description: 'Saves enquiries as leads you can follow up.',
-            to: '/lead-capture',
+            title: "Lead capture",
+            description: "Saves enquiries as leads you can follow up.",
+            to: "/lead-capture",
             icon: UserRoundPlus,
-            color: 'green',
+            color: "green",
           },
           {
-            title: 'WhatsApp campaigns',
-            description: 'Send WhatsApp broadcasts to selected customers.',
-            to: '/whatsapp-campaigns',
+            title: "WhatsApp campaigns",
+            description: "Send WhatsApp broadcasts to selected customers.",
+            to: "/whatsapp-campaigns",
             icon: Megaphone,
-            color: 'coral',
+            color: "coral",
           },
         ],
       },
     ],
   },
   {
-    label: 'Industries',
+    label: "Industries",
     groups: [
       {
-        title: 'BUILT FOR YOUR BUSINESS',
+        title: "BUILT FOR YOUR BUSINESS",
         items: [
           {
-            title: 'Online shops and retail',
-            description: 'Answers shoppers and takes orders in chat.',
-            to: '/ai-chat-for-online-shops',
+            title: "Online shops and retail",
+            description: "Answers shoppers and takes orders in chat.",
+            to: "/ai-chat-for-online-shops",
             icon: Store,
-            color: 'lavender',
+            color: "lavender",
           },
           {
-            title: 'Restaurants and cafes',
-            description: 'Answers guests and takes bookings in chat.',
-            to: '/ai-chat-for-restaurants',
+            title: "Restaurants and cafes",
+            description: "Answers guests and takes bookings in chat.",
+            to: "/ai-chat-for-restaurants",
             icon: UtensilsCrossed,
-            color: 'yellow',
+            color: "yellow",
           },
           {
-            title: 'Salons and beauty',
-            description: 'Books appointments with the right team member.',
-            to: '/ai-chat-for-salons',
+            title: "Salons and beauty",
+            description: "Books appointments with the right team member.",
+            to: "/ai-chat-for-salons",
             icon: Scissors,
-            color: 'coral',
+            color: "coral",
           },
           {
-            title: 'Car wash and auto services',
-            description: 'Takes bookings and quote requests in chat.',
-            to: '/ai-chat-for-auto-services',
+            title: "Car wash and auto services",
+            description: "Takes bookings and quote requests in chat.",
+            to: "/ai-chat-for-auto-services",
             icon: CarFront,
-            color: 'green',
+            color: "green",
           },
         ],
       },
     ],
   },
   {
-    label: 'Pricing',
-    to: '/pricing',
+    label: "Pricing",
+    to: "/pricing",
   },
   {
-    label: 'Resources',
+    label: "Resources",
     groups: [
       {
-        title: 'EXPLORE BELLBEE',
+        title: "EXPLORE BELLBEE",
         items: [
           {
-            title: 'How it works',
-            description: 'See how Bellbee works for your business.',
-            to: '/how-it-works',
+            title: "How it works",
+            description: "See how Bellbee works for your business.",
+            to: "/how-it-works",
             icon: BookOpenText,
-            color: 'lavender',
+            color: "lavender",
           },
           {
-            title: 'FAQs',
-            description: 'Find answers to common questions.',
-            to: '/#faqs',
+            title: "FAQs",
+            description: "Find answers to common questions.",
+            to: "/#faqs",
             icon: CircleHelp,
-            color: 'yellow',
+            color: "yellow",
           },
           {
-            title: 'Blogs',
-            description: 'Ideas, tutorials and product updates.',
-            to: '/blogs',
+            title: "Blogs",
+            description: "Ideas, tutorials and product updates.",
+            to: "/blogs",
             icon: Newspaper,
-            color: 'coral',
+            color: "coral",
           },
           {
-            title: 'About us',
-            description: 'Meet the team and our mission.',
-            to: '/about',
+            title: "About us",
+            description: "Meet the team and our mission.",
+            to: "/about",
             icon: UsersRound,
-            color: 'green',
+            color: "green",
           },
           {
-            title: 'Contact',
-            description: 'Talk to the Bellbee team.',
-            to: '/contact',
+            title: "Contact",
+            description: "Talk to the Bellbee team.",
+            to: "/contact",
             icon: Mail,
-            color: 'lavender',
+            color: "lavender",
           },
         ],
       },
@@ -259,27 +264,17 @@ function DropdownLink({ item, onNavigate }) {
   const Icon = item.icon;
 
   return (
-    <Link
-      to={item.to}
-      className="bbn-dropdown-link"
-      onClick={onNavigate}
-    >
+    <Link to={item.to} className="bbn-dropdown-link" onClick={onNavigate}>
       <span className={`bbn-link-icon bbn-icon-${item.color}`}>
         <Icon size={21} aria-hidden="true" />
       </span>
 
       <span className="bbn-link-content">
         <span className="bbn-link-title">{item.title}</span>
-        <span className="bbn-link-description">
-          {item.description}
-        </span>
+        <span className="bbn-link-description">{item.description}</span>
       </span>
 
-      <ArrowUpRight
-        size={15}
-        className="bbn-link-arrow"
-        aria-hidden="true"
-      />
+      <ArrowUpRight size={15} className="bbn-link-arrow" aria-hidden="true" />
     </Link>
   );
 }
@@ -299,15 +294,11 @@ export default function Navbar() {
   }
 
   function toggleDesktopDropdown(label) {
-    setOpenDropdown((previous) =>
-      previous === label ? null : label
-    );
+    setOpenDropdown((previous) => (previous === label ? null : label));
   }
 
   function toggleMobileSection(label) {
-    setMobileSection((previous) =>
-      previous === label ? null : label
-    );
+    setMobileSection((previous) => (previous === label ? null : label));
   }
 
   function isActive(menu) {
@@ -316,9 +307,7 @@ export default function Navbar() {
     }
 
     return menu.groups.some((group) =>
-      group.items.some(
-        (item) => location.pathname === item.to
-      )
+      group.items.some((item) => location.pathname === item.to),
     );
   }
 
@@ -332,10 +321,7 @@ export default function Navbar() {
   // Close when clicking outside, or pressing Escape.
   useEffect(() => {
     function handleOutsideClick(event) {
-      if (
-        navbarRef.current &&
-        !navbarRef.current.contains(event.target)
-      ) {
+      if (navbarRef.current && !navbarRef.current.contains(event.target)) {
         setOpenDropdown(null);
         setMobileOpen(false);
         setMobileSection(null);
@@ -343,30 +329,29 @@ export default function Navbar() {
     }
 
     function handleEscape(event) {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         setOpenDropdown(null);
         setMobileOpen(false);
         setMobileSection(null);
       }
     }
 
-    document.addEventListener('pointerdown', handleOutsideClick);
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener('pointerdown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
     };
   }, []);
 
   return (
     <nav
       ref={navbarRef}
-      className={`bbn-navbar ${mobileOpen ? 'bbn-mobile-open' : ''}`}
+      className={`bbn-navbar ${mobileOpen ? "bbn-mobile-open" : ""}`}
       aria-label="Main navigation"
     >
       <div className="bbn-navbar-bar">
-
         {/* Brand */}
         <Link
           to="/"
@@ -393,9 +378,7 @@ export default function Navbar() {
                 <Link
                   key={menu.label}
                   to={menu.to}
-                  className={`bbn-nav-direct ${
-                    active ? 'bbn-nav-active' : ''
-                  }`}
+                  className={`bbn-nav-direct ${active ? "bbn-nav-active" : ""}`}
                   onMouseEnter={() => setOpenDropdown(null)}
                   onClick={closeAll}
                 >
@@ -410,7 +393,7 @@ export default function Navbar() {
               <div
                 key={menu.label}
                 className={`bbn-desktop-item ${
-                  expanded ? 'bbn-dropdown-open' : ''
+                  expanded ? "bbn-dropdown-open" : ""
                 }`}
                 onMouseEnter={() => setOpenDropdown(menu.label)}
                 onMouseLeave={() => setOpenDropdown(null)}
@@ -418,14 +401,12 @@ export default function Navbar() {
                 <button
                   type="button"
                   className={`bbn-nav-trigger ${
-                    active ? 'bbn-nav-active' : ''
+                    active ? "bbn-nav-active" : ""
                   }`}
                   aria-expanded={expanded}
                   aria-haspopup="true"
                   aria-controls={`bbn-menu-${menu.label.toLowerCase()}`}
-                  onClick={() =>
-                    toggleDesktopDropdown(menu.label)
-                  }
+                  onClick={() => toggleDesktopDropdown(menu.label)}
                 >
                   <span>{menu.label}</span>
 
@@ -442,17 +423,11 @@ export default function Navbar() {
                   className={`bbn-dropdown bbn-dropdown-${menu.label.toLowerCase()}`}
                 >
                   <div className="bbn-dropdown-panel">
-                    <span
-                      className="bbn-dropdown-blob"
-                      aria-hidden="true"
-                    />
+                    <span className="bbn-dropdown-blob" aria-hidden="true" />
 
                     <div className="bbn-dropdown-content">
                       {menu.groups.map((group) => (
-                        <div
-                          className="bbn-dropdown-group"
-                          key={group.title}
-                        >
+                        <div className="bbn-dropdown-group" key={group.title}>
                           <div className="bbn-group-heading">
                             <span className="bbn-heading-dot" />
                             {group.title}
@@ -479,19 +454,11 @@ export default function Navbar() {
 
         {/* Desktop action buttons */}
         <div className="bbn-actions">
-          <Link
-            to="/signin"
-            className="bbn-signin"
-            onClick={closeAll}
-          >
+          <Link to="/signin" className="bbn-signin" onClick={closeAll}>
             Sign in
           </Link>
 
-          <Link
-            to="/signup"
-            className="bbn-signup"
-            onClick={closeAll}
-          >
+          <Link to="/signup" className="bbn-signup" onClick={closeAll}>
             <Sparkles size={15} aria-hidden="true" />
             Start using free
           </Link>
@@ -501,7 +468,7 @@ export default function Navbar() {
         <button
           type="button"
           className="bbn-mobile-toggle"
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+          aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-controls="bbn-mobile-navigation"
           aria-expanded={mobileOpen}
           onClick={() => {
@@ -520,10 +487,7 @@ export default function Navbar() {
 
       {/* Mobile Navigation */}
       {mobileOpen && (
-        <div
-          id="bbn-mobile-navigation"
-          className="bbn-mobile-navigation"
-        >
+        <div id="bbn-mobile-navigation" className="bbn-mobile-navigation">
           <div className="bbn-mobile-links">
             {navigation.map((menu) => {
               const active = isActive(menu);
@@ -534,7 +498,7 @@ export default function Navbar() {
                     key={menu.label}
                     to={menu.to}
                     className={`bbn-mobile-direct ${
-                      active ? 'bbn-mobile-active' : ''
+                      active ? "bbn-mobile-active" : ""
                     }`}
                     onClick={closeAll}
                   >
@@ -550,17 +514,15 @@ export default function Navbar() {
                 <div
                   key={menu.label}
                   className={`bbn-mobile-section ${
-                    expanded ? 'bbn-mobile-expanded' : ''
+                    expanded ? "bbn-mobile-expanded" : ""
                   }`}
                 >
                   <button
                     type="button"
                     className={`bbn-mobile-section-trigger ${
-                      active ? 'bbn-mobile-active' : ''
+                      active ? "bbn-mobile-active" : ""
                     }`}
-                    onClick={() =>
-                      toggleMobileSection(menu.label)
-                    }
+                    onClick={() => toggleMobileSection(menu.label)}
                     aria-expanded={expanded}
                   >
                     <span>{menu.label}</span>
@@ -574,10 +536,7 @@ export default function Navbar() {
                   {expanded && (
                     <div className="bbn-mobile-dropdown">
                       {menu.groups.map((group) => (
-                        <div
-                          className="bbn-mobile-group"
-                          key={group.title}
-                        >
+                        <div className="bbn-mobile-group" key={group.title}>
                           <p className="bbn-mobile-group-heading">
                             {group.title}
                           </p>
@@ -599,19 +558,11 @@ export default function Navbar() {
           </div>
 
           <div className="bbn-mobile-actions">
-            <Link
-              to="/signin"
-              className="bbn-mobile-signin"
-              onClick={closeAll}
-            >
+            <Link to="/signin" className="bbn-mobile-signin" onClick={closeAll}>
               Sign in
             </Link>
 
-            <Link
-              to="/signup"
-              className="bbn-mobile-signup"
-              onClick={closeAll}
-            >
+            <Link to="/signup" className="bbn-mobile-signup" onClick={closeAll}>
               <Sparkles size={16} aria-hidden="true" />
               Start using free
             </Link>

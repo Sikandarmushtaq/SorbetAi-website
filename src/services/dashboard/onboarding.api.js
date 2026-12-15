@@ -1,4 +1,4 @@
-import { createResourceApi } from '../apiClient';
+import { createResourceApi } from "../apiClient";
 
 // API requests for the onboarding dashboard feature.
-export const onboardingApi = createResourceApi('onboarding');
+export const onboardingApi = createResourceApi("onboarding");

@@ -1,58 +1,45 @@
-import {
-  Navigate,
-  Route,
-  Routes,
-  useLocation,
-} from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
-import ProtectedRoute from '../components/auth/ProtectedRoute';
-import DashboardLayout from '../components/dashboard/layout/DashboardLayout';
+import ProtectedRoute from "../components/auth/ProtectedRoute";
+import DashboardLayout from "../components/dashboard/layout/DashboardLayout";
 
-import DashboardHome from '../Pages/dashboard/pages/DashboardHome';
-import ChatsPage from '../Pages/dashboard/pages/ChatsPage';
-import LeadsPage from '../Pages/dashboard/pages/LeadsPage';
-import CustomersPage from '../Pages/dashboard/pages/CustomersPage';
-import TemplatesPage from '../Pages/dashboard/pages/TemplatesPage';
-import CampaignsPage from '../Pages/dashboard/pages/CampaignsPage';
-import OrdersPage from '../Pages/dashboard/pages/OrdersPage';
-import ProductsPage from '../Pages/dashboard/pages/ProductsPage';
-import ServicesPage from '../Pages/dashboard/pages/ServicesPage';
-import BrainPage from '../Pages/dashboard/pages/BrainPage';
-import RequestsInboxPage from '../Pages/dashboard/pages/RequestsInboxPage';
-import ChangeRequestsPage from '../Pages/dashboard/pages/ChangeRequestsPage';
-import AppointmentsPage from '../Pages/dashboard/pages/AppointmentsPage';
-import AnalyticsPage from '../Pages/dashboard/pages/AnalyticsPage';
-import AiUsagePage from '../Pages/dashboard/pages/AiUsagePage';
-import ChannelsPage from '../Pages/dashboard/pages/ChannelsPage';
-import SupportPage from '../Pages/dashboard/pages/SupportPage';
-import BillingPage from '../Pages/dashboard/pages/BillingPage';
-import AddonsPage from '../Pages/dashboard/pages/AddonsPage';
-import ReferralsPage from '../Pages/dashboard/pages/ReferralsPage';
-import AutomationPage from '../Pages/dashboard/pages/AutomationPage';
-import SuggestionsPage from '../Pages/dashboard/pages/SuggestionsPage';
-import ProfilePage from '../Pages/dashboard/pages/ProfilePage';
-import NotificationsPage from '../Pages/dashboard/pages/NotificationsPage';
-import NotificationSettingsPage from '../Pages/dashboard/pages/NotificationSettingsPage';
-import NotificationDetailsPage from '../Pages/dashboard/pages/NotificationDetailsPage';
-import BillingReportsPage from '../Pages/dashboard/pages/BillingReportsPage';
-import ChoosePlanPage from '../Pages/dashboard/pages/ChoosePlanPage';
-import PaymentCollectionPage from '../Pages/dashboard/pages/PaymentCollectionPage';
-import WhatsAppConnectionPage from '../Pages/dashboard/pages/WhatsAppConnectionPage';
-import WebsiteChatPage from '../Pages/dashboard/pages/WebsiteChatPage';
-import FacebookInstagramPage from '../Pages/dashboard/pages/FacebookInstagramPage';
+import DashboardHome from "../Pages/dashboard/pages/DashboardHome";
+import ChatsPage from "../Pages/dashboard/pages/ChatsPage";
+import LeadsPage from "../Pages/dashboard/pages/LeadsPage";
+import CustomersPage from "../Pages/dashboard/pages/CustomersPage";
+import TemplatesPage from "../Pages/dashboard/pages/TemplatesPage";
+import CampaignsPage from "../Pages/dashboard/pages/CampaignsPage";
+import OrdersPage from "../Pages/dashboard/pages/OrdersPage";
+import ProductsPage from "../Pages/dashboard/pages/ProductsPage";
+import ServicesPage from "../Pages/dashboard/pages/ServicesPage";
+import BrainPage from "../Pages/dashboard/pages/BrainPage";
+import RequestsInboxPage from "../Pages/dashboard/pages/RequestsInboxPage";
+import ChangeRequestsPage from "../Pages/dashboard/pages/ChangeRequestsPage";
+import AppointmentsPage from "../Pages/dashboard/pages/AppointmentsPage";
+import AnalyticsPage from "../Pages/dashboard/pages/AnalyticsPage";
+import AiUsagePage from "../Pages/dashboard/pages/AiUsagePage";
+import ChannelsPage from "../Pages/dashboard/pages/ChannelsPage";
+import SupportPage from "../Pages/dashboard/pages/SupportPage";
+import BillingPage from "../Pages/dashboard/pages/BillingPage";
+import AddonsPage from "../Pages/dashboard/pages/AddonsPage";
+import ReferralsPage from "../Pages/dashboard/pages/ReferralsPage";
+import AutomationPage from "../Pages/dashboard/pages/AutomationPage";
+import SuggestionsPage from "../Pages/dashboard/pages/SuggestionsPage";
+import ProfilePage from "../Pages/dashboard/pages/ProfilePage";
+import NotificationsPage from "../Pages/dashboard/pages/NotificationsPage";
+import NotificationSettingsPage from "../Pages/dashboard/pages/NotificationSettingsPage";
+import NotificationDetailsPage from "../Pages/dashboard/pages/NotificationDetailsPage";
+import BillingReportsPage from "../Pages/dashboard/pages/BillingReportsPage";
+import ChoosePlanPage from "../Pages/dashboard/pages/ChoosePlanPage";
+import PaymentCollectionPage from "../Pages/dashboard/pages/PaymentCollectionPage";
+import WhatsAppConnectionPage from "../Pages/dashboard/pages/WhatsAppConnectionPage";
+import WebsiteChatPage from "../Pages/dashboard/pages/WebsiteChatPage";
+import FacebookInstagramPage from "../Pages/dashboard/pages/FacebookInstagramPage";
 
 function LegacyWebsiteInbox() {
   const location = useLocation();
 
-  return (
-    <Navigate
-      to={
-        '/dashboard/chats' +
-        location.search
-      }
-      replace
-    />
-  );
+  return <Navigate to={"/dashboard/chats" + location.search} replace />;
 }
 
 export default function DashboardRoutes() {
@@ -65,10 +52,7 @@ export default function DashboardRoutes() {
           </ProtectedRoute>
         }
       >
-        <Route
-          index
-          element={<DashboardHome />}
-        />
+        <Route index element={<DashboardHome />} />
 
         <Route path="chats" element={<ChatsPage />} />
         <Route path="leads" element={<LeadsPage />} />
@@ -85,10 +69,7 @@ export default function DashboardRoutes() {
 
         {/* Change Requests */}
 
-        <Route
-          path="change-requests"
-          element={<ChangeRequestsPage />}
-        />
+        <Route path="change-requests" element={<ChangeRequestsPage />} />
 
         <Route
           path="change-requests/:changeRequestId"
@@ -102,75 +83,36 @@ export default function DashboardRoutes() {
         <Route path="whatsapp" element={<WhatsAppConnectionPage />} />
         <Route path="website-chat" element={<WebsiteChatPage />} />
 
-        <Route
-          path="website-chat/inbox"
-          element={<LegacyWebsiteInbox />}
-        />
+        <Route path="website-chat/inbox" element={<LegacyWebsiteInbox />} />
 
-        <Route
-          path="facebook-instagram"
-          element={<FacebookInstagramPage />}
-        />
+        <Route path="facebook-instagram" element={<FacebookInstagramPage />} />
 
-        <Route
-          path="support"
-          element={<SupportPage />}
-        />
+        <Route path="support" element={<SupportPage />} />
 
-        <Route
-          path="billing"
-          element={<BillingPage />}
-        />
+        <Route path="billing" element={<BillingPage />} />
 
-        <Route
-          path="billing/reports"
-          element={<BillingReportsPage />}
-        />
+        <Route path="billing/reports" element={<BillingReportsPage />} />
 
-        <Route
-          path="billing/plans"
-          element={<ChoosePlanPage />}
-        />
+        <Route path="billing/plans" element={<ChoosePlanPage />} />
 
         <Route
           path="billing/payment-collection"
           element={<PaymentCollectionPage />}
         />
 
-        <Route
-          path="payment-collection"
-          element={<PaymentCollectionPage />}
-        />
+        <Route path="payment-collection" element={<PaymentCollectionPage />} />
 
-        <Route
-          path="billing/addons"
-          element={<AddonsPage />}
-        />
+        <Route path="billing/addons" element={<AddonsPage />} />
 
-        <Route
-          path="referrals"
-          element={<ReferralsPage />}
-        />
+        <Route path="referrals" element={<ReferralsPage />} />
 
-        <Route
-          path="automation"
-          element={<AutomationPage />}
-        />
+        <Route path="automation" element={<AutomationPage />} />
 
-        <Route
-          path="suggestions"
-          element={<SuggestionsPage />}
-        />
+        <Route path="suggestions" element={<SuggestionsPage />} />
 
-        <Route
-          path="profile"
-          element={<ProfilePage />}
-        />
+        <Route path="profile" element={<ProfilePage />} />
 
-        <Route
-          path="notifications"
-          element={<NotificationsPage />}
-        />
+        <Route path="notifications" element={<NotificationsPage />} />
 
         <Route
           path="settings/notifications"
@@ -187,15 +129,7 @@ export default function DashboardRoutes() {
           element={<NotificationDetailsPage />}
         />
 
-        <Route
-          path="*"
-          element={
-            <Navigate
-              to="/dashboard"
-              replace
-            />
-          }
-        />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
   );

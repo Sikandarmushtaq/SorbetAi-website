@@ -2,12 +2,9 @@ import {
   getStoredToken,
   refreshAccessToken,
   clearStoredSession,
-} from '../apiClient';
+} from "../apiClient";
 
-import {
-  API_ORIGIN,
-  requiredApiPath,
-} from '../apiConfig';
+import { API_ORIGIN, requiredApiPath } from "../apiConfig";
 
 export function connectNotificationSocket({
   userId,
@@ -33,29 +30,23 @@ export function connectNotificationSocket({
 
     clearTimeout(reconnectTimer);
 
-    const delay = Math.max(
-      minimum,
-      Math.min(1000 * 2 ** attempts, 30000)
-    );
+    const delay = Math.max(minimum, Math.min(1000 * 2 ** attempts, 30000));
 
     attempts += 1;
 
-    reconnectTimer = setTimeout(
-      connect,
-      delay + Math.random() * 500
-    );
+    reconnectTimer = setTimeout(connect, delay + Math.random() * 500);
   };
 
   async function connect() {
     if (stopped) return;
 
     if (!navigator.onLine) {
-      onStatus('offline');
+      onStatus("offline");
       schedule();
       return;
     }
 
-    let token = getStoredToken('access');
+    let token = getStoredToken("access");
 
     if (!token) {
       try {
@@ -69,27 +60,23 @@ export function connectNotificationSocket({
     if (stopped) return;
 
     if (!token) {
-      onStatus('unauthenticated');
+      onStatus("unauthenticated");
       return;
     }
 
     try {
       const path = requiredApiPath(
         process.env.REACT_APP_API_NOTIFICATIONS_WS_PATH,
-        'REACT_APP_API_NOTIFICATIONS_WS_PATH'
+        "REACT_APP_API_NOTIFICATIONS_WS_PATH",
       );
 
-      const url = new URL(
-        `${path}/${encodeURIComponent(userId)}`,
-        API_ORIGIN
-      );
+      const url = new URL(`${path}/${encodeURIComponent(userId)}`, API_ORIGIN);
 
-      url.protocol =
-        url.protocol === 'https:' ? 'wss:' : 'ws:';
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
-      url.searchParams.set('token', token);
+      url.searchParams.set("token", token);
 
-      onStatus('connecting');
+      onStatus("connecting");
 
       socket = new WebSocket(url.toString());
 
@@ -100,23 +87,19 @@ export function connectNotificationSocket({
 
         attempts = 0;
 
-        onStatus('connected');
+        onStatus("connected");
         onReconnect();
 
         clearInterval(pingTimer);
 
         pingTimer = setInterval(() => {
-          if (
-            current.readyState === WebSocket.OPEN
-          ) {
-            current.send(
-              JSON.stringify({ type: 'ping' })
-            );
+          if (current.readyState === WebSocket.OPEN) {
+            current.send(JSON.stringify({ type: "ping" }));
           }
         }, 25000);
       };
 
-      current.onmessage = event => {
+      current.onmessage = (event) => {
         if (stopped || socket !== current) return;
 
         let message;
@@ -127,10 +110,7 @@ export function connectNotificationSocket({
           return;
         }
 
-        if (
-          message.type ===
-          'notification_badge_update'
-        ) {
+        if (message.type === "notification_badge_update") {
           refreshedAfterRejection = false;
 
           if (
@@ -141,64 +121,57 @@ export function connectNotificationSocket({
           }
         }
 
-        if (
-          message.type === 'new_notification' &&
-          message.notification?.id
-        ) {
+        if (message.type === "new_notification" && message.notification?.id) {
           onNotification(message.notification);
         }
       };
 
       current.onerror = () => {
         if (!stopped) {
-          onStatus('disconnected');
+          onStatus("disconnected");
         }
       };
 
-      current.onclose = async event => {
+      current.onclose = async (event) => {
         clearInterval(pingTimer);
 
-        if (
-          stopped ||
-          socket !== current
-        ) return;
+        if (stopped || socket !== current) return;
 
         socket = null;
 
-        onStatus('disconnected');
+        onStatus("disconnected");
 
         if (event.code === 4403) {
-          onStatus('forbidden');
+          onStatus("forbidden");
           return;
         }
 
         if (event.code === 4408) {
-          onStatus('tab-limit');
+          onStatus("tab-limit");
           return;
         }
 
         if (event.code === 4401) {
-          if (getStoredToken('access') !== token) {
+          if (getStoredToken("access") !== token) {
             schedule();
             return;
           }
 
           if (refreshedAfterRejection) {
-            onStatus('auth-rejected');
+            onStatus("auth-rejected");
             return;
           }
 
           try {
             refreshedAfterRejection = true;
 
-            const refreshed =
-              await refreshAccessToken();
+            const refreshed = await refreshAccessToken();
 
             if (stopped) return;
 
             if (!refreshed) {
               clearStoredSession();
-              onStatus('unauthenticated');
+              onStatus("unauthenticated");
               return;
             }
 
@@ -211,31 +184,21 @@ export function connectNotificationSocket({
           return;
         }
 
-        schedule(
-          event.code === 4429
-            ? 30000
-            : 1000
-        );
+        schedule(event.code === 4429 ? 30000 : 1000);
       };
     } catch {
-      onStatus('configuration-error');
+      onStatus("configuration-error");
     }
   }
 
   const handleOnline = () => {
-    if (
-      !stopped &&
-      !socket
-    ) {
+    if (!stopped && !socket) {
       attempts = 0;
       schedule();
     }
   };
 
-  window.addEventListener(
-    'online',
-    handleOnline
-  );
+  window.addEventListener("online", handleOnline);
 
   connect();
 
@@ -244,10 +207,7 @@ export function connectNotificationSocket({
 
     clearTimers();
 
-    window.removeEventListener(
-      'online',
-      handleOnline
-    );
+    window.removeEventListener("online", handleOnline);
 
     if (socket) {
       socket.onopen = null;

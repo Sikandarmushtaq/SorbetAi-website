@@ -1,7 +1,4 @@
-import {
-  apiRequest,
-  DashboardApiError,
-} from "../apiClient";
+import { apiRequest, DashboardApiError } from "../apiClient";
 
 /* ==========================================
    BELLBEE — ADMIN API SERVICE
@@ -14,83 +11,57 @@ import {
    ========================================== */
 
 const PATHS = {
-  identity:
-    process.env.REACT_APP_API_ADMIN_ME_PATH,
+  identity: process.env.REACT_APP_API_ADMIN_ME_PATH,
 
-  overview:
-    process.env.REACT_APP_API_ADMIN_OVERVIEW_PATH,
+  overview: process.env.REACT_APP_API_ADMIN_OVERVIEW_PATH,
 
-  users:
-    process.env.REACT_APP_API_ADMIN_USERS_PATH,
+  users: process.env.REACT_APP_API_ADMIN_USERS_PATH,
 
-  businesses:
-    process.env.REACT_APP_API_ADMIN_BUSINESSES_PATH,
+  businesses: process.env.REACT_APP_API_ADMIN_BUSINESSES_PATH,
 
-  productsSummary:
-    process.env.REACT_APP_API_ADMIN_PRODUCTS_SUMMARY_PATH,
+  productsSummary: process.env.REACT_APP_API_ADMIN_PRODUCTS_SUMMARY_PATH,
 
-  servicesSummary:
-    process.env.REACT_APP_API_ADMIN_SERVICES_SUMMARY_PATH,
+  servicesSummary: process.env.REACT_APP_API_ADMIN_SERVICES_SUMMARY_PATH,
 
-  leads:
-    process.env.REACT_APP_API_ADMIN_WEBSITE_LEADS_PATH,
+  leads: process.env.REACT_APP_API_ADMIN_WEBSITE_LEADS_PATH,
 
-  contactMessages:
-    process.env.REACT_APP_API_ADMIN_CONTACT_MESSAGES_PATH,
+  contactMessages: process.env.REACT_APP_API_ADMIN_CONTACT_MESSAGES_PATH,
 
-  conversations:
-    process.env.REACT_APP_API_ADMIN_WEBSITE_CONVERSATIONS_PATH,
+  conversations: process.env.REACT_APP_API_ADMIN_WEBSITE_CONVERSATIONS_PATH,
 
-  billing:
-    process.env.REACT_APP_API_ADMIN_BILLING_PATH,
+  billing: process.env.REACT_APP_API_ADMIN_BILLING_PATH,
 
-  ai:
-    process.env.REACT_APP_API_ADMIN_AI_MONITORING_PATH,
+  ai: process.env.REACT_APP_API_ADMIN_AI_MONITORING_PATH,
 
-  channels:
-    process.env.REACT_APP_API_ADMIN_CHANNELS_PATH,
+  channels: process.env.REACT_APP_API_ADMIN_CHANNELS_PATH,
 
-  support:
-    process.env.REACT_APP_API_ADMIN_SUPPORT_PATH,
+  support: process.env.REACT_APP_API_ADMIN_SUPPORT_PATH,
 
-  analytics:
-    process.env.REACT_APP_API_ADMIN_ANALYTICS_PATH,
+  analytics: process.env.REACT_APP_API_ADMIN_ANALYTICS_PATH,
 
-  system:
-    process.env.REACT_APP_API_ADMIN_SYSTEM_PATH,
+  system: process.env.REACT_APP_API_ADMIN_SYSTEM_PATH,
 
-  audit:
-    process.env.REACT_APP_API_ADMIN_AUDIT_PATH,
+  audit: process.env.REACT_APP_API_ADMIN_AUDIT_PATH,
 
-  orders:
-    process.env.REACT_APP_API_ADMIN_ORDERS_PATH,
+  orders: process.env.REACT_APP_API_ADMIN_ORDERS_PATH,
 
-  appointments:
-    process.env.REACT_APP_API_ADMIN_APPOINTMENTS_PATH,
+  appointments: process.env.REACT_APP_API_ADMIN_APPOINTMENTS_PATH,
 
-  campaigns:
-    process.env.REACT_APP_API_ADMIN_CAMPAIGNS_PATH,
+  campaigns: process.env.REACT_APP_API_ADMIN_CAMPAIGNS_PATH,
 
-  referrals:
-    process.env.REACT_APP_API_ADMIN_REFERRALS_PATH,
+  referrals: process.env.REACT_APP_API_ADMIN_REFERRALS_PATH,
 
-  templates:
-    process.env.REACT_APP_API_ADMIN_TEMPLATES_PATH,
+  templates: process.env.REACT_APP_API_ADMIN_TEMPLATES_PATH,
 
-  userBilling:
-    process.env.REACT_APP_API_ADMIN_USER_BILLING_PATH,
+  userBilling: process.env.REACT_APP_API_ADMIN_USER_BILLING_PATH,
 
-  userUsage:
-    process.env.REACT_APP_API_ADMIN_USER_USAGE_PATH,
+  userUsage: process.env.REACT_APP_API_ADMIN_USER_USAGE_PATH,
 
-  userChannels:
-    process.env.REACT_APP_API_ADMIN_USER_CHANNELS_PATH,
+  userChannels: process.env.REACT_APP_API_ADMIN_USER_CHANNELS_PATH,
 
-  userActivity:
-    process.env.REACT_APP_API_ADMIN_USER_ACTIVITY_PATH,
+  userActivity: process.env.REACT_APP_API_ADMIN_USER_ACTIVITY_PATH,
 
-  userSessions:
-    process.env.REACT_APP_API_ADMIN_USER_SESSIONS_PATH,
+  userSessions: process.env.REACT_APP_API_ADMIN_USER_SESSIONS_PATH,
 };
 
 /* ==========================================
@@ -119,16 +90,14 @@ const commerceOptions = (key) =>
 const missing = (key) =>
   new DashboardApiError(
     `Admin ${key} API is not configured. Add its backend-authorized endpoint to .env.`,
-    "ENDPOINT_NOT_CONFIGURED"
+    "ENDPOINT_NOT_CONFIGURED",
   );
 
 /* ==========================================
    ENDPOINT CONFIGURATION CHECK
    ========================================== */
 
-export const isAdminEndpointConfigured = (
-  key
-) => Boolean(PATHS[key]?.trim());
+export const isAdminEndpointConfigured = (key) => Boolean(PATHS[key]?.trim());
 
 /* ==========================================
    BUILD ADMIN ENDPOINT
@@ -143,23 +112,15 @@ export const isAdminEndpointConfigured = (
    Also supports search, filters and pagination.
    ========================================== */
 
-function buildPath(
-  key,
-  { id, query } = {}
-) {
+function buildPath(key, { id, query } = {}) {
   let path = PATHS[key]?.trim();
 
   if (!path) {
     throw missing(key);
   }
 
-  if (
-    id !== undefined &&
-    id !== null
-  ) {
-    const safeId = encodeURIComponent(
-      String(id)
-    );
+  if (id !== undefined && id !== null) {
+    const safeId = encodeURIComponent(String(id));
 
     if (
       path.includes("{userId}") ||
@@ -169,23 +130,19 @@ function buildPath(
     ) {
       path = path.replace(
         /\{userId\}|:userId|\{id\}|\{workspace_id\}/g,
-        safeId
+        safeId,
       );
     } else {
-      path =
-        `${path.replace(/\/$/, "")}/${safeId}`;
+      path = `${path.replace(/\/$/, "")}/${safeId}`;
     }
   }
 
   /* Prevent invalid or external endpoints */
 
-  if (
-    !path.startsWith("/") ||
-    path.startsWith("//")
-  ) {
+  if (!path.startsWith("/") || path.startsWith("//")) {
     throw new DashboardApiError(
       "Admin path must be a same-origin API path.",
-      "INVALID_ADMIN_PATH"
+      "INVALID_ADMIN_PATH",
     );
   }
 
@@ -193,32 +150,15 @@ function buildPath(
 
   const params = new URLSearchParams();
 
-  Object.entries(query || {}).forEach(
-    ([field, value]) => {
-      if (
-        value !== undefined &&
-        value !== null &&
-        String(value).trim() !== ""
-      ) {
-        params.append(
-          field,
-          String(value)
-        );
-      }
+  Object.entries(query || {}).forEach(([field, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      params.append(field, String(value));
     }
-  );
+  });
 
   const qs = params.toString();
 
-  return `${path}${
-    qs
-      ? `${
-          path.includes("?")
-            ? "&"
-            : "?"
-        }${qs}`
-      : ""
-  }`;
+  return `${path}${qs ? `${path.includes("?") ? "&" : "?"}${qs}` : ""}`;
 }
 
 /* ==========================================
@@ -226,17 +166,13 @@ function buildPath(
    ========================================== */
 
 export const adminApi = {
-  isConfigured:
-    isAdminEndpointConfigured,
+  isConfigured: isAdminEndpointConfigured,
 
   /* ==========================================
      ADMIN IDENTITY
      ========================================== */
 
-  getIdentity: () =>
-    apiRequest(
-      buildPath("identity")
-    ),
+  getIdentity: () => apiRequest(buildPath("identity")),
 
   /* ==========================================
      ADMIN RESOURCE LIST
@@ -252,7 +188,7 @@ export const adminApi = {
       buildPath(key, {
         query,
       }),
-      commerceOptions(key)
+      commerceOptions(key),
     ),
 
   /* ==========================================
@@ -270,11 +206,7 @@ export const adminApi = {
          /services/summary
      ========================================== */
 
-  get: (
-    key,
-    id,
-    { signal } = {}
-  ) =>
+  get: (key, id, { signal } = {}) =>
     apiRequest(
       buildPath(key, {
         id,
@@ -282,7 +214,7 @@ export const adminApi = {
       {
         signal,
         ...commerceOptions(key),
-      }
+      },
     ),
 
   /* ==========================================
@@ -296,28 +228,15 @@ export const adminApi = {
      - suspended
      ========================================== */
 
-  async updateUserStatus(
-    id,
-    { status, reason } = {}
-  ) {
+  async updateUserStatus(id, { status, reason } = {}) {
     if (
       !id ||
-      ![
-        "active",
-        "inactive",
-        "suspended",
-      ].includes(status) ||
-      (
-        reason != null &&
-        (
-          typeof reason !== "string" ||
-          reason.length > 500
-        )
-      )
+      !["active", "inactive", "suspended"].includes(status) ||
+      (reason != null && (typeof reason !== "string" || reason.length > 500))
     ) {
       throw new DashboardApiError(
         "Invalid account status or reason.",
-        "INVALID_USER_STATUS"
+        "INVALID_USER_STATUS",
       );
     }
 
@@ -341,7 +260,7 @@ export const adminApi = {
         expectedStatus: 200,
 
         requireSuccess: true,
-      }
+      },
     );
 
     const updated = data?.user;
@@ -349,15 +268,12 @@ export const adminApi = {
     /* Verify that the correct user was updated */
 
     if (
-      String(
-        updated?.id ??
-          updated?.user_id
-      ) !== String(id) ||
+      String(updated?.id ?? updated?.user_id) !== String(id) ||
       updated?.status !== status
     ) {
       throw new DashboardApiError(
         "The server did not confirm the requested account status. Refresh before retrying.",
-        "INVALID_USER_STATUS_RESPONSE"
+        "INVALID_USER_STATUS_RESPONSE",
       );
     }
 
@@ -376,13 +292,7 @@ export const adminApi = {
      respective admin page.
      ========================================== */
 
-  deleteUser: (
-    id,
-    {
-      reason,
-      idempotency_key,
-    }
-  ) =>
+  deleteUser: (id, { reason, idempotency_key }) =>
     apiRequest(
       buildPath("users", {
         id,
@@ -399,7 +309,7 @@ export const adminApi = {
         expectedStatus: 202,
 
         requireSuccess: true,
-      }
+      },
     ),
 
   /* ==========================================
@@ -416,7 +326,7 @@ export const adminApi = {
     apiRequest(
       buildPath(key, {
         id: userId,
-      })
+      }),
     ),
 
   /* ==========================================
@@ -441,15 +351,14 @@ export const adminApi = {
         expectedStatus: 200,
 
         requireSuccess: true,
-      }
+      },
     );
 
     if (
       !Array.isArray(data?.messages) ||
       !data.messages.every(
         (row) =>
-          typeof row?.id === "string" &&
-          typeof row.is_read === "boolean"
+          typeof row?.id === "string" && typeof row.is_read === "boolean",
       ) ||
       !Number.isInteger(data.total) ||
       data.total < 0 ||
@@ -459,7 +368,7 @@ export const adminApi = {
     ) {
       throw new DashboardApiError(
         "Invalid contact inbox response.",
-        "INVALID_CONTACT_RESPONSE"
+        "INVALID_CONTACT_RESPONSE",
       );
     }
 
@@ -475,17 +384,11 @@ export const adminApi = {
      Return the actual updated backend record.
      ========================================== */
 
-  async markContactMessage(
-    id,
-    isRead
-  ) {
-    if (
-      id == null ||
-      typeof isRead !== "boolean"
-    ) {
+  async markContactMessage(id, isRead) {
+    if (id == null || typeof isRead !== "boolean") {
       throw new DashboardApiError(
         "A message ID and boolean read status are required.",
-        "INVALID_CONTACT_UPDATE"
+        "INVALID_CONTACT_UPDATE",
       );
     }
 
@@ -503,16 +406,13 @@ export const adminApi = {
         expectedStatus: 200,
 
         requireSuccess: true,
-      }
+      },
     );
 
-    if (
-      String(data?.id) !== String(id) ||
-      data?.is_read !== isRead
-    ) {
+    if (String(data?.id) !== String(id) || data?.is_read !== isRead) {
       throw new DashboardApiError(
         "The server did not confirm the updated message status.",
-        "INVALID_CONTACT_RESPONSE"
+        "INVALID_CONTACT_RESPONSE",
       );
     }
 
@@ -525,50 +425,29 @@ export const adminApi = {
    ========================================== */
 
 export function isPlatformAdmin(identity) {
-  const value =
-    identity?.admin ??
-    identity?.user ??
-    identity;
+  const value = identity?.admin ?? identity?.user ?? identity;
 
-  if (
-    !value ||
-    typeof value !== "object"
-  ) {
+  if (!value || typeof value !== "object") {
     return false;
   }
 
-  if (
-    value.is_platform_admin === true ||
-    value.is_superadmin === true
-  ) {
+  if (value.is_platform_admin === true || value.is_superadmin === true) {
     return true;
   }
 
   if (
-    [
-      "platform_admin",
-      "superadmin",
-    ].includes(
-      String(
-        value.role || ""
-      ).toLowerCase()
+    ["platform_admin", "superadmin"].includes(
+      String(value.role || "").toLowerCase(),
     )
   ) {
     return true;
   }
 
-  const permissions =
-    Array.isArray(value.permissions)
-      ? value.permissions
-      : [];
+  const permissions = Array.isArray(value.permissions) ? value.permissions : [];
 
   return (
-    permissions.includes(
-      "platform_admin"
-    ) ||
-    permissions.includes(
-      "platform:admin"
-    )
+    permissions.includes("platform_admin") ||
+    permissions.includes("platform:admin")
   );
 }
 
@@ -576,10 +455,7 @@ export function isPlatformAdmin(identity) {
    NORMALIZE ADMIN LIST RESPONSES
    ========================================== */
 
-export function normalizeRows(
-  payload,
-  preferred = ""
-) {
+export function normalizeRows(payload, preferred = "") {
   if (Array.isArray(payload)) {
     return payload;
   }
@@ -606,10 +482,7 @@ export function normalizeRows(
    NORMALIZE ADMIN DETAILS RESPONSES
    ========================================== */
 
-export function unwrapRecord(
-  payload,
-  kind = ""
-) {
+export function unwrapRecord(payload, kind = "") {
   if (!payload) {
     return null;
   }
@@ -627,10 +500,7 @@ export function unwrapRecord(
     typeof payload.data === "object" &&
     !Array.isArray(payload.data)
   ) {
-    return (
-      payload.data?.[kind] ??
-      payload.data
-    );
+    return payload.data?.[kind] ?? payload.data;
   }
 
   return payload;

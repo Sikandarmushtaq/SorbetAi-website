@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -9,7 +8,11 @@ import {
 } from "react";
 
 import { AUTH_PATHS } from "../services/apiConfig";
-import { accountRestrictionCode, authErrorMessage, isPlatformSuperadmin } from "../services/auth.api";
+import {
+  accountRestrictionCode,
+  authErrorMessage,
+  isPlatformSuperadmin,
+} from "../services/auth.api";
 
 import {
   accessTokenExpiry,
@@ -34,13 +37,9 @@ const signedOut = {
 
 function getGoogleProfile(userId) {
   try {
-    const profile = JSON.parse(
-      window.localStorage.getItem(googleProfileKey)
-    );
+    const profile = JSON.parse(window.localStorage.getItem(googleProfileKey));
 
-    return profile?.userId === userId
-      ? profile
-      : null;
+    return profile?.userId === userId ? profile : null;
   } catch {
     return null;
   }
@@ -54,10 +53,7 @@ function isExpiredJwt(token) {
 
   const expiry = accessTokenExpiry(token);
 
-  return (
-    expiry !== null &&
-    expiry <= Date.now()
-  );
+  return expiry !== null && expiry <= Date.now();
 }
 
 // Permanent authentication errors should
@@ -68,9 +64,7 @@ function isExpiredJwt(token) {
 function isPermanentlyRejectedSession(error) {
   const status = error?.status;
 
-  const endpoint = String(
-    error?.endpoint || ""
-  );
+  const endpoint = String(error?.endpoint || "");
 
   if (status === 401 || status === 403) {
     return true;
@@ -78,10 +72,7 @@ function isPermanentlyRejectedSession(error) {
 
   // Some backends use HTTP 400 when a refresh
   // token has expired or is invalid.
-  if (
-    status === 400 &&
-    endpoint.split("?")[0] === AUTH_PATHS.refresh
-  ) {
+  if (status === 400 && endpoint.split("?")[0] === AUTH_PATHS.refresh) {
     return true;
   }
 
@@ -98,181 +89,160 @@ export function AuthProvider({ children }) {
   const pendingValidation = useRef(null);
   const validationVersion = useRef(0);
 
-  const refreshUser = useCallback(
-    (restart = false) => {
-      if (
-        !restart &&
-        pendingValidation.current
-      ) {
-        return pendingValidation.current;
-      }
+  const refreshUser = useCallback((restart = false) => {
+    if (!restart && pendingValidation.current) {
+      return pendingValidation.current;
+    }
 
-      const version =
-        ++validationVersion.current;
+    const version = ++validationVersion.current;
 
-      const accessToken =
-        getStoredToken("access");
+    const accessToken = getStoredToken("access");
 
-      const refreshToken =
-        getStoredToken("refresh");
+    const refreshToken = getStoredToken("refresh");
 
-      // No tokens: user remains signed out.
-      if (!accessToken && !refreshToken) {
-        pendingValidation.current = null;
-        setSession(signedOut);
+    // No tokens: user remains signed out.
+    if (!accessToken && !refreshToken) {
+      pendingValidation.current = null;
+      setSession(signedOut);
 
-        return Promise.resolve(null);
-      }
+      return Promise.resolve(null);
+    }
 
-      // Both credentials are missing/expired.
-      // Clear them immediately and prevent
-      // access to the protected dashboard.
-      //
-      // A valid access token remains usable
-      // even if refresh has already expired.
-      if (
-        isExpiredJwt(accessToken) &&
-        isExpiredJwt(refreshToken)
-      ) {
-        clearStoredSession();
+    // Both credentials are missing/expired.
+    // Clear them immediately and prevent
+    // access to the protected dashboard.
+    //
+    // A valid access token remains usable
+    // even if refresh has already expired.
+    if (isExpiredJwt(accessToken) && isExpiredJwt(refreshToken)) {
+      clearStoredSession();
 
-        pendingValidation.current = null;
-        setSession(signedOut);
+      pendingValidation.current = null;
+      setSession(signedOut);
 
-        return Promise.resolve(null);
-      }
+      return Promise.resolve(null);
+    }
 
-      setSession({
-        ...signedOut,
-        isLoading: true,
-      });
+    setSession({
+      ...signedOut,
+      isLoading: true,
+    });
 
-      const validation = (async () => {
-        try {
-          // Existing Axios API:
-          // GET the configured AUTH_PATHS.me endpoint
-          //
-          // apiClient.js automatically refreshes
-          // an expired access token when possible.
-          const currentUser =
-            await getCurrentUser();
+    const validation = (async () => {
+      try {
+        // Existing Axios API:
+        // GET the configured AUTH_PATHS.me endpoint
+        //
+        // apiClient.js automatically refreshes
+        // an expired access token when possible.
+        const currentUser = await getCurrentUser();
 
-          if (
-            version !==
-            validationVersion.current
-          ) {
-            return null;
+        if (version !== validationVersion.current) {
+          return null;
+        }
+
+        // Authentication was not confirmed.
+        if (
+          !currentUser?.id ||
+          currentUser.is_verified !== true ||
+          accountRestrictionCode(currentUser) ||
+          !getStoredToken("access")
+        ) {
+          if (getStoredToken("access") || getStoredToken("refresh")) {
+            clearStoredSession(accountRestrictionCode(currentUser));
           }
+          setSession(signedOut);
+          return null;
+        }
 
-          // Authentication was not confirmed.
-          if (
-            !currentUser?.id ||
-            currentUser.is_verified !== true ||
-            accountRestrictionCode(currentUser) ||
-            !getStoredToken("access")
-          ) {
-            if (getStoredToken("access") || getStoredToken("refresh")) {
-              clearStoredSession(accountRestrictionCode(currentUser));
-            }
-            setSession(signedOut);
-            return null;
-          }
+        const googleProfile = getGoogleProfile(currentUser.id);
 
-          const googleProfile =
-            getGoogleProfile(currentUser.id);
+        const isOnboarded =
+          currentUser.is_onboarded ??
+          (currentUser.phone && currentUser.workspaces?.length
+            ? true
+            : googleProfile?.isOnboarded);
 
-          const isOnboarded =
-            currentUser.is_onboarded ??
-            (
-              currentUser.phone &&
-              currentUser.workspaces?.length
-                ? true
-                : googleProfile?.isOnboarded
-            );
+        const user = {
+          ...currentUser,
 
-          const user = {
-            ...currentUser,
+          avatar_url: Object.prototype.hasOwnProperty.call(
+            currentUser,
+            "avatar_url",
+          )
+            ? currentUser.avatar_url
+            : googleProfile?.avatarUrl,
 
-            avatar_url:
-              Object.prototype.hasOwnProperty.call(currentUser, "avatar_url")
-              ? currentUser.avatar_url
-              : googleProfile?.avatarUrl,
+          is_onboarded: isOnboarded,
+        };
 
-            is_onboarded: isOnboarded,
-          };
+        window.localStorage.setItem("bellbee_user", JSON.stringify(user));
 
-          window.localStorage.setItem(
-            "bellbee_user",
-            JSON.stringify(user)
-          );
+        setSession({
+          user,
+          isLoading: false,
+          error: null,
 
-          setSession({
-            user,
-            isLoading: false,
-            error: null,
+          accessToken: getStoredToken("access"),
+        });
 
-            accessToken:
-              getStoredToken("access"),
-          });
+        return user;
+      } catch (error) {
+        if (version !== validationVersion.current) {
+          return null;
+        }
 
-          return user;
-        } catch (error) {
-          if (
-            version !==
-            validationVersion.current
-          ) {
-            return null;
-          }
-
-          // Token invalid/revoked/expired:
-          // clear session so route guards
-          // redirect to /signin.
-          if (
-            isPermanentlyRejectedSession(error)
-          ) {
-            clearStoredSession();
-            setSession(signedOut);
-
-            return null;
-          }
-
-          // Temporary network or backend error:
-          // do not delete tokens.
-          setSession({
-            ...signedOut,
-            error,
-          });
+        // Token invalid/revoked/expired:
+        // clear session so route guards
+        // redirect to /signin.
+        if (isPermanentlyRejectedSession(error)) {
+          clearStoredSession();
+          setSession(signedOut);
 
           return null;
-        } finally {
-          if (
-            version ===
-            validationVersion.current
-          ) {
-            pendingValidation.current = null;
-          }
         }
-      })();
 
-      pendingValidation.current =
-        validation;
+        // Temporary network or backend error:
+        // do not delete tokens.
+        setSession({
+          ...signedOut,
+          error,
+        });
 
-      return validation;
-    },
-    []
-  );
+        return null;
+      } finally {
+        if (version === validationVersion.current) {
+          pendingValidation.current = null;
+        }
+      }
+    })();
+
+    pendingValidation.current = validation;
+
+    return validation;
+  }, []);
 
   const syncUser = useCallback(async () => {
     const fresh = await getCurrentUser();
-    if (!fresh?.id || fresh.is_verified !== true || accountRestrictionCode(fresh) || !getStoredToken("access")) {
+    if (
+      !fresh?.id ||
+      fresh.is_verified !== true ||
+      accountRestrictionCode(fresh) ||
+      !getStoredToken("access")
+    ) {
       await refreshUser(true);
       throw new Error("The updated account could not be verified.");
     }
-    setSession(current => {
-      if (current.user?.id !== fresh.id || !getStoredToken("access")) return current;
+    setSession((current) => {
+      if (current.user?.id !== fresh.id || !getStoredToken("access"))
+        return current;
       const updated = { ...current.user, ...fresh };
       window.localStorage.setItem("bellbee_user", JSON.stringify(updated));
-      return { ...current, user: updated, accessToken: getStoredToken("access") };
+      return {
+        ...current,
+        user: updated,
+        accessToken: getStoredToken("access"),
+      };
     });
     return fresh;
   }, [refreshUser]);
@@ -282,15 +252,14 @@ export function AuthProvider({ children }) {
     const handleSessionUpdate = (event) => {
       if (event.detail?.reason) {
         setSessionNotice(authErrorMessage({ code: event.detail.reason }));
-      } else if (getStoredToken('access') && !event.detail?.rotated) {
-        setSessionNotice('');
+      } else if (getStoredToken("access") && !event.detail?.rotated) {
+        setSessionNotice("");
       }
       if (event.detail?.rotated) {
         setSession((current) => ({
           ...current,
 
-          accessToken:
-            getStoredToken("access"),
+          accessToken: getStoredToken("access"),
         }));
       } else {
         refreshUser(true);
@@ -301,8 +270,7 @@ export function AuthProvider({ children }) {
 
     const handleStorage = (event) => {
       if (
-        event.storageArea !==
-          window.localStorage ||
+        event.storageArea !== window.localStorage ||
         !isSessionStorageKey(event.key)
       ) {
         return;
@@ -310,21 +278,12 @@ export function AuthProvider({ children }) {
 
       clearTimeout(storageTimer);
 
-      storageTimer = setTimeout(
-        () => refreshUser(true),
-        0
-      );
+      storageTimer = setTimeout(() => refreshUser(true), 0);
     };
 
-    window.addEventListener(
-      "bellbee:session-updated",
-      handleSessionUpdate
-    );
+    window.addEventListener("bellbee:session-updated", handleSessionUpdate);
 
-    window.addEventListener(
-      "storage",
-      handleStorage
-    );
+    window.addEventListener("storage", handleStorage);
 
     // Check existing session when the app loads.
     refreshUser(true);
@@ -337,48 +296,30 @@ export function AuthProvider({ children }) {
 
       window.removeEventListener(
         "bellbee:session-updated",
-        handleSessionUpdate
+        handleSessionUpdate,
       );
 
-      window.removeEventListener(
-        "storage",
-        handleStorage
-      );
+      window.removeEventListener("storage", handleStorage);
     };
   }, [refreshUser]);
 
   // Re-check the session when access expires.
   // The existing API client will try refresh.
   useEffect(() => {
-    const expiry = accessTokenExpiry(
-      session.accessToken
-    );
+    const expiry = accessTokenExpiry(session.accessToken);
 
-    if (
-      !session.user ||
-      expiry === null
-    ) {
+    if (!session.user || expiry === null) {
       return undefined;
     }
 
-    const delay = Math.min(
-      Math.max(0, expiry - Date.now()),
-      2_147_483_647
-    );
+    const delay = Math.min(Math.max(0, expiry - Date.now()), 2_147_483_647);
 
-    const timer = setTimeout(
-      refreshUser,
-      delay
-    );
+    const timer = setTimeout(refreshUser, delay);
 
     return () => {
       clearTimeout(timer);
     };
-  }, [
-    session.user,
-    session.accessToken,
-    refreshUser,
-  ]);
+  }, [session.user, session.accessToken, refreshUser]);
 
   // Preserve the existing login and Google
   // authentication session-saving logic.
@@ -389,10 +330,7 @@ export function AuthProvider({ children }) {
         tokens?.access_token &&
         tokens?.refresh_token
       ) {
-        const previousProfile =
-          getGoogleProfile(
-            googleProfile.userId
-          );
+        const previousProfile = getGoogleProfile(googleProfile.userId);
 
         window.localStorage.setItem(
           googleProfileKey,
@@ -400,7 +338,7 @@ export function AuthProvider({ children }) {
           JSON.stringify({
             ...previousProfile,
             ...googleProfile,
-          })
+          }),
         );
       }
 
@@ -408,23 +346,17 @@ export function AuthProvider({ children }) {
 
       return refreshUser();
     },
-    [refreshUser]
+    [refreshUser],
   );
 
-  const {
-    user,
-    isLoading,
-    error,
-  } = session;
+  const { user, isLoading, error } = session;
 
-  const needsOnboarding = !isPlatformSuperadmin(user) && (
-    user?.is_onboarded === false ||
-    (
-      user?.is_onboarded == null &&
-      user?.phone === null &&
-      user?.workspaces?.length === 0
-    )
-  );
+  const needsOnboarding =
+    !isPlatformSuperadmin(user) &&
+    (user?.is_onboarded === false ||
+      (user?.is_onboarded == null &&
+        user?.phone === null &&
+        user?.workspaces?.length === 0));
 
   return (
     <AuthContext.Provider
@@ -437,7 +369,14 @@ export function AuthProvider({ children }) {
         sessionNotice,
         clearSessionNotice: () => setSessionNotice(""),
 
-        isAuthenticated: Boolean(user?.id && user.is_verified === true && !accountRestrictionCode(user) && session.accessToken && !isLoading && !error),
+        isAuthenticated: Boolean(
+          user?.id &&
+          user.is_verified === true &&
+          !accountRestrictionCode(user) &&
+          session.accessToken &&
+          !isLoading &&
+          !error,
+        ),
 
         needsOnboarding,
 
@@ -458,9 +397,7 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error(
-      "useAuth must be used inside AuthProvider."
-    );
+    throw new Error("useAuth must be used inside AuthProvider.");
   }
 
   return context;

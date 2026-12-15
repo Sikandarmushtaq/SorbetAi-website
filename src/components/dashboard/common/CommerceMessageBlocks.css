@@ -38,22 +38,15 @@
 
   overflow: hidden;
 
-  border: 1px solid
-    rgba(16, 55, 42, 0.14);
+  border: 1px solid rgba(16, 55, 42, 0.14);
 
   border-radius: 15px;
 
-  background:
-    var(--db-white,
-      var(--white, #fffaf0));
+  background: var(--db-white, var(--white, #fffaf0));
 
-  color:
-    var(--db-green,
-      var(--fg, #10372a));
+  color: var(--db-green, var(--fg, #10372a));
 
-  box-shadow:
-    0 4px 14px
-      rgba(16, 55, 42, 0.05);
+  box-shadow: 0 4px 14px rgba(16, 55, 42, 0.05);
 
   transition:
     border-color 0.2s ease,
@@ -61,12 +54,9 @@
 }
 
 .bb-commerce-card:hover {
-  border-color:
-    rgba(16, 55, 42, 0.35);
+  border-color: rgba(16, 55, 42, 0.35);
 
-  box-shadow:
-    0 6px 18px
-      rgba(16, 55, 42, 0.09);
+  box-shadow: 0 6px 18px rgba(16, 55, 42, 0.09);
 }
 
 /* ==========================================
@@ -82,9 +72,7 @@
 
   object-fit: contain;
 
-  background:
-    var(--db-cream,
-      var(--bg, #f3ede1));
+  background: var(--db-cream, var(--bg, #f3ede1));
 }
 
 .bb-commerce-placeholder {
@@ -99,9 +87,7 @@
 
   padding: 14px;
 
-  background:
-    var(--db-cream,
-      var(--bg, #f3ede1));
+  background: var(--db-cream, var(--bg, #f3ede1));
 
   font-size: 11px;
 
@@ -152,8 +138,7 @@
   line-height: 1.5;
 }
 
-.bb-commerce-content
-  .bb-commerce-price {
+.bb-commerce-content .bb-commerce-price {
   font-size: 17px;
 
   font-weight: 800;
@@ -179,17 +164,13 @@
   font-weight: 700;
 }
 
-.bb-commerce-stock[
-  data-availability="low_stock"
-] {
+.bb-commerce-stock[data-availability="low_stock"] {
   background: #fff0c9;
 
   color: #765016;
 }
 
-.bb-commerce-stock[
-  data-availability="out_of_stock"
-] {
+.bb-commerce-stock[data-availability="out_of_stock"] {
   background: #f9dfd9;
 
   color: #a33828;
@@ -213,9 +194,7 @@
 
   border-radius: 10px;
 
-  background:
-    var(--db-green,
-      var(--fg, #10372a));
+  background: var(--db-green, var(--fg, #10372a));
 
   color: #fffaf0;
 
@@ -241,8 +220,7 @@
 }
 
 .bb-commerce-link:focus-visible {
-  outline: 2px solid
-    var(--coral, #ff7a59);
+  outline: 2px solid var(--coral, #ff7a59);
 
   outline-offset: 3px;
 }
@@ -275,20 +253,17 @@
   overscroll-behavior-inline: contain;
 }
 
-.bb-commerce-carousel
-  > .bb-commerce-card {
+.bb-commerce-carousel > .bb-commerce-card {
   flex: 0 0 min(230px, 85%);
 
   scroll-snap-align: start;
 }
 
-.bb-commerce-carousel
-  .bb-commerce-content {
+.bb-commerce-carousel .bb-commerce-content {
   flex: 1;
 }
 
-.bb-commerce-carousel
-  .bb-commerce-link {
+.bb-commerce-carousel .bb-commerce-link {
   margin-top: auto;
 }
 
@@ -309,8 +284,7 @@
 
   padding: 10px 0;
 
-  border-bottom: 1px solid
-    rgba(16, 55, 42, 0.12);
+  border-bottom: 1px solid rgba(16, 55, 42, 0.12);
 }
 
 .bb-commerce-line > div {
@@ -342,8 +316,7 @@
 
   border-radius: 7px;
 
-  background:
-    var(--yellow, #f4c95d);
+  background: var(--yellow, #f4c95d);
 
   color: #10372a;
 
@@ -366,27 +339,20 @@
   gap: 8px;
 }
 
-.bb-commerce-content
-  .bb-commerce-actions {
+.bb-commerce-content .bb-commerce-actions {
   width: 100%;
 }
 
-.bb-commerce-content
-  .bb-commerce-actions
-  > button {
+.bb-commerce-content .bb-commerce-actions > button {
   flex: 1 1 90px;
 }
 
-.bb-commerce-content
-  .bb-commerce-actions
-  > button:last-child {
+.bb-commerce-content .bb-commerce-actions > button:last-child {
   background: transparent;
 
-  border-color:
-    var(--fg, #10372a);
+  border-color: var(--fg, #10372a);
 
-  color:
-    var(--fg, #10372a);
+  color: var(--fg, #10372a);
 }
 
 /* ==========================================
@@ -404,16 +370,11 @@
 
   border-radius: 14px;
 
-  border: 1px solid
-    rgba(16, 55, 42, 0.13);
+  border: 1px solid rgba(16, 55, 42, 0.13);
 
-  background:
-    var(--db-white,
-      var(--white, #fffaf0));
+  background: var(--db-white, var(--white, #fffaf0));
 
-  color:
-    var(--db-green,
-      var(--fg, #10372a));
+  color: var(--db-green, var(--fg, #10372a));
 }
 
 .bb-commerce-test-controls > small {
@@ -424,15 +385,13 @@
   opacity: 0.8;
 }
 
-.bb-commerce-test-controls
-  .bb2-control {
+.bb-commerce-test-controls .bb2-control {
   width: 100%;
 
   min-width: 0;
 }
 
-.bb2-chat-test
-  .bb2-chat-bubble.assistant {
+.bb2-chat-test .bb2-chat-bubble.assistant {
   min-width: 0;
 }
 
@@ -453,13 +412,11 @@
     padding: 12px;
   }
 
-  .bb-commerce-carousel
-    > .bb-commerce-card {
+  .bb-commerce-carousel > .bb-commerce-card {
     flex-basis: min(210px, 88%);
   }
 
-  .bb2-chat-test
-    .bb2-chat-bubble.assistant {
+  .bb2-chat-test .bb2-chat-bubble.assistant {
     max-width: 94%;
   }
 }

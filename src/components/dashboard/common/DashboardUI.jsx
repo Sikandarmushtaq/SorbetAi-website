@@ -1,24 +1,12 @@
-import './DashboardUI.css';
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
-import { createPortal } from 'react-dom';
-import {
-  AlertCircle,
-  ArrowRight,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react';
-import { useOptionalDashboardToast } from './DashboardToastProvider';
+import "./DashboardUI.css";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AlertCircle, ArrowRight, Plus, Search, X } from "lucide-react";
+import { useOptionalDashboardToast } from "./DashboardToastProvider";
 
 // Multiple popups should not unlock page scrolling until the last one closes.
 let mountedModalCount = 0;
-let overflowBeforeModals = '';
+let overflowBeforeModals = "";
 
 export function PageHeader({ eyebrow, title, description, actions, children }) {
   return (
@@ -35,14 +23,14 @@ export function PageHeader({ eyebrow, title, description, actions, children }) {
   );
 }
 
-export function StatCard({ label, value, icon: Icon, note, accent = 'coral' }) {
+export function StatCard({ label, value, icon: Icon, note, accent = "coral" }) {
   return (
     <article className="dp-stat-card">
       <span className={`dp-stat-icon ${accent}`}>
         {Icon && <Icon size={19} />}
       </span>
       <p>{label}</p>
-      <strong>{value === null || value === undefined ? '—' : value}</strong>
+      <strong>{value === null || value === undefined ? "—" : value}</strong>
       {note && <small>{note}</small>}
     </article>
   );
@@ -61,7 +49,7 @@ export function Tabs({ items, active, onChange }) {
           type="button"
           role="tab"
           aria-selected={active === item}
-          className={active === item ? 'active' : ''}
+          className={active === item ? "active" : ""}
           onClick={() => onChange(item)}
         >
           {item}
@@ -71,7 +59,13 @@ export function Tabs({ items, active, onChange }) {
   );
 }
 
-export function EmptyState({ icon: Icon, title, description, buttonText, onAction }) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  buttonText,
+  onAction,
+}) {
   return (
     <div className="dp-empty-state">
       <div className="dp-empty-icon">{Icon && <Icon size={27} />}</div>
@@ -87,22 +81,34 @@ export function EmptyState({ icon: Icon, title, description, buttonText, onActio
   );
 }
 
-export function Panel({ children, className = '' }) {
+export function Panel({ children, className = "" }) {
   return <section className={`dp-panel ${className}`}>{children}</section>;
 }
 
-export function SearchInput({ placeholder = 'Search...', value, onChange }) {
+export function SearchInput({ placeholder = "Search...", value, onChange }) {
   return (
     <label className="dp-search-input">
       <Search size={16} aria-hidden="true" />
-      <input type="search" placeholder={placeholder} value={value} onChange={onChange} />
+      <input
+        type="search"
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+      />
     </label>
   );
 }
 
 // Portal places the popup on <body>, ABOVE the dashboard header, sidebar,
 // blur layers, and overflow containers. React context still works normally.
-export function Modal({ title, description, onClose, children, footer, error }) {
+export function Modal({
+  title,
+  description,
+  onClose,
+  children,
+  footer,
+  error,
+}) {
   const titleId = useId();
   const overlayRef = useRef(null);
   const closeRef = useRef(null);
@@ -116,30 +122,30 @@ export function Modal({ title, description, onClose, children, footer, error }) 
       overflowBeforeModals = document.body.style.overflow;
     }
     mountedModalCount += 1;
-    document.body.style.overflow = 'hidden';
+    document.body.style.overflow = "hidden";
 
     closeRef.current?.focus();
 
     function isTopmost() {
-      const overlays = document.querySelectorAll('.bb-dashboard-modal-portal');
+      const overlays = document.querySelectorAll(".bb-dashboard-modal-portal");
       return overlays[overlays.length - 1] === overlayRef.current;
     }
 
     function handleKeyDown(event) {
       if (!isTopmost()) return;
 
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current?.();
         return;
       }
 
-      if (event.key !== 'Tab') return;
+      if (event.key !== "Tab") return;
 
       const focusable = Array.from(
         overlayRef.current?.querySelectorAll(
-          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-        ) || []
+          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ) || [],
       ).filter((node) => node.getClientRects().length > 0);
 
       if (!focusable.length) return;
@@ -155,10 +161,10 @@ export function Modal({ title, description, onClose, children, footer, error }) 
       }
     }
 
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener("keydown", handleKeyDown);
       mountedModalCount = Math.max(0, mountedModalCount - 1);
       if (mountedModalCount === 0) {
         document.body.style.overflow = overflowBeforeModals;
@@ -213,13 +219,15 @@ export function Modal({ title, description, onClose, children, footer, error }) 
         {footer && <footer className="dp-modal-footer">{footer}</footer>}
       </section>
     </div>,
-    document.body
+    document.body,
   );
 }
 
-export function FormField({ label, hint, error, children, className = '' }) {
+export function FormField({ label, hint, error, children, className = "" }) {
   return (
-    <label className={`dp-form-field ${className} ${error ? 'dp-form-field-invalid' : ''}`}>
+    <label
+      className={`dp-form-field ${className} ${error ? "dp-form-field-invalid" : ""}`}
+    >
       <span>{label}</span>
       {children}
       {error ? (
@@ -238,7 +246,11 @@ export function FieldInput(props) {
 }
 
 export function FieldSelect({ children, ...props }) {
-  return <select className="dp-field-control" {...props}>{children}</select>;
+  return (
+    <select className="dp-field-control" {...props}>
+      {children}
+    </select>
+  );
 }
 
 export function FieldTextarea(props) {
@@ -257,21 +269,27 @@ export function PrimaryButton({ children, ...props }) {
 // Keep compatibility with all legacy pages and global toast provider.
 export function useNotice() {
   const toast = useOptionalDashboardToast();
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState("");
 
-  const showNotice = useCallback((message, type) => {
-    const text = String(message?.message || message || '').trim();
-    if (!text) return;
-    if (toast) toast.auto(text, type);
-    else setNotice(text);
-  }, [toast]);
-
-  const Notice = toast || !notice ? null : (
-    <div className="dp-inline-notice" role="status">
-      {notice}
-      <button type="button" onClick={() => setNotice('')}>Dismiss</button>
-    </div>
+  const showNotice = useCallback(
+    (message, type) => {
+      const text = String(message?.message || message || "").trim();
+      if (!text) return;
+      if (toast) toast.auto(text, type);
+      else setNotice(text);
+    },
+    [toast],
   );
+
+  const Notice =
+    toast || !notice ? null : (
+      <div className="dp-inline-notice" role="status">
+        {notice}
+        <button type="button" onClick={() => setNotice("")}>
+          Dismiss
+        </button>
+      </div>
+    );
 
   return { showNotice, Notice };
 }

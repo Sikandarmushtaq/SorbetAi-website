@@ -18,7 +18,7 @@ export function unwrapCommerceRecord(data, kind) {
   if (!value || !recordId(value, kind)) {
     throw new DashboardApiError(
       "Record details were not returned.",
-      "INVALID_RECORD"
+      "INVALID_RECORD",
     );
   }
 
@@ -35,7 +35,7 @@ export function versionOf(record) {
   if (!Number.isInteger(version) || version < 0) {
     throw new DashboardApiError(
       "Record version is missing or invalid. Refresh before updating.",
-      "VERSION_MISSING"
+      "VERSION_MISSING",
     );
   }
 
@@ -47,15 +47,12 @@ export function versionOf(record) {
    ========================================== */
 
 export function newRequestKey() {
-  const browserCrypto =
-    typeof window !== "undefined"
-      ? window.crypto
-      : null;
+  const browserCrypto = typeof window !== "undefined" ? window.crypto : null;
 
   if (!browserCrypto) {
     throw new DashboardApiError(
       "Secure request key generation is unavailable.",
-      "CRYPTO_UNAVAILABLE"
+      "CRYPTO_UNAVAILABLE",
     );
   }
 
@@ -67,12 +64,10 @@ export function newRequestKey() {
 
   // Compatibility fallback using secure random bytes
 
-  if (
-    typeof browserCrypto.getRandomValues !== "function"
-  ) {
+  if (typeof browserCrypto.getRandomValues !== "function") {
     throw new DashboardApiError(
       "Your browser does not support secure request keys.",
-      "CRYPTO_UNAVAILABLE"
+      "CRYPTO_UNAVAILABLE",
     );
   }
 
@@ -88,9 +83,8 @@ export function newRequestKey() {
 
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
 
-  const hex = Array.from(
-    bytes,
-    (byte) => byte.toString(16).padStart(2, "0")
+  const hex = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
   ).join("");
 
   return [
@@ -107,13 +101,10 @@ export function newRequestKey() {
    ========================================== */
 
 export function downloadServerCsv(csv, filename) {
-  if (
-    typeof csv !== "string" &&
-    !(csv instanceof Blob)
-  ) {
+  if (typeof csv !== "string" && !(csv instanceof Blob)) {
     throw new DashboardApiError(
       "The server did not return a valid CSV file.",
-      "CSV_INVALID"
+      "CSV_INVALID",
     );
   }
 
@@ -161,10 +152,7 @@ function getCatalogueItems(response) {
     response?.results;
 
   if (!Array.isArray(items)) {
-    throw new DashboardApiError(
-      "Invalid catalogue response.",
-      "INVALID_LIST"
-    );
+    throw new DashboardApiError("Invalid catalogue response.", "INVALID_LIST");
   }
 
   return items;
@@ -188,7 +176,7 @@ export async function loadCatalogue(api, query = {}) {
   if (!api || typeof api.request !== "function") {
     throw new DashboardApiError(
       "The catalogue API is unavailable.",
-      "INVALID_API"
+      "INVALID_API",
     );
   }
 
@@ -205,7 +193,7 @@ export async function loadCatalogue(api, query = {}) {
     if (page > maxPages) {
       throw new DashboardApiError(
         "The catalogue exceeded the pagination safety limit.",
-        "PAGINATION_LIMIT"
+        "PAGINATION_LIMIT",
       );
     }
 
@@ -224,35 +212,25 @@ export async function loadCatalogue(api, query = {}) {
     const reportedPageSize = response?.page_size;
 
     const effectivePageSize =
-      Number.isInteger(reportedPageSize) &&
-      reportedPageSize > 0
+      Number.isInteger(reportedPageSize) && reportedPageSize > 0
         ? reportedPageSize
         : pageSize;
 
     /* Validate backend pagination metadata */
 
-    if (
-      total != null &&
-      (!Number.isInteger(total) || total < 0)
-    ) {
-      throw new DashboardApiError(
-        "Invalid catalogue total.",
-        "INVALID_LIST"
-      );
+    if (total != null && (!Number.isInteger(total) || total < 0)) {
+      throw new DashboardApiError("Invalid catalogue total.", "INVALID_LIST");
     }
 
     /* Validate and collect records */
 
     for (const item of items) {
-      const id =
-        item?.id ??
-        item?.product_id ??
-        item?.service_id;
+      const id = item?.id ?? item?.product_id ?? item?.service_id;
 
       if (!id) {
         throw new DashboardApiError(
           "A catalogue record is missing its ID.",
-          "INVALID_RECORD"
+          "INVALID_RECORD",
         );
       }
 
@@ -261,7 +239,7 @@ export async function loadCatalogue(api, query = {}) {
       if (seen.has(normalizedId)) {
         throw new DashboardApiError(
           "Catalogue changed while loading. Refresh and retry.",
-          "INVALID_LIST"
+          "INVALID_LIST",
         );
       }
 
@@ -278,7 +256,7 @@ export async function loadCatalogue(api, query = {}) {
       } else if (items.length === 0) {
         throw new DashboardApiError(
           "Incomplete catalogue response. Refresh and retry.",
-          "INVALID_LIST"
+          "INVALID_LIST",
         );
       }
     } else {

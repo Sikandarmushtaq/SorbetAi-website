@@ -1,22 +1,15 @@
-import { createResourceApi } from '../apiClient';
+import { createResourceApi } from "../apiClient";
 
-const resource = createResourceApi('orders');
+const resource = createResourceApi("orders");
 
 function request(options = {}) {
-  const method = (
-    options.method || 'GET'
-  ).toUpperCase();
+  const method = (options.method || "GET").toUpperCase();
 
   const expectedStatus =
     options.expectedStatus ??
-    (
-      method === 'POST' &&
-      !['import', 'send-receipt'].includes(
-        options.action
-      )
-        ? 201
-        : 200
-    );
+    (method === "POST" && !["import", "send-receipt"].includes(options.action)
+      ? 201
+      : 200);
 
   return resource.request({
     ...options,
@@ -41,7 +34,7 @@ export const ordersApi = {
     signal,
   } = {}) =>
     request({
-      method: 'GET',
+      method: "GET",
 
       query: {
         search: search?.trim() || undefined,
@@ -57,28 +50,28 @@ export const ordersApi = {
 
   get: (id, signal) =>
     request({
-      method: 'GET',
+      method: "GET",
       id,
       signal,
     }),
 
   create: (body) =>
     request({
-      method: 'POST',
+      method: "POST",
       body,
     }),
 
   update: (id, body) =>
     request({
-      method: 'PATCH',
+      method: "PATCH",
       id,
       body,
     }),
 
   exportCsv: (filters = {}) =>
     request({
-      method: 'GET',
-      action: 'export',
+      method: "GET",
+      action: "export",
       csv: true,
 
       query: {
@@ -92,13 +85,13 @@ export const ordersApi = {
 
   sendReceipt: (id) => {
     if (!id) {
-      throw new Error('Order ID is required.');
+      throw new Error("Order ID is required.");
     }
 
     return request({
-      method: 'POST',
+      method: "POST",
       id,
-      action: 'send-receipt',
+      action: "send-receipt",
       expectedStatus: 200,
     });
   },

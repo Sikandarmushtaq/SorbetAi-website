@@ -1,14 +1,6 @@
+import { useRef, useState } from "react";
 
-import {
-  useRef,
-  useState,
-} from "react";
-
-import {
-  NavLink,
-  useNavigate,
-  useLocation,
-} from "react-router-dom";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
 
 import {
   MessageSquare,
@@ -19,32 +11,33 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-import { AdminAvatar, useAdminIdentity } from "../../Pages/admin/AdminBusinessPages";
 import {
-  adminNavGroups,
-} from "./adminNavigation";
+  AdminAvatar,
+  useAdminIdentity,
+} from "../../Pages/admin/AdminBusinessPages";
+import { adminNavGroups } from "./adminNavigation";
 
-export default function AdminSidebar({
-  mobileOpen,
-  onClose,
-}) {
-  const [isPinned, setPinned] =
-    useState(true);
+export default function AdminSidebar({ mobileOpen, onClose }) {
+  const [isPinned, setPinned] = useState(true);
 
-  const [isHovered, setHovered] =
-    useState(false);
+  const [isHovered, setHovered] = useState(false);
 
-  const ignoreHoverUntilLeave =
-    useRef(false);
+  const ignoreHoverUntilLeave = useRef(false);
 
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { user } = useAdminIdentity();
   const [groups, setGroups] = useState({ "Bellbee Business AI": true });
-  const isOpen = group => groups[group.title] ?? (group.items.some(item => pathname === `/admin/${item.id}` || pathname.startsWith(`/admin/${item.id}/`)) || group.title === "Account");
+  const isOpen = (group) =>
+    groups[group.title] ??
+    (group.items.some(
+      (item) =>
+        pathname === `/admin/${item.id}` ||
+        pathname.startsWith(`/admin/${item.id}/`),
+    ) ||
+      group.title === "Account");
 
-  const expanded =
-    mobileOpen || isPinned || isHovered;
+  const expanded = mobileOpen || isPinned || isHovered;
 
   const navigateClose = () => {
     setHovered(false);
@@ -53,14 +46,12 @@ export default function AdminSidebar({
 
   function togglePin() {
     if (isPinned) {
-      ignoreHoverUntilLeave.current =
-        true;
+      ignoreHoverUntilLeave.current = true;
 
       setHovered(false);
       setPinned(false);
     } else {
-      ignoreHoverUntilLeave.current =
-        false;
+      ignoreHoverUntilLeave.current = false;
 
       setHovered(false);
       setPinned(true);
@@ -71,24 +62,15 @@ export default function AdminSidebar({
     <aside
       className={`db-sidebar bb-admin-sidebar ${
         expanded ? "is-expanded" : ""
-      } ${
-        isPinned ? "is-pinned" : ""
-      } ${
-        mobileOpen ? "mobile-open" : ""
-      }`}
+      } ${isPinned ? "is-pinned" : ""} ${mobileOpen ? "mobile-open" : ""}`}
       aria-label="Platform admin navigation"
       onMouseEnter={() => {
-        if (
-          !mobileOpen &&
-          !isPinned &&
-          !ignoreHoverUntilLeave.current
-        ) {
+        if (!mobileOpen && !isPinned && !ignoreHoverUntilLeave.current) {
           setHovered(true);
         }
       }}
       onMouseLeave={() => {
-        ignoreHoverUntilLeave.current =
-          false;
+        ignoreHoverUntilLeave.current = false;
 
         setHovered(false);
       }}
@@ -109,10 +91,7 @@ export default function AdminSidebar({
 
           <span className="db-brand-name">
             Bellbee
-
-            <small className="bb-admin-brand-tag">
-              PLATFORM ADMIN
-            </small>
+            <small className="bb-admin-brand-tag">PLATFORM ADMIN</small>
           </span>
         </button>
 
@@ -128,110 +107,96 @@ export default function AdminSidebar({
         ) : expanded ? (
           <button
             type="button"
-            className={`db-pin-button ${
-              isPinned ? "active" : ""
-            }`}
+            className={`db-pin-button ${isPinned ? "active" : ""}`}
             onClick={togglePin}
             title={
-              isPinned
-                ? "Collapse navigation"
-                : "Keep navigation expanded"
+              isPinned ? "Collapse navigation" : "Keep navigation expanded"
             }
-            aria-label={
-              isPinned
-                ? "Collapse sidebar"
-                : "Pin sidebar"
-            }
+            aria-label={isPinned ? "Collapse sidebar" : "Pin sidebar"}
             aria-pressed={isPinned}
           >
-            {isPinned ? (
-              <PinOff size={16} />
-            ) : (
-              <Pin size={16} />
-            )}
+            {isPinned ? <PinOff size={16} /> : <Pin size={16} />}
           </button>
         ) : null}
       </div>
 
-      <nav
-        className="db-sidebar-nav"
-        aria-label="Admin modules"
-      >
+      <nav className="db-sidebar-nav" aria-label="Admin modules">
         <NavLink
           to="/admin"
           end
           onClick={navigateClose}
-          title={
-            !expanded
-              ? "Dashboard"
-              : undefined
-          }
+          title={!expanded ? "Dashboard" : undefined}
           className={({ isActive }) =>
-            `db-nav-item db-dashboard-link ${
-              isActive ? "active" : ""
-            }`
+            `db-nav-item db-dashboard-link ${isActive ? "active" : ""}`
           }
         >
           <span className="db-nav-icon">
             <LayoutDashboard size={18} />
           </span>
 
-          <span className="db-nav-label">
-            Dashboard
-          </span>
+          <span className="db-nav-label">Dashboard</span>
         </NavLink>
 
         {adminNavGroups.map((group) => (
-          <div
-            className="db-nav-group"
-            key={group.title}
-          >
-            <button type="button" className="bb-own-group-toggle" aria-expanded={isOpen(group)} onClick={() => setGroups(old => ({ ...old, [group.title]: !isOpen(group) }))}>
-              {group.title}<ChevronDown size={14} style={{ transform: isOpen(group) ? "rotate(180deg)" : undefined }} />
+          <div className="db-nav-group" key={group.title}>
+            <button
+              type="button"
+              className="bb-own-group-toggle"
+              aria-expanded={isOpen(group)}
+              onClick={() =>
+                setGroups((old) => ({ ...old, [group.title]: !isOpen(group) }))
+              }
+            >
+              {group.title}
+              <ChevronDown
+                size={14}
+                style={{
+                  transform: isOpen(group) ? "rotate(180deg)" : undefined,
+                }}
+              />
             </button>
 
-            {(!expanded || isOpen(group)) && group.items.map(
-              ({
-                id,
-                label,
-                icon: Icon,
-              }) => (
+            {(!expanded || isOpen(group)) &&
+              group.items.map(({ id, label, icon: Icon }) => (
                 <NavLink
                   key={id}
                   to={`/admin/${id}`}
                   onClick={navigateClose}
-                  title={
-                    !expanded
-                      ? label
-                      : undefined
-                  }
+                  title={!expanded ? label : undefined}
                   className={({ isActive }) =>
-                    `db-nav-item ${
-                      isActive
-                        ? "active"
-                        : ""
-                    }`
+                    `db-nav-item ${isActive ? "active" : ""}`
                   }
                 >
                   <span className="db-nav-icon">
                     <Icon size={18} />
                   </span>
 
-                  <span className="db-nav-label">
-                    {label}
-                  </span>
+                  <span className="db-nav-label">{label}</span>
                 </NavLink>
-              )
-            )}
+              ))}
           </div>
         ))}
       </nav>
 
       <div className="db-sidebar-bottom">
         <div className="bb-admin-sidebar-bottom-inner">
-          <NavLink to="/admin/profile" onClick={navigateClose} className="bb-own-sidebar-profile" title="My Profile">
+          <NavLink
+            to="/admin/profile"
+            onClick={navigateClose}
+            className="bb-own-sidebar-profile"
+            title="My Profile"
+          >
             <AdminAvatar user={user} />
-            {expanded && <span>{[user?.first_name,user?.last_name].filter(Boolean).join(" ") || user?.full_name || user?.name || "My Profile"}</span>}
+            {expanded && (
+              <span>
+                {[user?.first_name, user?.last_name]
+                  .filter(Boolean)
+                  .join(" ") ||
+                  user?.full_name ||
+                  user?.name ||
+                  "My Profile"}
+              </span>
+            )}
           </NavLink>
         </div>
       </div>

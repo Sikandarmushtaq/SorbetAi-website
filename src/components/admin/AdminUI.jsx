@@ -1,39 +1,19 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { AlertCircle, RefreshCw, DatabaseZap } from "lucide-react";
 
-import {
-  AlertCircle,
-  RefreshCw,
-  DatabaseZap,
-} from "lucide-react";
-
-import {
-  adminApi,
-  normalizeRows,
-} from "../../services/admin/adminApi";
+import { adminApi, normalizeRows } from "../../services/admin/adminApi";
 
 import {
   getAdminPreviewData,
   isAdminPreviewEnabled,
 } from "../../services/admin/adminPreviewData";
 
-import {
-  useAdminToast,
-} from "./AdminToastProvider";
+import { useAdminToast } from "./AdminToastProvider";
 
 export function useAdminResource(
   key,
-  {
-    id,
-    query,
-    list = true,
-    enabled = true,
-  } = {}
+  { id, query, list = true, enabled = true } = {},
 ) {
   const toast = useAdminToast();
 
@@ -71,10 +51,7 @@ export function useAdminResource(
 
     // Demo mode never calls the backend.
     if (isAdminPreviewEnabled) {
-      const previewData = getAdminPreviewData(
-        key,
-        { id, list }
-      );
+      const previewData = getAdminPreviewData(key, { id, list });
 
       setState({
         loading: false,
@@ -85,7 +62,7 @@ export function useAdminResource(
       if (refreshed) {
         toast.preview(
           "Preview refreshed",
-          "Sample data was reloaded. Nothing was saved to the server."
+          "Sample data was reloaded. Nothing was saved to the server.",
         );
       }
 
@@ -101,9 +78,7 @@ export function useAdminResource(
     const params = JSON.parse(queryKey);
 
     try {
-      const request = list
-        ? adminApi.list(key, params)
-        : adminApi.get(key, id);
+      const request = list ? adminApi.list(key, params) : adminApi.get(key, id);
 
       Promise.resolve(request)
         .then((data) => {
@@ -118,16 +93,14 @@ export function useAdminResource(
           if (refreshed) {
             toast.success(
               "Data refreshed",
-              "Latest platform records loaded successfully."
+              "Latest platform records loaded successfully.",
             );
           }
         })
         .catch((error) => {
           if (!active) return;
 
-          const message =
-            error?.message ||
-            "Unable to load data.";
+          const message = error?.message || "Unable to load data.";
 
           setState({
             loading: false,
@@ -136,16 +109,11 @@ export function useAdminResource(
           });
 
           if (refreshed) {
-            toast.error(
-              "Refresh failed",
-              message
-            );
+            toast.error("Refresh failed", message);
           }
         });
     } catch (error) {
-      const message =
-        error?.message ||
-        "Unable to load data.";
+      const message = error?.message || "Unable to load data.";
 
       if (active) {
         setState({
@@ -163,15 +131,7 @@ export function useAdminResource(
     return () => {
       active = false;
     };
-  }, [
-    key,
-    id,
-    list,
-    queryKey,
-    revision,
-    enabled,
-    toast,
-  ]);
+  }, [key, id, list, queryKey, revision, enabled, toast]);
 
   return {
     ...state,
@@ -189,47 +149,33 @@ export function AdminPageHeader({
   return (
     <div className="dp-page-header bb-admin-page-header">
       <div className="dp-page-heading-copy">
-        <p className="dp-eyebrow">
-          {eyebrow}
-        </p>
+        <p className="dp-eyebrow">{eyebrow}</p>
 
         <h1>{title}</h1>
 
-        <p className="dp-page-description">
-          {description}
-        </p>
+        <p className="dp-page-description">{description}</p>
       </div>
 
-      {children && (
-        <div className="dp-header-actions">
-          {children}
-        </div>
-      )}
+      {children && <div className="dp-header-actions">{children}</div>}
     </div>
   );
 }
 
 export function AdminStatus({ value }) {
   if (!value) {
-    return (
-      <span className="bb-admin-pill">
-        Not reported
-      </span>
-    );
+    return <span className="bb-admin-pill">Not reported</span>;
   }
 
-  const safe = String(value).trim().toLowerCase().replace(/_/g, ' ');
+  const safe = String(value).trim().toLowerCase().replace(/_/g, " ");
 
   const tone =
     /\b(active|verified|paid|connected|completed|success|resolved|healthy|open)\b/.test(
-      safe
+      safe,
     )
       ? "good"
       : /pending|trial|new|draft|review/.test(safe)
         ? "warn"
-        : /failed|rejected|blocked|cancelled|suspended|overdue|error/.test(
-              safe
-            )
+        : /failed|rejected|blocked|cancelled|suspended|overdue|error/.test(safe)
           ? "bad"
           : "";
 
@@ -246,19 +192,12 @@ export function AdminFeedback({
   empty,
   onRetry,
   emptyTitle = "No records available",
-  emptyDescription =
-    "No data was returned by the configured endpoint.",
+  emptyDescription = "No data was returned by the configured endpoint.",
 }) {
   if (loading) {
     return (
-      <div
-        className="bb-admin-feedback"
-        role="status"
-      >
-        <RefreshCw
-          className="bb-admin-spin"
-          size={23}
-        />
+      <div className="bb-admin-feedback" role="status">
+        <RefreshCw className="bb-admin-spin" size={23} />
 
         <strong>Loading platform data…</strong>
       </div>
@@ -267,15 +206,10 @@ export function AdminFeedback({
 
   if (error) {
     return (
-      <div
-        className="bb-admin-feedback"
-        role="alert"
-      >
+      <div className="bb-admin-feedback" role="alert">
         <AlertCircle size={25} />
 
-        <strong>
-          Unable to display records
-        </strong>
+        <strong>Unable to display records</strong>
 
         <p>{error}</p>
 
@@ -351,20 +285,14 @@ export function getName(record) {
   return (
     record?.full_name ||
     record?.name ||
-    [record?.first_name, record?.last_name]
-      .filter(Boolean)
-      .join(" ") ||
+    [record?.first_name, record?.last_name].filter(Boolean).join(" ") ||
     record?.email ||
     "Unnamed"
   );
 }
 
 export function valueOrDash(value) {
-  if (
-    value === undefined ||
-    value === null ||
-    value === ""
-  ) {
+  if (value === undefined || value === null || value === "") {
     return "—";
   }
 
@@ -379,15 +307,8 @@ export function valueOrDash(value) {
   return String(value);
 }
 
-export function formatMinorMoney(
-  amountMinor,
-  currency = "USD"
-) {
-  if (
-    amountMinor === undefined ||
-    amountMinor === null ||
-    amountMinor === ""
-  ) {
+export function formatMinorMoney(amountMinor, currency = "USD") {
+  if (amountMinor === undefined || amountMinor === null || amountMinor === "") {
     return "—";
   }
 
@@ -418,16 +339,11 @@ export function InfoItem({ label, value }) {
 }
 
 export function normalizeCounter(value) {
-  if (
-    value === undefined ||
-    value === null
-  ) {
+  if (value === undefined || value === null) {
     return "—";
   }
 
   const n = Number(value);
 
-  return Number.isFinite(n)
-    ? new Intl.NumberFormat().format(n)
-    : String(value);
+  return Number.isFinite(n) ? new Intl.NumberFormat().format(n) : String(value);
 }

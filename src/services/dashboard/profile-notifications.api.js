@@ -1,47 +1,41 @@
-import { apiRequest } from '../apiClient';
-import { requiredApiPath } from '../apiConfig';
+import { apiRequest } from "../apiClient";
+import { requiredApiPath } from "../apiConfig";
 
 const base = () =>
   requiredApiPath(
     process.env.REACT_APP_API_PROFILE_NOTIFICATIONS_PATH,
-    'REACT_APP_API_PROFILE_NOTIFICATIONS_PATH'
+    "REACT_APP_API_PROFILE_NOTIFICATIONS_PATH",
   );
 
 export const profileNotificationsApi = {
   isConfigured: () =>
-    Boolean(
-      process.env.REACT_APP_API_PROFILE_NOTIFICATIONS_PATH
-    ),
+    Boolean(process.env.REACT_APP_API_PROFILE_NOTIFICATIONS_PATH),
 
   getSettings: () =>
     apiRequest(base(), {
-      method: 'GET',
+      method: "GET",
       requireSuccess: true,
     }),
 
-  saveSettings: settings => {
+  saveSettings: (settings) => {
     if (
       !Array.isArray(settings) ||
       settings.length < 1 ||
       settings.length > 14
     ) {
-      throw new Error(
-        'Select between 1 and 14 notification settings.'
-      );
+      throw new Error("Select between 1 and 14 notification settings.");
     }
 
     const unique = new Set();
 
-    const payload = settings.map(item => {
+    const payload = settings.map((item) => {
       if (
-        typeof item.type !== 'string' ||
-        typeof item.in_app !== 'boolean' ||
-        typeof item.email !== 'boolean' ||
+        typeof item.type !== "string" ||
+        typeof item.in_app !== "boolean" ||
+        typeof item.email !== "boolean" ||
         unique.has(item.type)
       ) {
-        throw new Error(
-          'Invalid notification settings.'
-        );
+        throw new Error("Invalid notification settings.");
       }
 
       unique.add(item.type);
@@ -54,7 +48,7 @@ export const profileNotificationsApi = {
     });
 
     return apiRequest(base(), {
-      method: 'PATCH',
+      method: "PATCH",
       body: {
         settings: payload,
       },

@@ -1,8 +1,9 @@
-import axios from 'axios';
+import axios from "axios";
 
-const API_BASE_URL = (
-  process.env.REACT_APP_CHATBOT_API_URL || ''
-).replace(/\/$/, '');
+const API_BASE_URL = (process.env.REACT_APP_CHATBOT_API_URL || "").replace(
+  /\/$/,
+  "",
+);
 
 const API_ENDPOINTS = {
   start: process.env.REACT_APP_CHATBOT_START_PATH,
@@ -10,7 +11,12 @@ const API_ENDPOINTS = {
   end: process.env.REACT_APP_CHATBOT_END_PATH,
 };
 
-export const isChatbotApiConfigured = Boolean(API_BASE_URL && Object.values(API_ENDPOINTS).every(path => typeof path === 'string' && /^\/(?!\/)/.test(path)));
+export const isChatbotApiConfigured = Boolean(
+  API_BASE_URL &&
+  Object.values(API_ENDPOINTS).every(
+    (path) => typeof path === "string" && /^\/(?!\/)/.test(path),
+  ),
+);
 
 // Handles all chatbot HTTP requests.
 const chatbotHttp = axios.create({ baseURL: API_BASE_URL });
@@ -18,12 +24,15 @@ const chatbotHttp = axios.create({ baseURL: API_BASE_URL });
 async function apiRequest(endpoint, body) {
   try {
     const response = await chatbotHttp.post(endpoint, body, {
-      headers: body instanceof FormData ? {} : { 'Content-Type': 'application/json' },
+      headers:
+        body instanceof FormData ? {} : { "Content-Type": "application/json" },
     });
     return response.data || {};
   } catch (error) {
     const payload = error?.response?.data;
-    throw new Error(payload?.message || error?.message || 'Unable to contact the chatbot.');
+    throw new Error(
+      payload?.message || error?.message || "Unable to contact the chatbot.",
+    );
   }
 }
 
@@ -42,9 +51,9 @@ export async function sendMessage(conversationId, message, attachment) {
 
   if (attachment) {
     body = new FormData();
-    body.append('conversationId', conversationId);
-    body.append('message', message);
-    body.append('attachment', attachment);
+    body.append("conversationId", conversationId);
+    body.append("message", message);
+    body.append("attachment", attachment);
   } else {
     body = {
       conversationId,

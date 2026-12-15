@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios from "axios";
 
 import {
   API_BASE_URL,
@@ -6,7 +6,7 @@ import {
   AUTH_PATHS,
   CURRENT_WORKSPACE_PATH,
   PUBLIC_AUTH_PATHS,
-} from './apiConfig';
+} from "./apiConfig";
 
 // ngrok free endpoints may return a browser warning instead of JSON.
 // This header is added only for ngrok hosts, not for other production origins.
@@ -14,26 +14,24 @@ const IS_NGROK_BACKEND = (() => {
   try {
     const host = new URL(API_ORIGIN).hostname.toLowerCase();
 
-    return [
-      '.ngrok-free.app',
-      '.ngrok.app',
-      '.ngrok.io',
-    ].some((suffix) => host.endsWith(suffix));
+    return [".ngrok-free.app", ".ngrok.app", ".ngrok.io"].some((suffix) =>
+      host.endsWith(suffix),
+    );
   } catch {
     return false;
   }
 })();
 
 const ACCESS_TOKEN_KEYS = [
-  'bellbee_access_token',
-  'access_token',
-  'accessToken',
+  "bellbee_access_token",
+  "access_token",
+  "accessToken",
 ];
 
 const REFRESH_TOKEN_KEYS = [
-  'bellbee_refresh_token',
-  'refresh_token',
-  'refreshToken',
+  "bellbee_refresh_token",
+  "refresh_token",
+  "refreshToken",
 ];
 
 /* ==========================================
@@ -94,14 +92,14 @@ const RESOURCE_PATHS = {
 export class DashboardApiError extends Error {
   constructor(
     message,
-    code = 'DASHBOARD_API_ERROR',
+    code = "DASHBOARD_API_ERROR",
     status = 0,
-    endpoint = '',
-    errors = null
+    endpoint = "",
+    errors = null,
   ) {
     super(message);
 
-    this.name = 'DashboardApiError';
+    this.name = "DashboardApiError";
     this.code = code;
     this.status = status;
     this.endpoint = endpoint;
@@ -129,20 +127,15 @@ let refreshPromise = null;
    ========================================== */
 
 function getStorage() {
-  return typeof window !== 'undefined'
-    ? window.localStorage
-    : null;
+  return typeof window !== "undefined" ? window.localStorage : null;
 }
 
-export function getStoredToken(type = 'access') {
+export function getStoredToken(type = "access") {
   const storage = getStorage();
 
-  if (!storage) return '';
+  if (!storage) return "";
 
-  const keys =
-    type === 'refresh'
-      ? REFRESH_TOKEN_KEYS
-      : ACCESS_TOKEN_KEYS;
+  const keys = type === "refresh" ? REFRESH_TOKEN_KEYS : ACCESS_TOKEN_KEYS;
 
   for (const key of keys) {
     const value = storage.getItem(key);
@@ -150,69 +143,58 @@ export function getStoredToken(type = 'access') {
     if (value) return value;
   }
 
-  return '';
+  return "";
 }
 
-export function storeSessionTokens(
-  tokens,
-  { rotated = false } = {}
-) {
+export function storeSessionTokens(tokens, { rotated = false } = {}) {
   const storage = getStorage();
 
   if (!storage) {
     throw new DashboardApiError(
-      'Browser storage is unavailable.',
-      'STORAGE_UNAVAILABLE'
+      "Browser storage is unavailable.",
+      "STORAGE_UNAVAILABLE",
     );
   }
 
   if (!tokens?.access_token || !tokens?.refresh_token) {
     throw new DashboardApiError(
-      'The authentication response did not include both tokens.',
-      'TOKENS_MISSING'
+      "The authentication response did not include both tokens.",
+      "TOKENS_MISSING",
     );
   }
 
-  storage.setItem(
-    'bellbee_access_token',
-    tokens.access_token
-  );
+  storage.setItem("bellbee_access_token", tokens.access_token);
 
-  storage.setItem(
-    'bellbee_refresh_token',
-    tokens.refresh_token
-  );
+  storage.setItem("bellbee_refresh_token", tokens.refresh_token);
 
-  [
-    ...ACCESS_TOKEN_KEYS.slice(1),
-    ...REFRESH_TOKEN_KEYS.slice(1),
-  ].forEach((key) => storage.removeItem(key));
+  [...ACCESS_TOKEN_KEYS.slice(1), ...REFRESH_TOKEN_KEYS.slice(1)].forEach(
+    (key) => storage.removeItem(key),
+  );
 
   window.dispatchEvent(
-    new CustomEvent('bellbee:session-updated', {
+    new CustomEvent("bellbee:session-updated", {
       detail: { rotated },
-    })
+    }),
   );
 }
 
-export function clearStoredSession(reason = '') {
+export function clearStoredSession(reason = "") {
   const storage = getStorage();
 
   if (!storage) return;
 
-  [
-    ...ACCESS_TOKEN_KEYS,
-    ...REFRESH_TOKEN_KEYS,
-  ].forEach((key) => storage.removeItem(key));
+  [...ACCESS_TOKEN_KEYS, ...REFRESH_TOKEN_KEYS].forEach((key) =>
+    storage.removeItem(key),
+  );
 
-  storage.removeItem('bellbee_user');
-  storage.removeItem('bellbee_google_profile');
-  storage.removeItem('bellbee_pending_verification_email');
+  storage.removeItem("bellbee_user");
+  storage.removeItem("bellbee_google_profile");
+  storage.removeItem("bellbee_pending_verification_email");
 
   window.dispatchEvent(
-    new CustomEvent('bellbee:session-updated', {
+    new CustomEvent("bellbee:session-updated", {
       detail: { reason },
-    })
+    }),
   );
 }
 
@@ -230,10 +212,7 @@ export function isSessionStorageKey(key) {
 
 export function readJwtPayload(token) {
   try {
-    const encoded = token
-      .split('.')[1]
-      .replace(/-/g, '+')
-      .replace(/_/g, '/');
+    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
 
     return JSON.parse(atob(encoded));
   } catch {
@@ -244,13 +223,11 @@ export function readJwtPayload(token) {
 export function accessTokenExpiry(token) {
   const expiry = readJwtPayload(token)?.exp;
 
-  return Number.isFinite(expiry)
-    ? expiry * 1000
-    : null;
+  return Number.isFinite(expiry) ? expiry * 1000 : null;
 }
 
 export function hasAccessToken() {
-  return Boolean(getStoredToken('access'));
+  return Boolean(getStoredToken("access"));
 }
 
 /* ==========================================
@@ -259,9 +236,9 @@ export function hasAccessToken() {
 
 function isAccountRestrictionCode(code) {
   return [
-    'AUTH_403_INACTIVE',
-    'AUTH_403_SUSPENDED',
-    'AUTH_403_UNVERIFIED',
+    "AUTH_403_INACTIVE",
+    "AUTH_403_SUSPENDED",
+    "AUTH_403_UNVERIFIED",
   ].includes(code);
 }
 
@@ -276,15 +253,11 @@ function isPublicAuthEndpoint(path) {
 function readResponse(response) {
   const value = response.data;
 
-  if (
-    value === undefined ||
-    value === null ||
-    value === ''
-  ) {
+  if (value === undefined || value === null || value === "") {
     return {};
   }
 
-  if (typeof value !== 'string') {
+  if (typeof value !== "string") {
     return value;
   }
 
@@ -345,25 +318,17 @@ function logNetworkError(endpoint, method, error) {
    ========================================== */
 
 function unwrapResponse(payload, status, endpoint) {
-  if (
-    payload &&
-    typeof payload === 'object' &&
-    payload.success === false
-  ) {
+  if (payload && typeof payload === "object" && payload.success === false) {
     throw new DashboardApiError(
-      payload.message || 'The request could not be completed.',
-      payload.code || 'REQUEST_FAILED',
+      payload.message || "The request could not be completed.",
+      payload.code || "REQUEST_FAILED",
       status,
       endpoint,
-      payload?.errors
+      payload?.errors,
     );
   }
 
-  return (
-    payload &&
-    typeof payload === 'object' &&
-    'data' in payload
-  )
+  return payload && typeof payload === "object" && "data" in payload
     ? payload.data
     : payload;
 }
@@ -372,10 +337,8 @@ function unwrapResponse(payload, status, endpoint) {
    REFRESH TOKEN MANAGEMENT
    ========================================== */
 
-async function refreshSessionToken(
-  rejectedAccessToken = ''
-) {
-  const currentAccessToken = getStoredToken('access');
+async function refreshSessionToken(rejectedAccessToken = "") {
+  const currentAccessToken = getStoredToken("access");
 
   if (
     currentAccessToken &&
@@ -389,18 +352,18 @@ async function refreshSessionToken(
     return refreshPromise;
   }
 
-  const refreshToken = getStoredToken('refresh');
+  const refreshToken = getStoredToken("refresh");
 
   if (!refreshToken) {
-    return '';
+    return "";
   }
 
   const rotate = async () => {
     // Another tab may have rotated or cleared
     // the session while we waited.
 
-    if (getStoredToken('refresh') !== refreshToken) {
-      return getStoredToken('access');
+    if (getStoredToken("refresh") !== refreshToken) {
+      return getStoredToken("access");
     }
 
     const endpoint = AUTH_PATHS.refresh;
@@ -408,34 +371,29 @@ async function refreshSessionToken(
     const data = await performRequest(
       endpoint,
       {
-        method: 'POST',
+        method: "POST",
         body: {
           refresh_token: refreshToken,
         },
       },
-      '',
-      false
+      "",
+      false,
     ).catch((error) => {
       if (error.status !== 401) {
         throw error;
       }
 
-      if (getStoredToken('refresh') === refreshToken) {
+      if (getStoredToken("refresh") === refreshToken) {
         clearStoredSession(
-          error.code === 'REFRESH_TOKEN_INVALID'
-            ? error.code
-            : ''
+          error.code === "REFRESH_TOKEN_INVALID" ? error.code : "",
         );
       }
 
       return null;
     });
 
-    if (
-      !data ||
-      getStoredToken('refresh') !== refreshToken
-    ) {
-      return getStoredToken('access');
+    if (!data || getStoredToken("refresh") !== refreshToken) {
+      return getStoredToken("access");
     }
 
     storeSessionTokens(data, {
@@ -448,15 +406,10 @@ async function refreshSessionToken(
   // The backend treats reuse of a rotated token
   // as session revocation.
 
-  const locks =
-    typeof navigator !== 'undefined'
-      ? navigator.locks
-      : null;
+  const locks = typeof navigator !== "undefined" ? navigator.locks : null;
 
   refreshPromise = (
-    locks
-      ? locks.request('bellbee:refresh-session', rotate)
-      : rotate()
+    locks ? locks.request("bellbee:refresh-session", rotate) : rotate()
   ).finally(() => {
     refreshPromise = null;
   });
@@ -468,77 +421,47 @@ async function refreshSessionToken(
    CENTRAL AXIOS REQUEST HANDLER
    ========================================== */
 
-async function performRequest(
-  path,
-  options,
-  tokenOverride,
-  hasRetried
-) {
+async function performRequest(path, options, tokenOverride, hasRetried) {
   if (
-    typeof path !== 'string' ||
+    typeof path !== "string" ||
     !/^\/(?!\/)/.test(path) ||
-    path.includes('\\')
+    path.includes("\\")
   ) {
-    throw new DashboardApiError(
-      'Invalid API endpoint.',
-      'ENDPOINT_INVALID'
-    );
+    throw new DashboardApiError("Invalid API endpoint.", "ENDPOINT_INVALID");
   }
 
   const endpoint = path;
 
-  const method = String(
-    options.method || 'GET'
-  ).toUpperCase();
+  const method = String(options.method || "GET").toUpperCase();
 
-  const headers = new Headers(
-    options.headers || {}
-  );
+  const headers = new Headers(options.headers || {});
 
-  const usesCustomAuthorization =
-    headers.has('Authorization');
+  const usesCustomAuthorization = headers.has("Authorization");
 
   headers.set(
-    'Accept',
-    options.csv
-      ? 'text/csv, application/json'
-      : 'application/json'
+    "Accept",
+    options.csv ? "text/csv, application/json" : "application/json",
   );
 
   if (IS_NGROK_BACKEND) {
-    headers.set(
-      'ngrok-skip-browser-warning',
-      'true'
-    );
+    headers.set("ngrok-skip-browser-warning", "true");
   }
 
   const isFormData =
-    typeof FormData !== 'undefined' &&
-    options.body instanceof FormData;
+    typeof FormData !== "undefined" && options.body instanceof FormData;
 
-  if (
-    options.body !== undefined &&
-    !isFormData
-  ) {
-    headers.set(
-      'Content-Type',
-      'application/json'
-    );
+  if (options.body !== undefined && !isFormData) {
+    headers.set("Content-Type", "application/json");
   }
 
-  const token =
-    tokenOverride ||
-    getStoredToken('access');
+  const token = tokenOverride || getStoredToken("access");
 
   if (
     token &&
-    !headers.has('Authorization') &&
+    !headers.has("Authorization") &&
     !isPublicAuthEndpoint(endpoint)
   ) {
-    headers.set(
-      'Authorization',
-      `Bearer ${token}`
-    );
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   let response;
@@ -556,15 +479,11 @@ async function performRequest(
 
       method,
 
-      headers: Object.fromEntries(
-        headers.entries()
-      ),
+      headers: Object.fromEntries(headers.entries()),
 
       data: options.body,
 
-      transformResponse: [
-        (data) => data,
-      ],
+      transformResponse: [(data) => data],
     });
 
     payload = readResponse(response);
@@ -579,11 +498,10 @@ async function performRequest(
     // logNetworkError(endpoint, method, error);
 
     throw new DashboardApiError(
-      error?.message ||
-        'Unable to connect to the backend.',
-      'NETWORK_ERROR',
+      error?.message || "Unable to connect to the backend.",
+      "NETWORK_ERROR",
       0,
-      endpoint
+      endpoint,
     );
   }
 
@@ -591,17 +509,13 @@ async function performRequest(
      REAUTHENTICATION REQUIRED
      ========================================== */
 
-  if (
-    response.status === 401 &&
-    payload?.code === 'AUTH_401_REAUTH_REQUIRED'
-  ) {
+  if (response.status === 401 && payload?.code === "AUTH_401_REAUTH_REQUIRED") {
     throw new DashboardApiError(
-      payload.message ||
-        'Please sign in again before continuing.',
+      payload.message || "Please sign in again before continuing.",
       payload.code,
       401,
       endpoint,
-      payload.errors
+      payload.errors,
     );
   }
 
@@ -621,7 +535,7 @@ async function performRequest(
     !isPublicAuthEndpoint(endpoint) &&
     !usesCustomAuthorization &&
     token &&
-    getStoredToken('access') === token
+    getStoredToken("access") === token
   ) {
     clearStoredSession(payload.code);
   }
@@ -634,15 +548,12 @@ async function performRequest(
     response.status === 401 &&
     !isPublicAuthEndpoint(endpoint) &&
     [
-      'AUTH_401_SESSION_REVOKED',
-      'SESSION_REVOKED',
-      'AUTH_401_INVALID',
+      "AUTH_401_SESSION_REVOKED",
+      "SESSION_REVOKED",
+      "AUTH_401_INVALID",
     ].includes(payload?.code);
 
-  if (
-    revoked &&
-    !options.preserveSessionOnFailure
-  ) {
+  if (revoked && !options.preserveSessionOnFailure) {
     clearStoredSession();
   }
 
@@ -657,23 +568,13 @@ async function performRequest(
     !isPublicAuthEndpoint(endpoint) &&
     !usesCustomAuthorization
   ) {
-    const newAccessToken = hasRetried
-      ? ''
-      : await refreshSessionToken(token);
+    const newAccessToken = hasRetried ? "" : await refreshSessionToken(token);
 
     if (newAccessToken) {
-      return performRequest(
-        path,
-        options,
-        newAccessToken,
-        true
-      );
+      return performRequest(path, options, newAccessToken, true);
     }
 
-    if (
-      token &&
-      getStoredToken('access') === token
-    ) {
+    if (token && getStoredToken("access") === token) {
       clearStoredSession();
     }
   }
@@ -682,17 +583,13 @@ async function performRequest(
      HTTP ERROR HANDLING
      ========================================== */
 
-  if (
-    response.status < 200 ||
-    response.status >= 300
-  ) {
+  if (response.status < 200 || response.status >= 300) {
     throw new DashboardApiError(
-      payload?.message ||
-        `Request failed (${response.status}).`,
-      payload?.code || 'HTTP_ERROR',
+      payload?.message || `Request failed (${response.status}).`,
+      payload?.code || "HTTP_ERROR",
       response.status,
       endpoint,
-      payload?.errors
+      payload?.errors,
     );
   }
 
@@ -700,15 +597,12 @@ async function performRequest(
      EXPECTED STATUS VALIDATION
      ========================================== */
 
-  if (
-    options.expectedStatus &&
-    response.status !== options.expectedStatus
-  ) {
+  if (options.expectedStatus && response.status !== options.expectedStatus) {
     throw new DashboardApiError(
-      'The server did not confirm the expected response.',
-      'UNEXPECTED_RESPONSE',
+      "The server did not confirm the expected response.",
+      "UNEXPECTED_RESPONSE",
       response.status,
-      endpoint
+      endpoint,
     );
   }
 
@@ -717,24 +611,20 @@ async function performRequest(
      Products, Services and Orders
      ========================================== */
 
-  if (
-    options.csv &&
-    response.status >= 200 &&
-    response.status < 300
-  ) {
+  if (options.csv && response.status >= 200 && response.status < 300) {
     const contentType = String(
-      response.headers?.['content-type'] || ''
+      response.headers?.["content-type"] || "",
     ).toLowerCase();
 
     if (
-      !contentType.includes('text/csv') ||
-      typeof response.data !== 'string'
+      !contentType.includes("text/csv") ||
+      typeof response.data !== "string"
     ) {
       throw new DashboardApiError(
-        'The server did not return a CSV file.',
-        'CSV_INVALID',
+        "The server did not return a CSV file.",
+        "CSV_INVALID",
         response.status,
-        endpoint
+        endpoint,
       );
     }
 
@@ -745,46 +635,31 @@ async function performRequest(
      BACKEND SUCCESS CONFIRMATION
      ========================================== */
 
-  if (
-    options.requireSuccess &&
-    payload?.success !== true
-  ) {
+  if (options.requireSuccess && payload?.success !== true) {
     throw new DashboardApiError(
-      'The server did not confirm success.',
-      'SUCCESS_NOT_CONFIRMED',
+      "The server did not confirm success.",
+      "SUCCESS_NOT_CONFIRMED",
       response.status,
-      endpoint
+      endpoint,
     );
   }
 
-  return unwrapResponse(
-    payload,
-    response.status,
-    endpoint
-  );
+  return unwrapResponse(payload, response.status, endpoint);
 }
 
 /* ==========================================
    PUBLIC API REQUEST FUNCTION
    ========================================== */
 
-export async function apiRequest(
-  path,
-  options = {}
-) {
+export async function apiRequest(path, options = {}) {
   if (!path) {
     throw new DashboardApiError(
-      'An API endpoint is required.',
-      'ENDPOINT_REQUIRED'
+      "An API endpoint is required.",
+      "ENDPOINT_REQUIRED",
     );
   }
 
-  return performRequest(
-    path,
-    options,
-    '',
-    false
-  );
+  return performRequest(path, options, "", false);
 }
 
 /* ==========================================
@@ -806,60 +681,46 @@ export async function apiRequest(
 
 export async function apiStreamRequest(
   path,
-  {
-    body,
-    onProgress,
-    signal,
-  } = {}
+  { body, onProgress, signal } = {},
 ) {
   if (!path) {
     throw new DashboardApiError(
-      'An API endpoint is required.',
-      'ENDPOINT_REQUIRED'
+      "An API endpoint is required.",
+      "ENDPOINT_REQUIRED",
     );
   }
 
   if (
-    typeof path !== 'string' ||
+    typeof path !== "string" ||
     !/^\/(?!\/)/.test(path) ||
-    path.includes('\\')
+    path.includes("\\")
   ) {
-    throw new DashboardApiError(
-      'Invalid API endpoint.',
-      'ENDPOINT_INVALID'
-    );
+    throw new DashboardApiError("Invalid API endpoint.", "ENDPOINT_INVALID");
   }
 
   const endpoint = path;
 
-  const payload = JSON.stringify(
-    body || {}
-  );
+  const payload = JSON.stringify(body || {});
 
-  const requestOnce = async (
-    token,
-    retried = false
-  ) => {
+  const requestOnce = async (token, retried = false) => {
     let offset = 0;
-    let buffer = '';
+    let buffer = "";
     let terminal = null;
 
     /* Parse individual SSE events */
 
     const processEvent = (raw) => {
-      let eventName = 'message';
+      let eventName = "message";
 
       const dataLines = [];
 
       for (const line of raw.split(/\r?\n/)) {
-        if (line.startsWith('event:')) {
+        if (line.startsWith("event:")) {
           eventName = line.slice(6).trim();
         }
 
-        if (line.startsWith('data:')) {
-          dataLines.push(
-            line.slice(5).trimStart()
-          );
+        if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trimStart());
         }
       }
 
@@ -870,25 +731,17 @@ export async function apiStreamRequest(
       let value;
 
       try {
-        value = JSON.parse(
-          dataLines.join('\n')
-        );
+        value = JSON.parse(dataLines.join("\n"));
       } catch {
         return;
       }
 
-      if (
-        eventName === 'reply' ||
-        eventName === 'error'
-      ) {
+      if (eventName === "reply" || eventName === "error") {
         terminal = {
           event: eventName,
           data: value,
         };
-      } else if (
-        !terminal &&
-        typeof onProgress === 'function'
-      ) {
+      } else if (!terminal && typeof onProgress === "function") {
         onProgress(eventName, value);
       }
     };
@@ -904,17 +757,10 @@ export async function apiStreamRequest(
 
       let match;
 
-      while (
-        (match = /\r?\n\r?\n/.exec(buffer)) !== null
-      ) {
-        const raw = buffer.slice(
-          0,
-          match.index
-        );
+      while ((match = /\r?\n\r?\n/.exec(buffer)) !== null) {
+        const raw = buffer.slice(0, match.index);
 
-        buffer = buffer.slice(
-          match.index + match[0].length
-        );
+        buffer = buffer.slice(match.index + match[0].length);
 
         processEvent(raw);
 
@@ -927,9 +773,7 @@ export async function apiStreamRequest(
     /* Process only new downloaded characters */
 
     const onDownloadProgress = ({ event }) => {
-      const target =
-        event?.currentTarget ||
-        event?.target;
+      const target = event?.currentTarget || event?.target;
 
       let snapshot;
 
@@ -939,10 +783,7 @@ export async function apiStreamRequest(
         return;
       }
 
-      if (
-        typeof snapshot !== 'string' ||
-        snapshot.length <= offset
-      ) {
+      if (typeof snapshot !== "string" || snapshot.length <= offset) {
         return;
       }
 
@@ -959,26 +800,22 @@ export async function apiStreamRequest(
       response = await http.request({
         url: endpoint,
 
-        method: 'POST',
+        method: "POST",
 
         data: payload,
 
-        responseType: 'text',
+        responseType: "text",
 
-        transformResponse: [
-          (value) => value,
-        ],
+        transformResponse: [(value) => value],
 
         headers: {
-          Accept:
-            'text/event-stream, application/json',
+          Accept: "text/event-stream, application/json",
 
-          'Content-Type':
-            'application/json',
+          "Content-Type": "application/json",
 
           ...(IS_NGROK_BACKEND
             ? {
-                'ngrok-skip-browser-warning': 'true',
+                "ngrok-skip-browser-warning": "true",
               }
             : {}),
 
@@ -1001,21 +838,17 @@ export async function apiStreamRequest(
       }
 
       throw new DashboardApiError(
-        failure?.message ||
-          'Streaming connection failed.',
-        'STREAM_INTERRUPTED',
+        failure?.message || "Streaming connection failed.",
+        "STREAM_INTERRUPTED",
         0,
-        endpoint
+        endpoint,
       );
     }
 
     // Axios may deliver the last chunk only
     // at request completion.
 
-    const raw =
-      typeof response.data === 'string'
-        ? response.data
-        : '';
+    const raw = typeof response.data === "string" ? response.data : "";
 
     if (raw.length > offset) {
       ingest(raw.slice(offset));
@@ -1027,16 +860,11 @@ export async function apiStreamRequest(
 
     let json = {};
 
-    const contentType = String(
-      response.headers?.['content-type'] || ''
-    );
+    const contentType = String(response.headers?.["content-type"] || "");
 
     if (
-      contentType.includes('json') ||
-      (
-        raw.trim().startsWith('{') &&
-        !terminal
-      )
+      contentType.includes("json") ||
+      (raw.trim().startsWith("{") && !terminal)
     ) {
       try {
         json = JSON.parse(raw);
@@ -1051,7 +879,7 @@ export async function apiStreamRequest(
       response.status === 403 &&
       isAccountRestrictionCode(json?.code) &&
       token &&
-      getStoredToken('access') === token
+      getStoredToken("access") === token
     ) {
       clearStoredSession(json.code);
     }
@@ -1059,27 +887,18 @@ export async function apiStreamRequest(
     /* Session refresh */
 
     if (response.status === 401) {
-      if (
-        json?.code === 'AUTH_401_SESSION_REVOKED'
-      ) {
-        if (getStoredToken('access') === token) {
+      if (json?.code === "AUTH_401_SESSION_REVOKED") {
+        if (getStoredToken("access") === token) {
           clearStoredSession();
         }
       } else if (!retried) {
-        const refreshed =
-          await refreshSessionToken(token);
+        const refreshed = await refreshSessionToken(token);
 
         if (refreshed) {
-          return requestOnce(
-            refreshed,
-            true
-          );
+          return requestOnce(refreshed, true);
         }
 
-        if (
-          token &&
-          getStoredToken('access') === token
-        ) {
+        if (token && getStoredToken("access") === token) {
           clearStoredSession();
         }
       }
@@ -1087,17 +906,13 @@ export async function apiStreamRequest(
 
     /* HTTP failure */
 
-    if (
-      response.status < 200 ||
-      response.status >= 300
-    ) {
+    if (response.status < 200 || response.status >= 300) {
       throw new DashboardApiError(
-        json?.message ||
-          `Streaming request failed (${response.status}).`,
-        json?.code || 'HTTP_ERROR',
+        json?.message || `Streaming request failed (${response.status}).`,
+        json?.code || "HTTP_ERROR",
         response.status,
         endpoint,
-        json?.errors
+        json?.errors,
       );
     }
 
@@ -1110,76 +925,53 @@ export async function apiStreamRequest(
 
     /* Terminal stream error */
 
-    if (terminal?.event === 'error') {
+    if (terminal?.event === "error") {
       if (
-        isAccountRestrictionCode(
-          terminal.data?.code
-        ) &&
+        isAccountRestrictionCode(terminal.data?.code) &&
         token &&
-        getStoredToken('access') === token
+        getStoredToken("access") === token
       ) {
-        clearStoredSession(
-          terminal.data.code
-        );
+        clearStoredSession(terminal.data.code);
       }
 
       throw new DashboardApiError(
-        terminal.data?.message ||
-          'The AI could not finish its response.',
-        terminal.data?.code || 'STREAM_ERROR',
+        terminal.data?.message || "The AI could not finish its response.",
+        terminal.data?.code || "STREAM_ERROR",
         terminal.data?.http_status || 0,
-        endpoint
+        endpoint,
       );
     }
 
     /* Confirmed AI reply */
 
-    if (terminal?.event === 'reply') {
+    if (terminal?.event === "reply") {
       return terminal.data;
     }
 
     // Older backend deployments may return
     // normal JSON for this endpoint.
 
-    if (
-      json &&
-      (
-        json.data?.reply ||
-        json.reply
-      )
-    ) {
-      return unwrapResponse(
-        json,
-        response.status,
-        endpoint
-      );
+    if (json && (json.data?.reply || json.reply)) {
+      return unwrapResponse(json, response.status, endpoint);
     }
 
     throw new DashboardApiError(
-      'The stream ended before a confirmed reply. Retry the same message safely.',
-      'STREAM_INTERRUPTED',
+      "The stream ended before a confirmed reply. Retry the same message safely.",
+      "STREAM_INTERRUPTED",
       response.status,
-      endpoint
+      endpoint,
     );
   };
 
-  let token = getStoredToken('access');
+  let token = getStoredToken("access");
 
   const expiry = accessTokenExpiry(token);
 
   if (
-    (
-      !token ||
-      (
-        expiry !== null &&
-        expiry <= Date.now()
-      )
-    ) &&
-    getStoredToken('refresh')
+    (!token || (expiry !== null && expiry <= Date.now())) &&
+    getStoredToken("refresh")
   ) {
-    token =
-      (await refreshSessionToken(token)) ||
-      token;
+    token = (await refreshSessionToken(token)) || token;
   }
 
   return requestOnce(token);
@@ -1190,13 +982,11 @@ export async function apiStreamRequest(
    ========================================== */
 
 export function getResourcePath(resource) {
-  return RESOURCE_PATHS[resource] || '';
+  return RESOURCE_PATHS[resource] || "";
 }
 
 export function isResourceConfigured(resource) {
-  return Boolean(
-    getResourcePath(resource)
-  );
+  return Boolean(getResourcePath(resource));
 }
 
 /* ==========================================
@@ -1213,21 +1003,18 @@ export function isResourceConfigured(resource) {
    - GET /resource/availability
    ========================================== */
 
-export async function resourceRequest(
-  resource,
-  options = {}
-) {
+export async function resourceRequest(resource, options = {}) {
   const basePath = getResourcePath(resource);
 
   if (!basePath) {
     throw new DashboardApiError(
       `The ${resource} API endpoint is not configured. Add its exact backend path to the environment file.`,
-      'ENDPOINT_NOT_CONFIGURED'
+      "ENDPOINT_NOT_CONFIGURED",
     );
   }
 
   const {
-    method = 'GET',
+    method = "GET",
     id,
     action,
     query,
@@ -1236,55 +1023,30 @@ export async function resourceRequest(
     ...requestOptions
   } = options;
 
-  const suffix = [
-    id,
-    action,
-  ]
-    .filter(
-      (part) =>
-        part !== undefined &&
-        part !== null &&
-        part !== ''
-    )
-    .map(
-      (part) =>
-        encodeURIComponent(String(part))
-    )
-    .join('/');
+  const suffix = [id, action]
+    .filter((part) => part !== undefined && part !== null && part !== "")
+    .map((part) => encodeURIComponent(String(part)))
+    .join("/");
 
   const url = new URL(
-    `${basePath.replace(/\/$/, '')}${
-      suffix ? `/${suffix}` : ''
-    }`,
-    `${API_ORIGIN}/`
+    `${basePath.replace(/\/$/, "")}${suffix ? `/${suffix}` : ""}`,
+    `${API_ORIGIN}/`,
   );
 
   if (query) {
-    Object.entries(query).forEach(
-      ([key, value]) => {
-        if (
-          value !== undefined &&
-          value !== null &&
-          value !== ''
-        ) {
-          url.searchParams.set(
-            key,
-            String(value)
-          );
-        }
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        url.searchParams.set(key, String(value));
       }
-    );
+    });
   }
 
-  return apiRequest(
-    `${url.pathname}${url.search}`,
-    {
-      ...requestOptions,
-      method,
-      body,
-      headers,
-    }
-  );
+  return apiRequest(`${url.pathname}${url.search}`, {
+    ...requestOptions,
+    method,
+    body,
+    headers,
+  });
 }
 
 /* ==========================================
@@ -1295,14 +1057,9 @@ export function createResourceApi(resource) {
   return {
     resource,
 
-    isConfigured: () =>
-      isResourceConfigured(resource),
+    isConfigured: () => isResourceConfigured(resource),
 
-    request: (options = {}) =>
-      resourceRequest(
-        resource,
-        options
-      ),
+    request: (options = {}) => resourceRequest(resource, options),
   };
 }
 
@@ -1319,34 +1076,19 @@ export async function refreshAccessToken() {
    ========================================== */
 
 export async function getCurrentUser() {
-  if (
-    !hasAccessToken() &&
-    !getStoredToken('refresh')
-  ) {
+  if (!hasAccessToken() && !getStoredToken("refresh")) {
     return null;
   }
 
-  const accessToken = getStoredToken('access');
+  const accessToken = getStoredToken("access");
 
-  const expiry = accessTokenExpiry(
-    accessToken
-  );
+  const expiry = accessTokenExpiry(accessToken);
 
-  if (
-    !accessToken ||
-    (
-      expiry !== null &&
-      expiry <= Date.now()
-    )
-  ) {
-    const refreshed =
-      await refreshSessionToken(accessToken);
+  if (!accessToken || (expiry !== null && expiry <= Date.now())) {
+    const refreshed = await refreshSessionToken(accessToken);
 
     if (!refreshed) {
-      if (
-        accessToken &&
-        getStoredToken('access') === accessToken
-      ) {
+      if (accessToken && getStoredToken("access") === accessToken) {
         clearStoredSession();
       }
 
@@ -1354,18 +1096,14 @@ export async function getCurrentUser() {
     }
   }
 
-  const response = await apiRequest(
-    AUTH_PATHS.me
-  );
+  const response = await apiRequest(AUTH_PATHS.me);
 
-  const user =
-    response?.user ??
-    response;
+  const user = response?.user ?? response;
 
   if (!user?.id) {
     throw new DashboardApiError(
-      'The backend did not return a valid user profile.',
-      'USER_MISSING'
+      "The backend did not return a valid user profile.",
+      "USER_MISSING",
     );
   }
 
@@ -1377,9 +1115,7 @@ export async function getCurrentUser() {
    ========================================== */
 
 export async function getCurrentWorkspace() {
-  return apiRequest(
-    CURRENT_WORKSPACE_PATH
-  );
+  return apiRequest(CURRENT_WORKSPACE_PATH);
 }
 
 /* ==========================================
@@ -1400,49 +1136,37 @@ export async function logoutSession() {
   }
 
   pendingLogout = (async () => {
-    let token = getStoredToken('access');
+    let token = getStoredToken("access");
 
-    const refreshToken =
-      getStoredToken('refresh');
+    const refreshToken = getStoredToken("refresh");
 
     if (!token && !refreshToken) {
       clearStoredSession();
       return;
     }
 
-    const expiry =
-      accessTokenExpiry(token);
+    const expiry = accessTokenExpiry(token);
 
-    if (
-      !token ||
-      (
-        expiry !== null &&
-        expiry <= Date.now()
-      )
-    ) {
-      token =
-        await refreshSessionToken(token);
+    if (!token || (expiry !== null && expiry <= Date.now())) {
+      token = await refreshSessionToken(token);
 
       if (!token) {
         throw new DashboardApiError(
-          'Session could not be refreshed. Please try again.',
-          'LOGOUT_REFRESH_FAILED'
+          "Session could not be refreshed. Please try again.",
+          "LOGOUT_REFRESH_FAILED",
         );
       }
     }
 
-    await apiRequest(
-      AUTH_PATHS.logout,
-      {
-        method: 'POST',
+    await apiRequest(AUTH_PATHS.logout, {
+      method: "POST",
 
-        expectedStatus: 200,
+      expectedStatus: 200,
 
-        requireSuccess: true,
+      requireSuccess: true,
 
-        preserveSessionOnFailure: true,
-      }
-    );
+      preserveSessionOnFailure: true,
+    });
 
     clearStoredSession();
   })();

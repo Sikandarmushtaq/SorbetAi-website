@@ -1,4 +1,3 @@
-
 .bbat-stack {
   position: fixed;
   z-index: 2147483000;
@@ -31,19 +30,15 @@
 
   overflow: hidden;
 
-  border: 1px solid rgba(16, 55, 42, .1);
+  border: 1px solid rgba(16, 55, 42, 0.1);
   border-radius: 17px;
 
   background: #fffaf0;
   color: #10372a;
 
-  box-shadow:
-    0 14px 45px rgba(16, 55, 42, .18);
+  box-shadow: 0 14px 45px rgba(16, 55, 42, 0.18);
 
-  animation:
-    bbat-enter .22s cubic-bezier(
-      .22, 1, .36, 1
-    ) both;
+  animation: bbat-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .bbat-toast::before {
@@ -90,11 +85,7 @@
 
   color: var(--bbat-accent);
 
-  background: color-mix(
-    in srgb,
-    var(--bbat-accent) 13%,
-    white
-  );
+  background: color-mix(in srgb, var(--bbat-accent) 13%, white);
 }
 
 .bbat-copy {
@@ -166,13 +157,11 @@
 
   transform-origin: left;
 
-  animation:
-    bbat-shrink linear forwards;
+  animation: bbat-shrink linear forwards;
 }
 
 .bbat-spin {
-  animation:
-    bbat-rotate 1s linear infinite;
+  animation: bbat-rotate 1s linear infinite;
 }
 
 @keyframes bbat-rotate {
@@ -191,10 +180,7 @@
   from {
     opacity: 0;
 
-    transform:
-      translateY(-9px)
-      translateX(12px)
-      scale(.98);
+    transform: translateY(-9px) translateX(12px) scale(0.98);
   }
 
   to {
@@ -233,8 +219,15 @@
   scrollbar-width: thin;
   padding: 4px;
 }
-.bbat-toast { flex: 0 0 auto; }
-.bbat-stack:has(.bbat-toast:nth-child(4)) { pointer-events: auto; }
+.bbat-toast {
+  flex: 0 0 auto;
+}
+.bbat-stack:has(.bbat-toast:nth-child(4)) {
+  pointer-events: auto;
+}
 @media (max-width: 760px) {
-  .bbat-stack { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); }
+  .bbat-stack {
+    max-height: calc(100vh - 90px);
+    max-height: calc(100dvh - 90px);
+  }
 }

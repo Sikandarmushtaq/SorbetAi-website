@@ -1,4 +1,3 @@
-
 /* ================================================
    BELLBEE AI — PREMIUM ADMIN DASHBOARD
    FINAL LIGHT HERO + ORGANIC BLOBS DESIGN
@@ -83,15 +82,11 @@
   position: absolute;
   display: block;
 
-  border-radius:
-    60% 40% 57% 43% /
-    42% 58% 42% 58%;
+  border-radius: 60% 40% 57% 43% / 42% 58% 42% 58%;
 
   opacity: 0.22;
 
-  animation:
-    bbAdminMorph 17s ease-in-out
-    infinite alternate;
+  animation: bbAdminMorph 17s ease-in-out infinite alternate;
 }
 
 .bb-admin-ambient-one {
@@ -128,19 +123,13 @@
 
 @keyframes bbAdminMorph {
   0% {
-    border-radius:
-      60% 40% 57% 43% /
-      42% 58% 42% 58%;
+    border-radius: 60% 40% 57% 43% / 42% 58% 42% 58%;
     transform: rotate(0deg);
   }
 
   100% {
-    border-radius:
-      41% 59% 45% 55% /
-      61% 39% 61% 39%;
-    transform:
-      translate(10px, 12px)
-      rotate(12deg);
+    border-radius: 41% 59% 45% 55% / 61% 39% 61% 39%;
+    transform: translate(10px, 12px) rotate(12deg);
   }
 }
 
@@ -152,16 +141,9 @@
 .bb-admin-premium .db-sidebar {
   border-radius: 22px;
 
-  background:
-    linear-gradient(
-      167deg,
-      #154b37 0%,
-      #10372a 52%,
-      #0b2b20 100%
-    );
+  background: linear-gradient(167deg, #154b37 0%, #10372a 52%, #0b2b20 100%);
 
-  box-shadow:
-    0 22px 49px rgba(16, 55, 42, 0.2);
+  box-shadow: 0 22px 49px rgba(16, 55, 42, 0.2);
 }
 
 .bb-admin-premium .db-sidebar-nav {
@@ -169,9 +151,7 @@
 
   scrollbar-width: thin;
 
-  scrollbar-color:
-    rgba(255, 250, 240, 0.28)
-    transparent;
+  scrollbar-color: rgba(255, 250, 240, 0.28) transparent;
 }
 
 .bb-admin-premium .db-nav-item {
@@ -179,28 +159,21 @@
   border-radius: 10px;
 }
 
-.bb-admin-premium
-.db-sidebar.is-expanded
-.db-nav-item {
+.bb-admin-premium .db-sidebar.is-expanded .db-nav-item {
   padding: 0 12px;
 }
 
-.bb-admin-premium
-.db-sidebar.is-expanded
-.db-nav-label {
+.bb-admin-premium .db-sidebar.is-expanded .db-nav-label {
   font-size: 11px;
 }
 
 .bb-admin-premium .db-nav-item.active {
-  box-shadow:
-    0 4px 13px rgba(255, 122, 89, 0.15);
+  box-shadow: 0 4px 13px rgba(255, 122, 89, 0.15);
 
   font-weight: 800;
 }
 
-.bb-admin-premium
-.db-sidebar.is-expanded
-.db-nav-group-title {
+.bb-admin-premium .db-sidebar.is-expanded .db-nav-group-title {
   font-size: 8px;
   letter-spacing: 1.3px;
 
@@ -258,8 +231,7 @@
   min-height: 76px;
   padding: 12px 10px 12px 9px;
 
-  border-bottom:
-    1px solid rgba(16, 55, 42, 0.08);
+  border-bottom: 1px solid rgba(16, 55, 42, 0.08);
 
   background: rgba(243, 237, 225, 0.91);
 
@@ -279,8 +251,7 @@
   letter-spacing: 1.3px;
 }
 
-.bb-admin-premium
-.bb-admin-header-start strong {
+.bb-admin-premium .bb-admin-header-start strong {
   font-size: 17px;
   letter-spacing: -0.65px;
 }
@@ -298,8 +269,7 @@
 
   background: rgba(255, 250, 240, 0.94);
 
-  box-shadow:
-    0 3px 13px rgba(16, 55, 42, 0.03);
+  box-shadow: 0 3px 13px rgba(16, 55, 42, 0.03);
 }
 
 .bb-admin-premium .bb-admin-search input {
@@ -408,8 +378,7 @@
 .bb-admin-profile-trigger.is-open {
   border-color: rgba(255, 122, 89, 0.7);
 
-  box-shadow:
-    0 6px 20px rgba(16, 55, 42, 0.07);
+  box-shadow: 0 6px 20px rgba(16, 55, 42, 0.07);
 }
 
 .bb-admin-profile-avatar {
@@ -471,8 +440,7 @@
   transition: transform 0.2s;
 }
 
-.bb-admin-profile-trigger.is-open
-.bb-admin-profile-chevron {
+.bb-admin-profile-trigger.is-open .bb-admin-profile-chevron {
   transform: rotate(180deg);
 }
 
@@ -497,8 +465,7 @@
 
   background: var(--bb-admin-white);
 
-  box-shadow:
-    0 22px 55px rgba(16, 55, 42, 0.17);
+  box-shadow: 0 22px 55px rgba(16, 55, 42, 0.17);
 
   animation: bbAdminMenu 0.22s ease both;
 }
@@ -594,13 +561,11 @@
   background: rgba(16, 55, 42, 0.1);
 }
 
-.bb-admin-profile-menu
-> .bb-admin-profile-signout {
+.bb-admin-profile-menu > .bb-admin-profile-signout {
   color: #b55442;
 }
 
-.bb-admin-profile-menu
-> .bb-admin-profile-signout:hover {
+.bb-admin-profile-menu > .bb-admin-profile-signout:hover {
   background: #ffe3dc;
 }
 
@@ -619,17 +584,14 @@
   margin-bottom: 25px;
 }
 
-.bb-admin-premium
-.bb-admin-page-header h1 {
+.bb-admin-premium .bb-admin-page-header h1 {
   font-size: clamp(31px, 3.3vw, 47px);
   font-weight: 900;
 
   letter-spacing: -2px;
 }
 
-.bb-admin-premium
-.bb-admin-page-header
-.dp-page-description {
+.bb-admin-premium .bb-admin-page-header .dp-page-description {
   color: #738175;
 
   font-size: 13px;
@@ -646,8 +608,7 @@
 
   background: rgba(255, 250, 240, 0.96);
 
-  box-shadow:
-    0 8px 30px rgba(16, 55, 42, 0.045);
+  box-shadow: 0 8px 30px rgba(16, 55, 42, 0.045);
 }
 
 .bb-admin-premium .bb-admin-panel {
@@ -658,8 +619,7 @@
   -webkit-backdrop-filter: blur(10px);
 }
 
-.bb-admin-premium
-.bb-admin-panel-heading h2 {
+.bb-admin-premium .bb-admin-panel-heading h2 {
   font-size: 20px;
 }
 
@@ -698,13 +658,11 @@
   padding: 15px 13px;
 }
 
-.bb-admin-premium
-.bb-admin-table tbody tr {
+.bb-admin-premium .bb-admin-table tbody tr {
   transition: background 0.18s;
 }
 
-.bb-admin-premium
-.bb-admin-table tbody tr:hover {
+.bb-admin-premium .bb-admin-table tbody tr:hover {
   background: #f8f4eb;
 }
 
@@ -760,8 +718,7 @@
     ),
     #f3eadd;
 
-  box-shadow:
-    0 12px 24px rgba(16, 55, 42, 0.07);
+  box-shadow: 0 12px 24px rgba(16, 55, 42, 0.07);
 }
 
 .bb-admin-premium .bb-admin-quick-grid {
@@ -802,9 +759,7 @@
   width: 100px;
   height: 100px;
 
-  border-radius:
-    57% 43% 63% 37% /
-    42% 61% 39% 58%;
+  border-radius: 57% 43% 63% 37% / 42% 61% 39% 58%;
 
   background: var(--bb-admin-lavender);
   opacity: 0.24;
@@ -812,33 +767,23 @@
   pointer-events: none;
 }
 
-.bb-admin-premium
-.bb-admin-stat-link:nth-child(2)
-.bb-admin-stat::after {
+.bb-admin-premium .bb-admin-stat-link:nth-child(2) .bb-admin-stat::after {
   background: var(--bb-admin-coral);
 }
 
-.bb-admin-premium
-.bb-admin-stat-link:nth-child(3)
-.bb-admin-stat::after {
+.bb-admin-premium .bb-admin-stat-link:nth-child(3) .bb-admin-stat::after {
   background: var(--bb-admin-yellow);
 }
 
-.bb-admin-premium
-.bb-admin-stat-link:nth-child(4)
-.bb-admin-stat::after {
+.bb-admin-premium .bb-admin-stat-link:nth-child(4) .bb-admin-stat::after {
   background: #94c9ae;
 }
 
-.bb-admin-premium
-.bb-admin-stat-link:nth-child(5)
-.bb-admin-stat::after {
+.bb-admin-premium .bb-admin-stat-link:nth-child(5) .bb-admin-stat::after {
   background: var(--bb-admin-yellow);
 }
 
-.bb-admin-premium
-.bb-admin-stat-link:nth-child(6)
-.bb-admin-stat::after {
+.bb-admin-premium .bb-admin-stat-link:nth-child(6) .bb-admin-stat::after {
   background: var(--bb-admin-coral);
 }
 
@@ -886,8 +831,7 @@
 
   min-height: 258px;
 
-  padding:
-    34px clamp(24px, 3.7vw, 48px);
+  padding: 34px clamp(24px, 3.7vw, 48px);
 
   margin-bottom: 27px;
 
@@ -912,14 +856,9 @@
       rgba(255, 122, 89, 0.14),
       transparent 27%
     ),
-    linear-gradient(
-      180deg,
-      #fffaf0 0%,
-      #f8f1e7 100%
-    );
+    linear-gradient(180deg, #fffaf0 0%, #f8f1e7 100%);
 
-  box-shadow:
-    0 18px 36px rgba(16, 55, 42, 0.075);
+  box-shadow: 0 18px 36px rgba(16, 55, 42, 0.075);
 
   color: var(--bb-admin-green);
 }
@@ -938,16 +877,13 @@
   width: min(34vw, 410px);
   aspect-ratio: 1;
 
-  border-radius:
-    58% 42% 51% 49% /
-    45% 55% 45% 55%;
+  border-radius: 58% 42% 51% 49% / 45% 55% 45% 55%;
 
   background: rgba(205, 189, 255, 0.37);
 
   pointer-events: none;
 
-  animation:
-    bbAdminHeroBlob 18s ease-in-out infinite alternate;
+  animation: bbAdminHeroBlob 18s ease-in-out infinite alternate;
 }
 
 /* LOWER GOLD ORGANIC BLOB */
@@ -964,17 +900,13 @@
   width: 290px;
   height: 290px;
 
-  border-radius:
-    60% 40% 64% 36% /
-    42% 58% 42% 58%;
+  border-radius: 60% 40% 64% 36% / 42% 58% 42% 58%;
 
   background: rgba(244, 201, 93, 0.22);
 
   pointer-events: none;
 
-  animation:
-    bbAdminHeroBlob 23s ease-in-out
-    infinite alternate-reverse;
+  animation: bbAdminHeroBlob 23s ease-in-out infinite alternate-reverse;
 }
 
 @keyframes bbAdminHeroBlob {
@@ -1029,10 +961,7 @@
 .bb-admin-premium .bb-admin-spotlight h1 em {
   color: #be8327;
 
-  font-family:
-    "Newsreader",
-    Georgia,
-    serif;
+  font-family: "Newsreader", Georgia, serif;
 
   font-weight: 400;
   font-style: italic;
@@ -1058,8 +987,7 @@
   gap: 10px;
 }
 
-.bb-admin-premium
-.bb-admin-spotlight-actions a {
+.bb-admin-premium .bb-admin-spotlight-actions a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1082,24 +1010,20 @@
     box-shadow 0.2s ease;
 }
 
-.bb-admin-premium
-.bb-admin-spotlight-actions a:hover {
+.bb-admin-premium .bb-admin-spotlight-actions a:hover {
   transform: translateY(-3px);
 
-  box-shadow:
-    0 12px 22px rgba(255, 122, 89, 0.2);
+  box-shadow: 0 12px 22px rgba(255, 122, 89, 0.2);
 }
 
-.bb-admin-premium
-.bb-admin-spotlight-actions a + a {
+.bb-admin-premium .bb-admin-spotlight-actions a + a {
   border-color: rgba(16, 55, 42, 0.13);
 
   color: var(--bb-admin-green);
   background: rgba(255, 250, 240, 0.85);
 }
 
-.bb-admin-premium
-.bb-admin-spotlight-actions a + a:hover {
+.bb-admin-premium .bb-admin-spotlight-actions a + a:hover {
   background: #fffaf0;
 }
 
@@ -1146,9 +1070,7 @@
 
   inset: -48px;
 
-  border-radius:
-    58% 42% 48% 52% /
-    47% 53% 47% 53%;
+  border-radius: 58% 42% 48% 52% / 47% 53% 47% 53%;
 
   background: rgba(205, 189, 255, 0.25);
 
@@ -1186,8 +1108,7 @@
   background: var(--bb-admin-yellow);
   color: var(--bb-admin-green);
 
-  box-shadow:
-    0 18px 35px rgba(16, 55, 42, 0.12);
+  box-shadow: 0 18px 35px rgba(16, 55, 42, 0.12);
 }
 
 .bb-admin-orbit-core svg {
@@ -1215,8 +1136,7 @@
   font-weight: 850;
   white-space: nowrap;
 
-  box-shadow:
-    0 12px 26px rgba(16, 55, 42, 0.1);
+  box-shadow: 0 12px 26px rgba(16, 55, 42, 0.1);
 }
 
 .bb-admin-orbit-pill.one {
@@ -1261,16 +1181,11 @@
       rgba(255, 122, 89, 0.13),
       transparent 27%
     ),
-    linear-gradient(
-      180deg,
-      #fffaf0 0%,
-      #f8f2e8 100%
-    );
+    linear-gradient(180deg, #fffaf0 0%, #f8f2e8 100%);
 
   color: var(--bb-admin-green);
 
-  box-shadow:
-    0 12px 28px rgba(16, 55, 42, 0.06);
+  box-shadow: 0 12px 28px rgba(16, 55, 42, 0.06);
 }
 
 /* LAVENDER ORGANIC BLOB */
@@ -1287,9 +1202,7 @@
   width: 175px;
   height: 175px;
 
-  border-radius:
-    61% 39% 46% 54% /
-    46% 57% 43% 54%;
+  border-radius: 61% 39% 46% 54% / 46% 57% 43% 54%;
 
   background: rgba(205, 189, 255, 0.31);
 
@@ -1310,9 +1223,7 @@
   width: 160px;
   height: 160px;
 
-  border-radius:
-    52% 48% 62% 38% /
-    42% 60% 40% 58%;
+  border-radius: 52% 48% 62% 38% / 42% 60% 40% 58%;
 
   background: rgba(244, 201, 93, 0.24);
 
@@ -1326,8 +1237,7 @@
   z-index: 1;
 }
 
-.bb-admin-premium
-.bb-admin-guide .dp-eyebrow {
+.bb-admin-premium .bb-admin-guide .dp-eyebrow {
   color: #966824;
 }
 
@@ -1351,8 +1261,7 @@
 
 /* GUIDE CARD BUTTON */
 
-.bb-admin-premium
-.bb-admin-guide .bb-admin-btn-primary {
+.bb-admin-premium .bb-admin-guide .bb-admin-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1375,17 +1284,14 @@
     box-shadow 0.2s ease;
 }
 
-.bb-admin-premium
-.bb-admin-guide .bb-admin-btn-primary svg {
+.bb-admin-premium .bb-admin-guide .bb-admin-btn-primary svg {
   color: var(--bb-admin-green);
 }
 
-.bb-admin-premium
-.bb-admin-guide .bb-admin-btn-primary:hover {
+.bb-admin-premium .bb-admin-guide .bb-admin-btn-primary:hover {
   transform: translateY(-3px);
 
-  box-shadow:
-    0 12px 24px rgba(255, 122, 89, 0.19);
+  box-shadow: 0 12px 24px rgba(255, 122, 89, 0.19);
 }
 
 /* ================================================
@@ -1469,25 +1375,21 @@
     display: none;
   }
 
-  .bb-admin-premium
-  .bb-admin-header-start {
+  .bb-admin-premium .bb-admin-header-start {
     min-width: 155px;
   }
 }
 
 @media (max-width: 1050px) {
-  .bb-admin-premium
-  .bb-admin-profile-trigger-label {
+  .bb-admin-premium .bb-admin-profile-trigger-label {
     display: none;
   }
 
-  .bb-admin-premium
-  .bb-admin-profile-trigger {
+  .bb-admin-premium .bb-admin-profile-trigger {
     padding: 4px;
   }
 
-  .bb-admin-premium
-  .bb-admin-profile-chevron {
+  .bb-admin-premium .bb-admin-profile-chevron {
     display: none;
   }
 
@@ -1566,18 +1468,15 @@
     left: -35px;
   }
 
-  .bb-admin-premium
-  .bb-admin-page-header h1 {
+  .bb-admin-premium .bb-admin-page-header h1 {
     font-size: 33px;
   }
 
   .bb-admin-premium .bb-admin-stats-six {
-    grid-template-columns:
-      repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .bb-admin-premium
-  .bb-admin-header-start {
+  .bb-admin-premium .bb-admin-header-start {
     min-width: 0;
   }
 
@@ -1607,13 +1506,11 @@
     font-size: clamp(30px, 8vw, 37px);
   }
 
-  .bb-admin-premium
-  .bb-admin-header-start strong {
+  .bb-admin-premium .bb-admin-header-start strong {
     font-size: 14px;
   }
 
-  .bb-admin-premium
-  .bb-admin-header-eyebrow {
+  .bb-admin-premium .bb-admin-header-eyebrow {
     font-size: 8px;
   }
 
@@ -1626,13 +1523,11 @@
     padding: 16px;
   }
 
-  .bb-admin-premium
-  .bb-admin-page-header h1 {
+  .bb-admin-premium .bb-admin-page-header h1 {
     font-size: 30px;
   }
 
-  .bb-admin-premium
-  .bb-admin-profile-menu {
+  .bb-admin-premium .bb-admin-profile-menu {
     right: -2px;
   }
 
@@ -1664,9 +1559,6 @@
   }
 }
 
-
-
-
 /* =====================================
    FAST ADMIN SIDEBAR
    APPEND TO EXISTING AdminPremium.css
@@ -1674,29 +1566,25 @@
 
 .bb-admin-premium .db-sidebar {
   transition:
-    width .18s cubic-bezier(.2, .8, .2, 1),
-    box-shadow .18s ease;
+    width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.18s ease;
 
   will-change: width;
 }
 
 .bb-admin-premium .db-main {
-  transition:
-    margin-left .18s
-    cubic-bezier(.2, .8, .2, 1);
+  transition: margin-left 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .bb-admin-premium .db-nav-item {
   transition:
-    background-color .12s ease,
-    color .12s ease,
-    padding .18s ease;
+    background-color 0.12s ease,
+    color 0.12s ease,
+    padding 0.18s ease;
 }
 
-.bb-admin-premium
-.db-sidebar .db-brand-name,
-.bb-admin-premium
-.db-sidebar .db-nav-label {
+.bb-admin-premium .db-sidebar .db-brand-name,
+.bb-admin-premium .db-sidebar .db-nav-label {
   display: block;
 
   max-width: 0;
@@ -1707,28 +1595,25 @@
   white-space: nowrap;
 
   transition:
-    opacity .10s ease,
-    max-width .18s ease,
-    visibility 0s linear .18s;
+    opacity 0.1s ease,
+    max-width 0.18s ease,
+    visibility 0s linear 0.18s;
 }
 
-.bb-admin-premium
-.db-sidebar.is-expanded .db-brand-name,
-.bb-admin-premium
-.db-sidebar.is-expanded .db-nav-label {
+.bb-admin-premium .db-sidebar.is-expanded .db-brand-name,
+.bb-admin-premium .db-sidebar.is-expanded .db-nav-label {
   max-width: 180px;
 
   opacity: 1;
   visibility: visible;
 
   transition:
-    opacity .12s ease .04s,
-    max-width .18s ease,
+    opacity 0.12s ease 0.04s,
+    max-width 0.18s ease,
     visibility 0s;
 }
 
-.bb-admin-premium
-.db-sidebar .db-nav-group-title {
+.bb-admin-premium .db-sidebar .db-nav-group-title {
   display: block;
 
   max-height: 0;
@@ -1738,9 +1623,7 @@
   margin: 0;
 }
 
-.bb-admin-premium
-.db-sidebar.is-expanded
-.db-nav-group-title {
+.bb-admin-premium .db-sidebar.is-expanded .db-nav-group-title {
   max-height: 25px;
   opacity: 1;
 
@@ -1772,40 +1655,33 @@
     border: 0;
     border-radius: 0 20px 20px 0;
 
-    transform:
-      translate3d(-105%, 0, 0);
+    transform: translate3d(-105%, 0, 0);
 
     visibility: hidden;
     pointer-events: none;
 
     transition:
-      transform .18s
-        cubic-bezier(.2, .8, .2, 1),
-      visibility 0s linear .18s;
+      transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s linear 0.18s;
 
     will-change: transform;
   }
 
-  .bb-admin-premium
-  .db-sidebar.mobile-open {
+  .bb-admin-premium .db-sidebar.mobile-open {
     display: flex !important;
 
-    transform:
-      translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0);
 
     visibility: visible;
     pointer-events: auto;
 
     transition:
-      transform .18s
-        cubic-bezier(.2, .8, .2, 1),
+      transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
       visibility 0s;
   }
 
-  .bb-admin-premium
-  .db-sidebar .db-brand-name,
-  .bb-admin-premium
-  .db-sidebar .db-nav-label {
+  .bb-admin-premium .db-sidebar .db-brand-name,
+  .bb-admin-premium .db-sidebar .db-nav-label {
     max-width: 180px;
 
     opacity: 1;
@@ -1814,21 +1690,18 @@
     transition: none;
   }
 
-  .bb-admin-premium
-  .db-sidebar .db-nav-group-title {
+  .bb-admin-premium .db-sidebar .db-nav-group-title {
     max-height: 25px;
     opacity: 1;
 
     margin-bottom: 5px;
   }
 
-  .bb-admin-premium
-  .db-sidebar ~ .db-main {
+  .bb-admin-premium .db-sidebar ~ .db-main {
     margin-left: 0 !important;
   }
 
-  .bb-admin-premium
-  .bb-admin-mobile-backdrop {
+  .bb-admin-premium .bb-admin-mobile-backdrop {
     display: block;
 
     position: fixed;
@@ -1842,8 +1715,7 @@
     padding: 0;
     border: 0;
 
-    background:
-      rgba(16, 55, 42, .28);
+    background: rgba(16, 55, 42, 0.28);
 
     opacity: 0;
     visibility: hidden;
@@ -1851,19 +1723,18 @@
     pointer-events: none;
 
     transition:
-      opacity .18s ease,
-      visibility 0s linear .18s;
+      opacity 0.18s ease,
+      visibility 0s linear 0.18s;
   }
 
-  .bb-admin-premium.bb-admin-menu-open
-  .bb-admin-mobile-backdrop {
+  .bb-admin-premium.bb-admin-menu-open .bb-admin-mobile-backdrop {
     opacity: 1;
     visibility: visible;
 
     pointer-events: auto;
 
     transition:
-      opacity .18s ease,
+      opacity 0.18s ease,
       visibility 0s;
   }
 }
@@ -1871,8 +1742,7 @@
 @media (prefers-reduced-motion: reduce) {
   .bb-admin-premium .db-sidebar,
   .bb-admin-premium .db-main,
-  .bb-admin-premium
-  .bb-admin-mobile-backdrop {
+  .bb-admin-premium .bb-admin-mobile-backdrop {
     transition: none !important;
     will-change: auto;
   }

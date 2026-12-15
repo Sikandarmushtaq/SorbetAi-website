@@ -1,8 +1,7 @@
-
 /* Features Section Heading */
 .features-title {
   padding: 6vh 5vw 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: clamp(2.4rem, 6vw, 5.4rem);
   font-weight: 800;
   line-height: 0.95;
@@ -53,7 +52,7 @@
 
 /* Feature Title */
 .feature-card h3 {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 34px;
   font-weight: 800;
   line-height: 1;
@@ -63,7 +62,7 @@
 
 /* Feature Description */
 .feature-card small {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 15px;
   opacity: 0.8;
 }

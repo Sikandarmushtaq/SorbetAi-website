@@ -1,15 +1,15 @@
-import { apiRequest } from '../apiClient';
-import { requiredApiPath } from '../apiConfig';
+import { apiRequest } from "../apiClient";
+import { requiredApiPath } from "../apiConfig";
 
 const basePath = () =>
   requiredApiPath(
     process.env.REACT_APP_API_WORKSPACE_MEMBERS_PATH,
-    'REACT_APP_API_WORKSPACE_MEMBERS_PATH'
+    "REACT_APP_API_WORKSPACE_MEMBERS_PATH",
   );
 
-const isUuid = value =>
+const isUuid = (value) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    String(value || '')
+    String(value || ""),
   );
 
 /* ==========================================
@@ -17,52 +17,35 @@ const isUuid = value =>
    ========================================== */
 
 export const workspaceMembersApi = {
-  isConfigured: () =>
-    Boolean(
-      process.env.REACT_APP_API_WORKSPACE_MEMBERS_PATH
-    ),
+  isConfigured: () => Boolean(process.env.REACT_APP_API_WORKSPACE_MEMBERS_PATH),
 
   async assignable({ signal } = {}) {
     const query = new URLSearchParams({
-      assignable: 'true',
+      assignable: "true",
     });
 
-    const data = await apiRequest(
-      `${basePath()}?${query.toString()}`,
-      {
-        method: 'GET',
-        signal,
-        requireSuccess: true,
-      }
-    );
+    const data = await apiRequest(`${basePath()}?${query.toString()}`, {
+      method: "GET",
+      signal,
+      requireSuccess: true,
+    });
 
-    const members =
-      Array.isArray(data)
-        ? data
-        : data?.items;
+    const members = Array.isArray(data) ? data : data?.items;
 
     if (!Array.isArray(members)) {
-      throw new Error(
-        'Invalid workspace members response.'
-      );
+      throw new Error("Invalid workspace members response.");
     }
 
     const options = new Map();
 
     for (const membership of members) {
-
-      if (
-        typeof membership?.assignable !==
-        'boolean'
-      ) {
+      if (typeof membership?.assignable !== "boolean") {
         throw new Error(
-          'The backend has not returned member assignment permissions.'
+          "The backend has not returned member assignment permissions.",
         );
       }
 
-      if (
-        membership.assignable !== true
-      ) {
+      if (membership.assignable !== true) {
         continue;
       }
 
@@ -71,40 +54,27 @@ export const workspaceMembersApi = {
        * Never use membership IDs or AI Brain staff IDs.
        */
 
-      const userId = String(
-        membership.user_id ||
-        membership.user?.id ||
-        ''
-      );
+      const userId = String(membership.user_id || membership.user?.id || "");
 
       if (!isUuid(userId)) {
-        throw new Error(
-          'An assignable member has an invalid user ID.'
-        );
+        throw new Error("An assignable member has an invalid user ID.");
       }
 
-      const person =
-        membership.user || membership;
+      const person = membership.user || membership;
 
       const name =
         person.full_name ||
         person.name ||
-        [
-          person.first_name,
-          person.last_name,
-        ].filter(Boolean).join(' ') ||
+        [person.first_name, person.last_name].filter(Boolean).join(" ") ||
         person.email ||
-        'Team member';
+        "Team member";
 
-      const role =
-        membership.role || '';
+      const role = membership.role || "";
 
       options.set(userId, {
         id: userId,
 
-        label: role
-          ? `${name} (${role})`
-          : name,
+        label: role ? `${name} (${role})` : name,
 
         role,
       });

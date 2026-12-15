@@ -1,29 +1,25 @@
-
-import { useRef } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
-import './TrustCompliance.css';
+import { useRef } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import "./TrustCompliance.css";
 
 gsap.registerPlugin(useGSAP);
 
 const trustPoints = [
   {
-    number: '01',
-    title: 'Official Cloud API',
-    description:
-      'Uses the official WhatsApp Business Platform (Cloud API).',
+    number: "01",
+    title: "Official Cloud API",
+    description: "Uses the official WhatsApp Business Platform (Cloud API).",
   },
   {
-    number: '02',
-    title: 'Free API Key',
-    description:
-      'Free official WhatsApp API key.',
+    number: "02",
+    title: "Free API Key",
+    description: "Free official WhatsApp API key.",
   },
   {
-    number: '03',
-    title: 'Simple Connection',
-    description:
-      'Connect your number by signing in with Facebook.',
+    number: "03",
+    title: "Simple Connection",
+    description: "Connect your number by signing in with Facebook.",
   },
 ];
 
@@ -34,7 +30,7 @@ export default function TrustCompliance() {
   useGSAP(
     () => {
       gsap.fromTo(
-        '.tc-reveal',
+        ".tc-reveal",
         {
           y: 40,
           opacity: 0,
@@ -44,45 +40,40 @@ export default function TrustCompliance() {
           opacity: 1,
           stagger: 0.12,
           duration: 0.9,
-          ease: 'back.out(1.4)',
-        }
+          ease: "back.out(1.4)",
+        },
       );
 
-      gsap.to('.tc-blob-coral', {
+      gsap.to(".tc-blob-coral", {
         rotate: 360,
         duration: 40,
         repeat: -1,
-        ease: 'none',
+        ease: "none",
       });
 
-      gsap.to('.tc-blob-lavender', {
+      gsap.to(".tc-blob-lavender", {
         y: -16,
         x: 10,
         duration: 3,
         repeat: -1,
         yoyo: true,
-        ease: 'sine.inOut',
+        ease: "sine.inOut",
       });
 
-      gsap.to('.tc-floating-label', {
+      gsap.to(".tc-floating-label", {
         y: -12,
         duration: 2.5,
         repeat: -1,
         yoyo: true,
-        ease: 'sine.inOut',
+        ease: "sine.inOut",
       });
     },
-    { scope: sectionRef }
+    { scope: sectionRef },
   );
 
   return (
-    <section
-      ref={sectionRef}
-      id="trust-compliance"
-      className="trust-section"
-    >
+    <section ref={sectionRef} id="trust-compliance" className="trust-section">
       <div className="trust-container">
-
         {/* Section Heading */}
         <div className="trust-heading tc-reveal">
           <span className="trust-eyebrow">
@@ -91,35 +82,27 @@ export default function TrustCompliance() {
           </span>
 
           <h2>
-            Built on the official{' '}
-            <span>WhatsApp Business API.</span>
+            Built on the official <span>WhatsApp Business API.</span>
           </h2>
 
           <p>
-            Bellbee Ai connects through Meta's own platform,
-            the way Meta intends businesses to use WhatsApp.
+            Bellbee Ai connects through Meta's own platform, the way Meta
+            intends businesses to use WhatsApp.
           </p>
         </div>
 
         {/* Main Trust Visual */}
         <div className="trust-main">
-
           {/* Left Trust Information */}
           <div className="trust-information">
-
             <div className="trust-information-label tc-reveal">
               Why official matters
             </div>
 
             <div className="trust-points">
               {trustPoints.map((point) => (
-                <div
-                  key={point.number}
-                  className="trust-point tc-reveal"
-                >
-                  <span className="trust-number">
-                    {point.number}
-                  </span>
+                <div key={point.number} className="trust-point tc-reveal">
+                  <span className="trust-number">{point.number}</span>
 
                   <div>
                     <h3>{point.title}</h3>
@@ -130,12 +113,10 @@ export default function TrustCompliance() {
                 </div>
               ))}
             </div>
-
           </div>
 
           {/* Right Visual Panel */}
           <div className="trust-visual tc-reveal">
-
             <div className="tc-blob-coral" />
             <div className="tc-blob-lavender" />
 
@@ -150,7 +131,6 @@ export default function TrustCompliance() {
 
             {/* API Card */}
             <div className="trust-api-card">
-
               <div className="trust-api-header">
                 <span className="trust-meta">Meta</span>
 
@@ -160,9 +140,7 @@ export default function TrustCompliance() {
               </div>
 
               <div className="trust-api-content">
-                <div className="trust-whatsapp-mark">
-                  W
-                </div>
+                <div className="trust-whatsapp-mark">W</div>
 
                 <h3>WhatsApp</h3>
                 <p>Business Platform</p>
@@ -172,7 +150,6 @@ export default function TrustCompliance() {
                 <span>Official Cloud API</span>
                 <span>✦</span>
               </div>
-
             </div>
 
             <div className="trust-facebook-chip">
@@ -185,10 +162,8 @@ export default function TrustCompliance() {
 
               <span className="trust-facebook-arrow">↗</span>
             </div>
-
           </div>
         </div>
-
       </div>
     </section>
   );

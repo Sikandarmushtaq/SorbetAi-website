@@ -1,24 +1,17 @@
-import { createResourceApi } from '../apiClient';
+import { createResourceApi } from "../apiClient";
 
-const resource = createResourceApi('appointments');
+const resource = createResourceApi("appointments");
 
 /* ==========================================
    CENTRAL APPOINTMENTS REQUEST
    ========================================== */
 
 function request(options = {}) {
-  const method = (
-    options.method || 'GET'
-  ).toUpperCase();
+  const method = (options.method || "GET").toUpperCase();
 
   const expectedStatus =
     options.expectedStatus ??
-    (
-      method === 'POST' &&
-      options.action !== 'import'
-        ? 201
-        : 200
-    );
+    (method === "POST" && options.action !== "import" ? 201 : 200);
 
   return resource.request({
     ...options,
@@ -52,11 +45,10 @@ export const appointmentsApi = {
     signal,
   } = {}) =>
     request({
-      method: 'GET',
+      method: "GET",
 
       query: {
-        search:
-          search?.trim() || undefined,
+        search: search?.trim() || undefined,
 
         status,
         staff_id,
@@ -75,7 +67,7 @@ export const appointmentsApi = {
 
   get: (id, signal) =>
     request({
-      method: 'GET',
+      method: "GET",
       id,
       signal,
     }),
@@ -84,7 +76,7 @@ export const appointmentsApi = {
 
   create: (body) =>
     request({
-      method: 'POST',
+      method: "POST",
       body,
     }),
 
@@ -92,7 +84,7 @@ export const appointmentsApi = {
 
   update: (id, body) =>
     request({
-      method: 'PATCH',
+      method: "PATCH",
       id,
       body,
     }),
@@ -108,14 +100,12 @@ export const appointmentsApi = {
     signal,
   } = {}) => {
     if (!service_id || !date) {
-      throw new Error(
-        'Service and date are required to check availability.'
-      );
+      throw new Error("Service and date are required to check availability.");
     }
 
     return request({
-      method: 'GET',
-      action: 'availability',
+      method: "GET",
+      action: "availability",
 
       query: {
         service_id,
@@ -136,15 +126,9 @@ export const appointmentsApi = {
      silently showing only the first page.
      ========================================== */
 
-  calendar: async ({
-    date_from,
-    date_to,
-    signal,
-  }) => {
+  calendar: async ({ date_from, date_to, signal }) => {
     if (!date_from || !date_to) {
-      throw new Error(
-        'Calendar date range is required.'
-      );
+      throw new Error("Calendar date range is required.");
     }
 
     const items = [];
@@ -159,42 +143,32 @@ export const appointmentsApi = {
 
     while (true) {
       if (signal?.aborted) {
-        throw new Error(
-          'Calendar request cancelled.'
-        );
+        throw new Error("Calendar request cancelled.");
       }
 
       if (page > maxPages) {
-        throw new Error(
-          'Calendar pagination limit reached. Please refresh.'
-        );
+        throw new Error("Calendar pagination limit reached. Please refresh.");
       }
 
-      const data =
-        await appointmentsApi.list({
-          date_from,
-          date_to,
-          page,
-          page_size: pageSize,
-          signal,
-        });
+      const data = await appointmentsApi.list({
+        date_from,
+        date_to,
+        page,
+        page_size: pageSize,
+        signal,
+      });
 
       if (
         !Array.isArray(data?.items) ||
         !Number.isInteger(data?.total) ||
         data.total < 0
       ) {
-        throw new Error(
-          'Invalid appointment calendar response.'
-        );
+        throw new Error("Invalid appointment calendar response.");
       }
 
-      if (
-        total !== null &&
-        total !== data.total
-      ) {
+      if (total !== null && total !== data.total) {
         throw new Error(
-          'Appointments changed while loading. Refresh the calendar.'
+          "Appointments changed while loading. Refresh the calendar.",
         );
       }
 
@@ -202,21 +176,17 @@ export const appointmentsApi = {
       summary = data.summary ?? summary;
 
       for (const item of data.items) {
-        const rawId =
-          item?.id ??
-          item?.appointment_id;
+        const rawId = item?.id ?? item?.appointment_id;
 
         if (!rawId) {
-          throw new Error(
-            'An appointment is missing its ID.'
-          );
+          throw new Error("An appointment is missing its ID.");
         }
 
         const id = String(rawId);
 
         if (seen.has(id)) {
           throw new Error(
-            'Calendar records changed while loading. Please refresh.'
+            "Calendar records changed while loading. Please refresh.",
           );
         }
 
@@ -225,9 +195,7 @@ export const appointmentsApi = {
       }
 
       if (items.length > total) {
-        throw new Error(
-          'Invalid calendar pagination.'
-        );
+        throw new Error("Invalid calendar pagination.");
       }
 
       if (items.length === total) {
@@ -239,9 +207,7 @@ export const appointmentsApi = {
       }
 
       if (!data.items.length) {
-        throw new Error(
-          'Incomplete calendar response. Please refresh.'
-        );
+        throw new Error("Incomplete calendar response. Please refresh.");
       }
 
       page += 1;

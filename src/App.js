@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -6,54 +6,54 @@ import {
   Routes,
   useLocation,
   useParams,
-} from 'react-router-dom';
+} from "react-router-dom";
 
-import Navbar from './components/Navbar';
-import Home from './Pages/home/Home';
-import Chatbot from './components/Chatbot/Chatbot';
-import Contact from './Pages/contact/Contact';
+import Navbar from "./components/Navbar";
+import Home from "./Pages/home/Home";
+import Chatbot from "./components/Chatbot/Chatbot";
+import Contact from "./Pages/contact/Contact";
 
-import WhatsAppAIAgentPage from './Pages/whatsapp/WhatsAppAIAgentPage';
-import InstagramMessengerPage from './Pages/instagram/InstagramMessengerPage';
-import WebsiteChatPage from './Pages/websitechat/WebsiteChatPage';
-import OneInboxPage from './Pages/oneInbox/OneInboxPage';
+import WhatsAppAIAgentPage from "./Pages/whatsapp/WhatsAppAIAgentPage";
+import InstagramMessengerPage from "./Pages/instagram/InstagramMessengerPage";
+import WebsiteChatPage from "./Pages/websitechat/WebsiteChatPage";
+import OneInboxPage from "./Pages/oneInbox/OneInboxPage";
 
-import AIAssistantPage from './Pages/aiassistant/AIAssistantPage';
-import AIBrainPage from './Pages/aibrain/AIBrainPage';
-import HumanHandoffPage from './Pages/humanhandoff/HumanHandoffPage';
+import AIAssistantPage from "./Pages/aiassistant/AIAssistantPage";
+import AIBrainPage from "./Pages/aibrain/AIBrainPage";
+import HumanHandoffPage from "./Pages/humanhandoff/HumanHandoffPage";
 
-import AssistantpageAi from './Pages/aicustomersupport/AICustomerSupportPage';
-import OrdersInChatPage from './Pages/ordersinchat/OrdersInChatPage';
-import AppointmentBookingPage from './Pages/appointmentbooking/AppointmentBookingPage';
-import LeadCapturePage from './Pages/leadcapture/LeadCapturePage';
-import WhatsAppCampaignsPage from './Pages/whatsappcampaigns/WhatsAppCampaignsPage';
+import AssistantpageAi from "./Pages/aicustomersupport/AICustomerSupportPage";
+import OrdersInChatPage from "./Pages/ordersinchat/OrdersInChatPage";
+import AppointmentBookingPage from "./Pages/appointmentbooking/AppointmentBookingPage";
+import LeadCapturePage from "./Pages/leadcapture/LeadCapturePage";
+import WhatsAppCampaignsPage from "./Pages/whatsappcampaigns/WhatsAppCampaignsPage";
 
-import OnlineShopsPage from './Pages/onlineshops/OnlineShopsPage';
-import RestaurantsPage from './Pages/restaurants/RestaurantsPage';
-import SalonsPage from './Pages/salons/SalonsPage';
-import AutoServicesPage from './Pages/autoservices/AutoServicesPage';
+import OnlineShopsPage from "./Pages/onlineshops/OnlineShopsPage";
+import RestaurantsPage from "./Pages/restaurants/RestaurantsPage";
+import SalonsPage from "./Pages/salons/SalonsPage";
+import AutoServicesPage from "./Pages/autoservices/AutoServicesPage";
 
-import PricingPage from './Pages/pricing/PricingPage';
-import BlogPage from './Pages/blog/BlogPage';
-import BlogPostPage from './Pages/blog/BlogPostPage';
-import HowItWorksPage from './Pages/howitworks/HowItWorksPage';
+import PricingPage from "./Pages/pricing/PricingPage";
+import BlogPage from "./Pages/blog/BlogPage";
+import BlogPostPage from "./Pages/blog/BlogPostPage";
+import HowItWorksPage from "./Pages/howitworks/HowItWorksPage";
 
-import SignIn from './Pages/verifyemail/signin/SignIn';
-import SignUp from './Pages/verifyemail/signin/SignUp';
-import VerifyEmail from './Pages/verifyemail/signin/VerifyEmail';
-import Onboarding from './Pages/verifyemail/signin/Onboarding';
-import ResetPassword from './Pages/verifyemail/signin/ResetPassword';
+import SignIn from "./Pages/verifyemail/signin/SignIn";
+import SignUp from "./Pages/verifyemail/signin/SignUp";
+import VerifyEmail from "./Pages/verifyemail/signin/VerifyEmail";
+import Onboarding from "./Pages/verifyemail/signin/Onboarding";
+import ResetPassword from "./Pages/verifyemail/signin/ResetPassword";
 
-import Dashboard from './Pages/Dashboard';
-import AdminRoutes from './routes/AdminRoutes';
+import Dashboard from "./Pages/Dashboard";
+import AdminRoutes from "./routes/AdminRoutes";
 
-import GuestRoute from './components/auth/GuestRoute';
-import ProtectedRoute from './components/auth/ProtectedRoute';
-import { AuthProvider } from './context/AuthContext';
+import GuestRoute from "./components/auth/GuestRoute";
+import ProtectedRoute from "./components/auth/ProtectedRoute";
+import { AuthProvider } from "./context/AuthContext";
 
-import NotFoundPage from './Pages/notfound/NotFoundPage';
-import TermsOfService from './Pages/terms/TermsOfService';
-import PrivacyPolicy from './Pages/privacy/PrivacyPolicy';
+import NotFoundPage from "./Pages/notfound/NotFoundPage";
+import TermsOfService from "./Pages/terms/TermsOfService";
+import PrivacyPolicy from "./Pages/privacy/PrivacyPolicy";
 
 function ScrollToHash() {
   const { pathname, hash } = useLocation();
@@ -73,8 +73,8 @@ function ScrollToHash() {
 
         if (element) {
           element.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start',
+            behavior: "smooth",
+            block: "start",
           });
           return;
         }
@@ -82,7 +82,7 @@ function ScrollToHash() {
 
       window.scrollTo({
         top: 0,
-        behavior: 'auto',
+        behavior: "auto",
       });
     });
 
@@ -115,8 +115,8 @@ function PlaceholderPage({ title }) {
         </h1>
 
         <p className="max-w-xl mt-5 text-base leading-relaxed text-sorbet-green/70">
-          Discover how Bellbee Ai can help your business.
-          More information about this page is coming soon.
+          Discover how Bellbee Ai can help your business. More information about
+          this page is coming soon.
         </p>
       </div>
     </main>
@@ -135,35 +135,35 @@ function NotificationEmailRedirect() {
 }
 
 const publicPages = [
-  ['/', Home],
-  ['/contact', Contact],
-  ['/terms-of-service', TermsOfService],
-  ['/privacy-policy', PrivacyPolicy],
+  ["/", Home],
+  ["/contact", Contact],
+  ["/terms-of-service", TermsOfService],
+  ["/privacy-policy", PrivacyPolicy],
 
-  ['/whatsapp-ai-agent', WhatsAppAIAgentPage],
-  ['/instagram-ai-automation', InstagramMessengerPage],
-  ['/website-chat', WebsiteChatPage],
-  ['/omnichannel-messaging', OneInboxPage],
+  ["/whatsapp-ai-agent", WhatsAppAIAgentPage],
+  ["/instagram-ai-automation", InstagramMessengerPage],
+  ["/website-chat", WebsiteChatPage],
+  ["/omnichannel-messaging", OneInboxPage],
 
-  ['/ai-assistant', AIAssistantPage],
-  ['/ai-brain', AIBrainPage],
-  ['/human-handoff', HumanHandoffPage],
+  ["/ai-assistant", AIAssistantPage],
+  ["/ai-brain", AIBrainPage],
+  ["/human-handoff", HumanHandoffPage],
 
-  ['/ai-customer-support', AssistantpageAi],
-  ['/orders-in-chat', OrdersInChatPage],
-  ['/appointment-booking', AppointmentBookingPage],
-  ['/lead-capture', LeadCapturePage],
-  ['/whatsapp-campaigns', WhatsAppCampaignsPage],
+  ["/ai-customer-support", AssistantpageAi],
+  ["/orders-in-chat", OrdersInChatPage],
+  ["/appointment-booking", AppointmentBookingPage],
+  ["/lead-capture", LeadCapturePage],
+  ["/whatsapp-campaigns", WhatsAppCampaignsPage],
 
-  ['/ai-chat-for-online-shops', OnlineShopsPage],
-  ['/ai-chat-for-restaurants', RestaurantsPage],
-  ['/ai-chat-for-salons', SalonsPage],
-  ['/ai-chat-for-auto-services', AutoServicesPage],
+  ["/ai-chat-for-online-shops", OnlineShopsPage],
+  ["/ai-chat-for-restaurants", RestaurantsPage],
+  ["/ai-chat-for-salons", SalonsPage],
+  ["/ai-chat-for-auto-services", AutoServicesPage],
 
-  ['/pricing', PricingPage],
-  ['/blog', BlogPage],
-  ['/blog/:slug', BlogPostPage],
-  ['/how-it-works', HowItWorksPage],
+  ["/pricing", PricingPage],
+  ["/blog", BlogPage],
+  ["/blog/:slug", BlogPostPage],
+  ["/how-it-works", HowItWorksPage],
 ];
 
 export default function App() {
@@ -188,22 +188,13 @@ export default function App() {
           <Route
             path="/messenger-ai-automation"
             element={
-              <Navigate
-                to="/instagram-ai-automation#im-messenger"
-                replace
-              />
+              <Navigate to="/instagram-ai-automation#im-messenger" replace />
             }
           />
 
-          <Route
-            path="/blogs"
-            element={<Navigate to="/blog" replace />}
-          />
+          <Route path="/blogs" element={<Navigate to="/blog" replace />} />
 
-          <Route
-            path="/faqs"
-            element={<Navigate to="/#faqs" replace />}
-          />
+          <Route path="/faqs" element={<Navigate to="/#faqs" replace />} />
 
           <Route
             path="/about"
@@ -234,15 +225,9 @@ export default function App() {
             }
           />
 
-          <Route
-            path="/verify-email"
-            element={<VerifyEmail />}
-          />
+          <Route path="/verify-email" element={<VerifyEmail />} />
 
-          <Route
-            path="/reset-password"
-            element={<ResetPassword />}
-          />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
           <Route
             path="/onboarding"
@@ -262,21 +247,13 @@ export default function App() {
 
           <Route
             path="/notifications"
-            element={
-              <Navigate
-                to="/dashboard/notifications"
-                replace
-              />
-            }
+            element={<Navigate to="/dashboard/notifications" replace />}
           />
 
           <Route
             path="/settings/notifications"
             element={
-              <Navigate
-                to="/dashboard/settings/notifications"
-                replace
-              />
+              <Navigate to="/dashboard/settings/notifications" replace />
             }
           />
 
@@ -293,59 +270,35 @@ export default function App() {
 
           {/* Protected platform superadmin dashboard */}
 
-          <Route
-            path="/admin/*"
-            element={<AdminRoutes />}
-          />
+          <Route path="/admin/*" element={<AdminRoutes />} />
 
           {/* Existing legacy redirects */}
 
           <Route
             path="/whatsapp"
-            element={
-              <Navigate
-                to="/dashboard/whatsapp"
-                replace
-              />
-            }
+            element={<Navigate to="/dashboard/whatsapp" replace />}
           />
 
           <Route
             path="/billing/plans"
-            element={
-              <Navigate
-                to="/dashboard/billing/plans"
-                replace
-              />
-            }
+            element={<Navigate to="/dashboard/billing/plans" replace />}
           />
 
           <Route
             path="/billing/reports"
-            element={
-              <Navigate
-                to="/dashboard/billing/reports"
-                replace
-              />
-            }
+            element={<Navigate to="/dashboard/billing/reports" replace />}
           />
 
           <Route
             path="/billing/payment-collection"
             element={
-              <Navigate
-                to="/dashboard/billing/payment-collection"
-                replace
-              />
+              <Navigate to="/dashboard/billing/payment-collection" replace />
             }
           />
 
           {/* Unknown routes */}
 
-          <Route
-            path="*"
-            element={<NotFoundPage />}
-          />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

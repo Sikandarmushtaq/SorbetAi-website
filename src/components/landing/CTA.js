@@ -1,18 +1,17 @@
+import { useRef } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ArrowUpRight, Check, Sparkles } from "lucide-react";
 
-import { useRef } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowUpRight, Check, Sparkles } from 'lucide-react';
-
-import './CTA.css';
+import "./CTA.css";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 
 const benefits = [
-  'Free Ai Tokens Monthly',
-  '10-Minute Setup',
-  'No Code Required',
+  "Free Ai Tokens Monthly",
+  "10-Minute Setup",
+  "No Code Required",
 ];
 
 // Displays the main website call-to-action section.
@@ -21,7 +20,7 @@ export default function CTA() {
 
   useGSAP(
     () => {
-      const elements = sectionRef.current.querySelectorAll('.cta-reveal');
+      const elements = sectionRef.current.querySelectorAll(".cta-reveal");
 
       gsap.fromTo(
         elements,
@@ -34,42 +33,37 @@ export default function CTA() {
           opacity: 1,
           stagger: 0.12,
           duration: 0.85,
-          ease: 'power3.out',
+          ease: "power3.out",
           scrollTrigger: {
             trigger: sectionRef.current,
-            start: 'top 82%',
+            start: "top 82%",
             once: true,
           },
-        }
+        },
       );
 
-      gsap.to('.cta-blob-coral', {
+      gsap.to(".cta-blob-coral", {
         rotate: 360,
         duration: 42,
         repeat: -1,
-        ease: 'none',
+        ease: "none",
       });
 
-      gsap.to('.cta-blob-lavender', {
+      gsap.to(".cta-blob-lavender", {
         y: -15,
         x: 10,
         duration: 3.5,
         repeat: -1,
         yoyo: true,
-        ease: 'sine.inOut',
+        ease: "sine.inOut",
       });
     },
-    { scope: sectionRef }
+    { scope: sectionRef },
   );
 
   return (
-    <section
-      ref={sectionRef}
-      id="cta"
-      className="cta-section"
-    >
+    <section ref={sectionRef} id="cta" className="cta-section">
       <div className="cta-panel">
-
         {/* Organic Background Shapes */}
         <div className="cta-blob-coral" />
         <div className="cta-blob-lavender" />
@@ -80,21 +74,19 @@ export default function CTA() {
 
         {/* CTA Content */}
         <div className="cta-content">
-
           <span className="cta-eyebrow cta-reveal">
             <span />
             READY TO UPGRADE YOUR MESSAGING?
           </span>
 
           <h2 className="cta-reveal">
-            Stop losing customers to{' '}
-            <span>slow replies.</span>
+            Stop losing customers to <span>slow replies.</span>
           </h2>
 
           <p className="cta-description cta-reveal">
-            Start using Bellbee Ai free with monthly Ai tokens,
-            no credit card needed, and answer your WhatsApp,
-            Instagram, and Messenger customers around the clock.
+            Start using Bellbee Ai free with monthly Ai tokens, no credit card
+            needed, and answer your WhatsApp, Instagram, and Messenger customers
+            around the clock.
           </p>
 
           {/* Benefits */}
@@ -111,7 +103,6 @@ export default function CTA() {
 
           {/* CTA Buttons */}
           <div className="cta-actions cta-reveal">
-
             <a
               href="https://app.bellbee.ai/register"
               className="cta-button cta-primary"
@@ -127,7 +118,6 @@ export default function CTA() {
               Contact us
               <ArrowUpRight size={18} />
             </a>
-
           </div>
 
           {/* Footer Note */}
@@ -137,7 +127,6 @@ export default function CTA() {
             <span className="cta-footer-separator">•</span>
             <span>Live in about 10 minute</span>
           </div>
-
         </div>
       </div>
     </section>

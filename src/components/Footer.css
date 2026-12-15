@@ -1,4 +1,3 @@
-
 /* =========================================
    BELLBEE COMPACT FOOTER
    ========================================= */
@@ -13,7 +12,7 @@
 
   padding: 22px 4vw 25px;
   background: var(--ft-cream);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
 }
 
 .site-footer *,
@@ -38,7 +37,7 @@
 
 .footer-container::before,
 .footer-container::after {
-  content: '';
+  content: "";
   position: absolute;
   z-index: -1;
   pointer-events: none;

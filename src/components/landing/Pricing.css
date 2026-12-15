@@ -1,4 +1,3 @@
-
 /* =========================================
    PRICING SECTION
 ========================================= */
@@ -29,7 +28,6 @@
   pointer-events: none;
 }
 
-
 /* =========================================
    HEADING
 ========================================= */
@@ -59,7 +57,7 @@
 
 .pricing-heading h2 {
   color: var(--green);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: clamp(2.6rem, 5.5vw, 4.8rem);
   font-weight: 800;
   line-height: 0.96;
@@ -68,7 +66,7 @@
 
 .pricing-heading h2 span {
   color: var(--coral);
-  font-family: 'Newsreader', Georgia, serif;
+  font-family: "Newsreader", Georgia, serif;
   font-style: italic;
   font-weight: 400;
 }
@@ -80,7 +78,6 @@
   font-size: 14px;
   line-height: 1.65;
 }
-
 
 /* =========================================
    PRICING GRID
@@ -102,7 +99,6 @@
   border-radius: 30px;
   color: var(--green);
 }
-
 
 /* =========================================
    ALL IN ONE CARD
@@ -143,7 +139,7 @@
 
 .pricing-card h3 {
   color: var(--green);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 27px;
   font-weight: 800;
   line-height: 1;
@@ -158,7 +154,6 @@
   line-height: 1.55;
 }
 
-
 /* =========================================
    PRICE
 ========================================= */
@@ -172,7 +167,7 @@
 
 .pricing-price > strong {
   color: var(--green);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: clamp(4rem, 7vw, 5.5rem);
   font-weight: 800;
   line-height: 0.85;
@@ -206,7 +201,6 @@
   opacity: 0.75;
 }
 
-
 /* =========================================
    EARLY BIRD
 ========================================= */
@@ -233,7 +227,6 @@
   font-weight: 800;
 }
 
-
 /* =========================================
    INCLUDED FEATURES
 ========================================= */
@@ -245,7 +238,7 @@
 .pricing-included h4 {
   margin-bottom: 12px;
   color: var(--green);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 14px;
   font-weight: 800;
 }
@@ -283,7 +276,6 @@
   color: var(--green);
 }
 
-
 /* =========================================
    ALL IN ONE BUTTON
 ========================================= */
@@ -301,7 +293,7 @@
   border: 2px solid transparent;
   border-radius: 99px;
 
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 13px;
   font-weight: 800;
 
@@ -342,7 +334,6 @@
   background: var(--coral);
 }
 
-
 /* =========================================
    CUSTOM PLAN
 ========================================= */
@@ -377,7 +368,7 @@
 
 .pricing-custom-price strong {
   color: var(--green);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: clamp(2.6rem, 4vw, 3.7rem);
   font-weight: 800;
   line-height: 0.95;
@@ -433,7 +424,6 @@
   text-align: center;
 }
 
-
 /* =========================================
    TABLET
 ========================================= */
@@ -456,7 +446,6 @@
     column-gap: 10px;
   }
 }
-
 
 /* =========================================
    MOBILE
@@ -502,7 +491,6 @@
     row-gap: 12px;
   }
 }
-
 
 /* =========================================
    SMALL MOBILE

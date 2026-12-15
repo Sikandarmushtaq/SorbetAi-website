@@ -1,14 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-
-import {
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   Bell,
@@ -22,13 +14,14 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { AdminAvatar, useAdminIdentity } from "../../Pages/admin/AdminBusinessPages";
+import {
+  AdminAvatar,
+  useAdminIdentity,
+} from "../../Pages/admin/AdminBusinessPages";
 import { useAuth } from "../../context/AuthContext";
 import { useAdminToast } from "./AdminToastProvider";
 
-import {
-  isAdminPreviewEnabled,
-} from "../../services/admin/adminPreviewData";
+import { isAdminPreviewEnabled } from "../../services/admin/adminPreviewData";
 
 const LABELS = {
   brain: "Bellbee AI Brain",
@@ -71,18 +64,14 @@ export default function AdminHeader({ onOpenMenu }) {
   const anchorRef = useRef(null);
 
   const name =
-    [user?.first_name, user?.last_name]
-      .filter(Boolean)
-      .join(" ") ||
+    [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
     user?.full_name ||
     user?.name ||
     "Platform Admin";
 
   const email =
     user?.email ||
-    (isAdminPreviewEnabled
-      ? "Local design preview"
-      : "Admin account");
+    (isAdminPreviewEnabled ? "Local design preview" : "Admin account");
 
   const segment = pathname.split("/")[2];
 
@@ -116,10 +105,7 @@ export default function AdminHeader({ onOpenMenu }) {
     document.addEventListener("keydown", onKey);
 
     return () => {
-      document.removeEventListener(
-        "pointerdown",
-        outside
-      );
+      document.removeEventListener("pointerdown", outside);
 
       document.removeEventListener("keydown", onKey);
     };
@@ -135,10 +121,8 @@ export default function AdminHeader({ onOpenMenu }) {
 
     navigate(
       `/admin/users${
-        query.trim()
-          ? `?q=${encodeURIComponent(query.trim())}`
-          : ""
-      }`
+        query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""
+      }`,
     );
   };
 
@@ -148,7 +132,7 @@ export default function AdminHeader({ onOpenMenu }) {
     if (isAdminPreviewEnabled) {
       toast.preview(
         "Preview session",
-        "Sign out is disabled in local UI-only preview. No admin session was created."
+        "Sign out is disabled in local UI-only preview. No admin session was created.",
       );
       return;
     }
@@ -157,10 +141,7 @@ export default function AdminHeader({ onOpenMenu }) {
       await signOut();
       navigate("/signin", { replace: true });
     } catch (error) {
-      toast.error(
-        "Could not sign out",
-        error?.message || "Please try again."
-      );
+      toast.error("Could not sign out", error?.message || "Please try again.");
     }
   };
 
@@ -186,18 +167,12 @@ export default function AdminHeader({ onOpenMenu }) {
         </div>
       </div>
 
-      <form
-        className="bb-admin-search"
-        onSubmit={handleSearch}
-        role="search"
-      >
+      <form className="bb-admin-search" onSubmit={handleSearch} role="search">
         <Search size={18} />
 
         <input
           value={query}
-          onChange={(event) =>
-            setQuery(event.target.value)
-          }
+          onChange={(event) => setQuery(event.target.value)}
           placeholder="Search members, emails..."
           aria-label="Search registered users"
         />
@@ -224,25 +199,20 @@ export default function AdminHeader({ onOpenMenu }) {
           onClick={() =>
             toast.info(
               "Notifications",
-              "Admin alerts will appear here when notification services are connected."
+              "Admin alerts will appear here when notification services are connected.",
             )
           }
         >
           <Bell size={19} />
         </button>
 
-        <div
-          className="bb-admin-profile-anchor"
-          ref={anchorRef}
-        >
+        <div className="bb-admin-profile-anchor" ref={anchorRef}>
           <button
             type="button"
             className={`bb-admin-profile-trigger ${
               profileOpen ? "is-open" : ""
             }`}
-            onClick={() =>
-              setProfileOpen((open) => !open)
-            }
+            onClick={() => setProfileOpen((open) => !open)}
             aria-label="Open admin account menu"
             aria-expanded={profileOpen}
             aria-haspopup="menu"
@@ -254,17 +224,11 @@ export default function AdminHeader({ onOpenMenu }) {
               <small>Platform Admin</small>
             </span>
 
-            <ChevronDown
-              className="bb-admin-profile-chevron"
-              size={15}
-            />
+            <ChevronDown className="bb-admin-profile-chevron" size={15} />
           </button>
 
           {profileOpen && (
-            <div
-              className="bb-admin-profile-menu"
-              role="menu"
-            >
+            <div className="bb-admin-profile-menu" role="menu">
               <div className="bb-admin-profile-intro">
                 <AdminAvatar user={user} className="large" />
 
@@ -296,7 +260,11 @@ export default function AdminHeader({ onOpenMenu }) {
                 Users management
               </button>
 
-              <button role="menuitem" type="button" onClick={() => go("/admin/profile")}>
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => go("/admin/profile")}
+              >
                 <UserRound size={17} /> My Profile
               </button>
 

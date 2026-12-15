@@ -1,7 +1,17 @@
-
-import { CheckCheck } from 'lucide-react';
-import { API_ORIGIN } from '../../services/apiConfig';
-function safeImage(value){try{const url=new URL(value,API_ORIGIN);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return '';}}
+import { CheckCheck } from "lucide-react";
+import { API_ORIGIN } from "../../services/apiConfig";
+function safeImage(value) {
+  try {
+    const url = new URL(value, API_ORIGIN);
+    return ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
+}
 
 export default function ChatMessages({
   messages = [],
@@ -12,26 +22,47 @@ export default function ChatMessages({
   return (
     <div className="chatbot-messages">
       {messages.map((message) => {
-        const isUser = message.sender === 'user';
+        const isUser = message.sender === "user";
 
         return (
           <div
             key={message.id}
             className={`chatbot-message-row ${
-              isUser ? 'user-row' : 'assistant-row'
+              isUser ? "user-row" : "assistant-row"
             }`}
           >
             <div
               className={`chatbot-message ${
-                isUser ? 'user-message' : 'assistant-message'
+                isUser ? "user-message" : "assistant-message"
               }`}
             >
               <span className="chatbot-message-sender">
-                {isUser ? customer?.name || 'You' : message.sender === 'agent' ? 'Support team' : 'Bellbee AI'}
+                {isUser
+                  ? customer?.name || "You"
+                  : message.sender === "agent"
+                    ? "Support team"
+                    : "Bellbee AI"}
               </span>
 
               {message.text && <p>{message.text}</p>}
-              {(message.images||[]).map((image,i)=>{const url=safeImage(image.url);return url?<a key={i} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt="Shared attachment" loading="lazy" style={{maxWidth:"100%",borderRadius:8}}/></a>:null;})}
+              {(message.images || []).map((image, i) => {
+                const url = safeImage(image.url);
+                return url ? (
+                  <a
+                    key={i}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img
+                      src={url}
+                      alt="Shared attachment"
+                      loading="lazy"
+                      style={{ maxWidth: "100%", borderRadius: 8 }}
+                    />
+                  </a>
+                ) : null;
+              })}
 
               {message.fileName && (
                 <small className="chatbot-attachment-name">
@@ -41,7 +72,13 @@ export default function ChatMessages({
 
               {isUser && (
                 <small className="chatbot-message-status">
-                  {message.pending ? 'Sending…' : <><CheckCheck size={12} /> Sent</>}
+                  {message.pending ? (
+                    "Sending…"
+                  ) : (
+                    <>
+                      <CheckCheck size={12} /> Sent
+                    </>
+                  )}
                 </small>
               )}
             </div>

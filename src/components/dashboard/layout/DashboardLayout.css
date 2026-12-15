@@ -48,65 +48,76 @@
 }
 
 .bellbee-dashboard button:disabled {
-  cursor: not-allowed; opacity: .55;
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .bellbee-dashboard button:focus-visible {
-  outline: 2px solid var(--db-coral); outline-offset: 2px;
+  outline: 2px solid var(--db-coral);
+  outline-offset: 2px;
 }
 
 .bellbee-dashboard input:focus-visible {
-  outline: 2px solid var(--db-coral); outline-offset: 2px;
+  outline: 2px solid var(--db-coral);
+  outline-offset: 2px;
 }
 
 .bellbee-dashboard select:focus-visible {
-  outline: 2px solid var(--db-coral); outline-offset: 2px;
+  outline: 2px solid var(--db-coral);
+  outline-offset: 2px;
 }
 
 .bellbee-dashboard textarea:focus-visible {
-  outline: 2px solid var(--db-coral); outline-offset: 2px;
+  outline: 2px solid var(--db-coral);
+  outline-offset: 2px;
 }
 
 .db-main {
-  min-height: 100vh; margin-left: 100px; padding: 0 27px 42px 8px; transition: margin-left .14s ease-out;
+  min-height: 100vh;
+  margin-left: 100px;
+  padding: 0 27px 42px 8px;
+  transition: margin-left 0.14s ease-out;
 }
 
 .db-page-content {
-  width: 100%; max-width: 1500px; margin: 0 auto; padding: 4px 0 24px;
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 4px 0 24px;
 }
 
 @media (max-width: 760px) {
-.db-main {
-  margin-left: 0; padding: 0 15px 28px;
-}
-.bellbee-dashboard.db-mobile-nav-open .db-main {
-  display: none;
-}
-
+  .db-main {
+    margin-left: 0;
+    padding: 0 15px 28px;
+  }
+  .bellbee-dashboard.db-mobile-nav-open .db-main {
+    display: none;
+  }
 }
 
 @media (max-width: 480px) {
-.db-main {
-  padding-right: 10px; padding-left: 10px;
-}
-
+  .db-main {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
 }
 
 @media (max-width: 760px) {
-.db-main {
-  margin-left: 0; padding: 0 13px 90px;
-}
-.db-page-content {
-  padding-bottom: 16px;
-}
-
+  .db-main {
+    margin-left: 0;
+    padding: 0 13px 90px;
+  }
+  .db-page-content {
+    padding-bottom: 16px;
+  }
 }
 
 @media (max-width: 480px) {
-.db-main {
-  padding-right: 10px; padding-left: 10px;
-}
-
+  .db-main {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
 }
 
 /* ============================================================
@@ -114,22 +125,21 @@
    Keep the opened page's overlay ABOVE the sticky header/side nav.
    Normal pages are unchanged when no popup is open.
    ============================================================ */
-.bellbee-dashboard .db-page-content:has(
-  .sp-modal-backdrop,
-  .ap-modal-backdrop,
-  .tp-backdrop,
-  .dp-modal-backdrop,
-  .dp-suggestions-modal-overlay
-) {
+.bellbee-dashboard
+  .db-page-content:has(
+    .sp-modal-backdrop,
+    .ap-modal-backdrop,
+    .tp-backdrop,
+    .dp-modal-backdrop,
+    .dp-suggestions-modal-overlay
+  ) {
   position: relative;
   z-index: 10000 !important;
 }
 
-.bellbee-dashboard .db-page-content:has(
-  .sp-modal-backdrop,
-  .ap-modal-backdrop,
-  .tp-backdrop
-) :is(.sp-modal-backdrop, .ap-modal-backdrop, .tp-backdrop) {
+.bellbee-dashboard
+  .db-page-content:has(.sp-modal-backdrop, .ap-modal-backdrop, .tp-backdrop)
+  :is(.sp-modal-backdrop, .ap-modal-backdrop, .tp-backdrop) {
   position: fixed !important;
   inset: 0 !important;
   z-index: 20000 !important;
@@ -138,11 +148,7 @@
   padding: 18px;
 }
 
-.bellbee-dashboard :is(
-  .sp-modal,
-  .ap-modal,
-  .tp-dialog
-) {
+.bellbee-dashboard :is(.sp-modal, .ap-modal, .tp-dialog) {
   min-height: 0;
   max-height: min(80dvh, 700px) !important;
   margin: auto;
@@ -158,20 +164,14 @@
 }
 
 @media (max-width: 760px) {
-  .bellbee-dashboard .db-page-content:has(
-    .sp-modal-backdrop,
-    .ap-modal-backdrop,
-    .tp-backdrop
-  ) :is(.sp-modal-backdrop, .ap-modal-backdrop, .tp-backdrop) {
+  .bellbee-dashboard
+    .db-page-content:has(.sp-modal-backdrop, .ap-modal-backdrop, .tp-backdrop)
+    :is(.sp-modal-backdrop, .ap-modal-backdrop, .tp-backdrop) {
     align-items: flex-end;
     padding: 8px 8px max(8px, env(safe-area-inset-bottom));
   }
 
-  .bellbee-dashboard :is(
-    .sp-modal,
-    .ap-modal,
-    .tp-dialog
-  ) {
+  .bellbee-dashboard :is(.sp-modal, .ap-modal, .tp-dialog) {
     width: 100%;
     max-height: 88dvh !important;
     border-radius: 18px;

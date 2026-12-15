@@ -1,11 +1,6 @@
-import {
-  requiredPlatformPath,
-} from './platform.api';
+import { requiredPlatformPath } from "./platform.api";
 
-import {
-  apiRequest,
-  apiStreamRequest,
-} from './platform.api';
+import { apiRequest, apiStreamRequest } from "./platform.api";
 
 /* ==========================================
    ENVIRONMENT CONFIGURATION
@@ -13,11 +8,10 @@ import {
 
 const BASE = requiredPlatformPath(
   process.env.REACT_APP_API_ADMIN_BRAIN_TEST_PATH,
-  'REACT_APP_API_ADMIN_BRAIN_TEST_PATH'
+  "REACT_APP_API_ADMIN_BRAIN_TEST_PATH",
 );
 
-const id = value =>
-  encodeURIComponent(String(value));
+const id = (value) => encodeURIComponent(String(value));
 
 /* ==========================================
    TEST AI API
@@ -28,61 +22,37 @@ export const testAiApi = {
 
   /* CREATE CHANNEL-SPECIFIC SESSION */
 
-  createSession: (
-    channel = 'webchat'
-  ) => {
-    if (
-      channel !== 'webchat'
-    ) {
-      throw new Error(
-        'New platform tests must use Website Chat.'
-      );
+  createSession: (channel = "webchat") => {
+    if (channel !== "webchat") {
+      throw new Error("New platform tests must use Website Chat.");
     }
 
-    return apiRequest(
-      `${BASE}/sessions`,
-      {
-        method: 'POST',
-        body: { channel },
-      }
-    );
+    return apiRequest(`${BASE}/sessions`, {
+      method: "POST",
+      body: { channel },
+    });
   },
 
   /* PAGINATED SESSION LIST */
 
-  sessions: ({
-    page = 1,
-    page_size = 20,
-    signal,
-  } = {}) =>
+  sessions: ({ page = 1, page_size = 20, signal } = {}) =>
     apiRequest(
-      `${BASE}/sessions?${
-        new URLSearchParams({
-          page,
-          page_size,
-        })
-      }`,
-      { signal }
+      `${BASE}/sessions?${new URLSearchParams({
+        page,
+        page_size,
+      })}`,
+      { signal },
     ),
 
   /* SESSION DETAILS */
 
-  getSession: (
-    sessionId,
-    {
-      page = 1,
-      page_size = 50,
-      signal,
-    } = {}
-  ) =>
+  getSession: (sessionId, { page = 1, page_size = 50, signal } = {}) =>
     apiRequest(
-      `${BASE}/sessions/${id(sessionId)}?${
-        new URLSearchParams({
-          page,
-          page_size,
-        })
-      }`,
-      { signal }
+      `${BASE}/sessions/${id(sessionId)}?${new URLSearchParams({
+        page,
+        page_size,
+      })}`,
+      { signal },
     ),
 
   /* ==========================================
@@ -99,64 +69,37 @@ export const testAiApi = {
     let session;
     let total;
 
-    for (
-      let page = 1;
-      page <= 100;
-      page += 1
-    ) {
-      const data =
-        await testAiApi.getSession(
-          sessionId,
-          {
-            page,
-            page_size: 200,
-          }
-        );
+    for (let page = 1; page <= 100; page += 1) {
+      const data = await testAiApi.getSession(sessionId, {
+        page,
+        page_size: 200,
+      });
 
-      const history =
-        data?.messages;
+      const history = data?.messages;
 
       if (
-        String(data?.id) !==
-          String(sessionId) ||
-
-        !Array.isArray(
-          history?.items
-        ) ||
-
-        !Number.isInteger(
-          history.total
-        ) ||
-
+        String(data?.id) !== String(sessionId) ||
+        !Array.isArray(history?.items) ||
+        !Number.isInteger(history.total) ||
         history.total < 0
       ) {
-        throw new Error(
-          'Invalid Test AI history response.'
-        );
+        throw new Error("Invalid Test AI history response.");
       }
 
       if (
         session &&
-        (
-          history.total !== total ||
-          data.channel !== session.channel
-        )
+        (history.total !== total || data.channel !== session.channel)
       ) {
-        throw new Error(
-          'The session changed while loading. Refresh history.'
-        );
+        throw new Error("The session changed while loading. Refresh history.");
       }
 
       session = data;
       total = history.total;
 
       for (const item of history.items) {
-        if (
-          !item.id ||
-          seen.has(item.id)
-        ) {
+        if (!item.id || seen.has(item.id)) {
           throw new Error(
-            'Test AI history changed while loading. Refresh history.'
+            "Test AI history changed while loading. Refresh history.",
           );
         }
 
@@ -175,94 +118,60 @@ export const testAiApi = {
         };
       }
 
-      if (
-        !history.items.length ||
-        messages.length > total
-      ) {
-        throw new Error(
-          'Incomplete Test AI history. Refresh history.'
-        );
+      if (!history.items.length || messages.length > total) {
+        throw new Error("Incomplete Test AI history. Refresh history.");
       }
     }
 
-    throw new Error(
-      'Test AI history is too large to load in one view.'
-    );
+    throw new Error("Test AI history is too large to load in one view.");
   },
 
   /* JSON MESSAGE RESPONSE */
 
-  message: (
-    sessionId,
-    clientMessageId,
-    text
-  ) =>
-    apiRequest(
-      `${BASE}/sessions/${id(sessionId)}/messages`,
-      {
-        method: 'POST',
+  message: (sessionId, clientMessageId, text) =>
+    apiRequest(`${BASE}/sessions/${id(sessionId)}/messages`, {
+      method: "POST",
 
-        body: {
-          client_message_id:
-            clientMessageId,
+      body: {
+        client_message_id: clientMessageId,
 
-          text,
-        },
-      }
-    ),
+        text,
+      },
+    }),
 
   /* AUTHENTICATED SSE STREAM */
 
-  streamMessage: (
-    sessionId,
-    clientMessageId,
-    text,
-    onProgress,
-    signal
-  ) =>
-    apiStreamRequest(
-      `${BASE}/sessions/${id(sessionId)}/messages/stream`,
-      {
-        body: {
-          client_message_id:
-            clientMessageId,
+  streamMessage: (sessionId, clientMessageId, text, onProgress, signal) =>
+    apiStreamRequest(`${BASE}/sessions/${id(sessionId)}/messages/stream`, {
+      body: {
+        client_message_id: clientMessageId,
 
-          text,
-        },
+        text,
+      },
 
-        onProgress,
-        signal,
-      }
-    ),
+      onProgress,
+      signal,
+    }),
 
   /* RESET SESSION */
 
-  reset: sessionId =>
-    apiRequest(
-      `${BASE}/sessions/${id(sessionId)}/reset`,
-      {
-        method: 'POST',
-        body: {},
-      }
-    ),
+  reset: (sessionId) =>
+    apiRequest(`${BASE}/sessions/${id(sessionId)}/reset`, {
+      method: "POST",
+      body: {},
+    }),
 
   /* DELETE SESSION */
 
-  remove: sessionId =>
-    apiRequest(
-      `${BASE}/sessions/${id(sessionId)}`,
-      {
-        method: 'DELETE',
-      }
-    ),
+  remove: (sessionId) =>
+    apiRequest(`${BASE}/sessions/${id(sessionId)}`, {
+      method: "DELETE",
+    }),
 
   /* ANSWER EXPLANATION */
 
-  explain: (
-    sessionId,
-    messageId
-  ) =>
+  explain: (sessionId, messageId) =>
     apiRequest(
-      `${BASE}/sessions/${id(sessionId)}/messages/${id(messageId)}/explain`
+      `${BASE}/sessions/${id(sessionId)}/messages/${id(messageId)}/explain`,
     ),
 };

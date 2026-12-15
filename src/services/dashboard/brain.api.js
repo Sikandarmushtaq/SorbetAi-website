@@ -1,7 +1,7 @@
-import { closedDatesApi } from './closed-dates.api';
-import { knowledgeApi } from './knowledge.api';
-import { locationsApi } from './locations.api';
-import { staffApi } from './staff.api';
+import { closedDatesApi } from "./closed-dates.api";
+import { knowledgeApi } from "./knowledge.api";
+import { locationsApi } from "./locations.api";
+import { staffApi } from "./staff.api";
 
 const removableResources = {
   closedDates: closedDatesApi,
@@ -17,5 +17,5 @@ export function deleteBrainResource(resource, id) {
     throw new Error(`The ${resource} delete action is not supported.`);
   }
 
-  return api.request({ method: 'DELETE', id });
+  return api.request({ method: "DELETE", id });
 }

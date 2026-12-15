@@ -1,5 +1,5 @@
-import { apiRequest } from './apiClient';
-import { AUTH_PATHS, requiredApiPath } from './apiConfig';
+import { apiRequest } from "./apiClient";
+import { AUTH_PATHS, requiredApiPath } from "./apiConfig";
 
 const paths = {
   avatar: process.env.REACT_APP_API_PROFILE_AVATAR_PATH,
@@ -11,8 +11,7 @@ const paths = {
   deletion: process.env.REACT_APP_API_DELETE_ACCOUNT_PATH,
 };
 
-const path = key =>
-  requiredApiPath(paths[key], key);
+const path = (key) => requiredApiPath(paths[key], key);
 
 const request = async (key, options = {}) =>
   apiRequest(path(key), {
@@ -22,25 +21,25 @@ const request = async (key, options = {}) =>
 
 const patch = (key, body) =>
   request(key, {
-    method: 'PATCH',
+    method: "PATCH",
     body,
   });
 
 const post = (key, body) =>
   request(key, {
-    method: 'POST',
+    method: "POST",
     body,
   });
 
-export const canChangePassword = user =>
+export const canChangePassword = (user) =>
   user?.can_change_password === true &&
-  String(user?.auth_provider || '').toLowerCase() !== 'google' &&
+  String(user?.auth_provider || "").toLowerCase() !== "google" &&
   user?.has_password !== false;
 
 export const identityApi = {
   saveName: (first_name, last_name) =>
     apiRequest(AUTH_PATHS.me, {
-      method: 'PATCH',
+      method: "PATCH",
       body: {
         first_name,
         last_name,
@@ -50,7 +49,7 @@ export const identityApi = {
 
   changePassword: (current_password, new_password) =>
     apiRequest(AUTH_PATHS.changePassword, {
-      method: 'POST',
+      method: "POST",
       body: {
         current_password,
         new_password,
@@ -61,70 +60,51 @@ export const identityApi = {
   uploadAvatar(file) {
     if (
       !file ||
-      ![
-        'image/jpeg',
-        'image/png',
-        'image/webp',
-      ].includes(file.type) ||
+      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
       file.size > 3 * 1024 * 1024
     ) {
-      throw new Error(
-        'Choose JPG, PNG or WebP, maximum 3 MB.'
-      );
+      throw new Error("Choose JPG, PNG or WebP, maximum 3 MB.");
     }
 
     const body = new FormData();
 
-    body.append('file', file);
+    body.append("file", file);
 
-    return post('avatar', body);
+    return post("avatar", body);
   },
 
   removeAvatar: () =>
-    request('avatar', {
-      method: 'DELETE',
+    request("avatar", {
+      method: "DELETE",
     }),
 
-  requestPhone: phone =>
-    post('phoneRequest', { phone }),
+  requestPhone: (phone) => post("phoneRequest", { phone }),
 
   verifyPhone: (challenge_id, otp) =>
-    post('phoneVerify', {
+    post("phoneVerify", {
       challenge_id,
       otp,
     }),
 
-  getBusiness: () =>
-    request('business'),
+  getBusiness: () => request("business"),
 
-  saveBusiness: body =>
-    patch('business', body),
+  saveBusiness: (body) => patch("business", body),
 
-  getOptions: () =>
-    request('options'),
+  getOptions: () => request("options"),
 
-  getSessions: () =>
-    request('sessions'),
+  getSessions: () => request("sessions"),
 
   revokeAll: () =>
-    apiRequest(
-      `${path('sessions')}/revoke-all`,
-      {
-        method: 'DELETE',
-        requireSuccess: true,
-      }
-    ),
+    apiRequest(`${path("sessions")}/revoke-all`, {
+      method: "DELETE",
+      requireSuccess: true,
+    }),
 
-  getDeletion: () =>
-    request('deletion'),
+  getDeletion: () => request("deletion"),
 
-  requestDeletion: ({
-    confirmation,
-    email,
-    reason,
-  }) =>
-    request('deletion', {
-      method: 'POST',
+  requestDeletion: ({ confirmation, email, reason }) =>
+    request("deletion", {
+      method: "POST",
       body: {
         confirmation,
         email,
@@ -135,20 +115,17 @@ export const identityApi = {
 };
 
 export const fieldError = (error, name) =>
-  error?.errors?.find?.(
-    item => item.field === name
-  )?.message || '';
+  error?.errors?.find?.((item) => item.field === name)?.message || "";
 
-export const errorText = error =>
+export const errorText = (error) =>
   [
     error?.message,
 
     ...(Array.isArray(error?.errors)
       ? error.errors.map(
-          e =>
-            `${e.field ? `${e.field}: ` : ''}${e.message || ''}`
+          (e) => `${e.field ? `${e.field}: ` : ""}${e.message || ""}`,
         )
       : []),
   ]
     .filter(Boolean)
-    .join(' ') || 'Request failed.';
+    .join(" ") || "Request failed.";

@@ -1,22 +1,16 @@
-import { apiRequest } from '../apiClient';
-import { requiredApiPath } from '../apiConfig';
+import { apiRequest } from "../apiClient";
+import { requiredApiPath } from "../apiConfig";
 
 const base = () =>
   requiredApiPath(
     process.env.REACT_APP_API_NOTIFICATIONS_PATH,
-    'REACT_APP_API_NOTIFICATIONS_PATH'
+    "REACT_APP_API_NOTIFICATIONS_PATH",
   );
 
 export const notificationsApi = {
-  isConfigured: () =>
-    Boolean(process.env.REACT_APP_API_NOTIFICATIONS_PATH),
+  isConfigured: () => Boolean(process.env.REACT_APP_API_NOTIFICATIONS_PATH),
 
-  list: ({
-    limit = 20,
-    offset = 0,
-    unread_only = false,
-    signal,
-  } = {}) =>
+  list: ({ limit = 20, offset = 0, unread_only = false, signal } = {}) =>
     apiRequest(
       `${base()}?${new URLSearchParams({
         limit: String(limit),
@@ -24,31 +18,28 @@ export const notificationsApi = {
         unread_only: String(unread_only),
       })}`,
       {
-        method: 'GET',
+        method: "GET",
         requireSuccess: true,
         signal,
-      }
+      },
     ),
 
   unreadCount: () =>
     apiRequest(`${base()}/unread-count`, {
-      method: 'GET',
+      method: "GET",
       requireSuccess: true,
     }),
 
-  markRead: id =>
-    apiRequest(
-      `${base()}/${encodeURIComponent(id)}/read`,
-      {
-        method: 'PATCH',
-        expectedStatus: 204,
-        requireSuccess: false,
-      }
-    ),
+  markRead: (id) =>
+    apiRequest(`${base()}/${encodeURIComponent(id)}/read`, {
+      method: "PATCH",
+      expectedStatus: 204,
+      requireSuccess: false,
+    }),
 
   markAllRead: () =>
     apiRequest(`${base()}/read-all`, {
-      method: 'PATCH',
+      method: "PATCH",
       expectedStatus: 204,
       requireSuccess: false,
     }),

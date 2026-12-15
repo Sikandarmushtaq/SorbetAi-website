@@ -1,8 +1,8 @@
-import { useNotifications } from '../../../context/NotificationContext';
-import './MobileMoreMenu.css';
-import { ChevronRight } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
-import { navigationGroups, utilityItems } from './navigation';
+import { useNotifications } from "../../../context/NotificationContext";
+import "./MobileMoreMenu.css";
+import { ChevronRight } from "lucide-react";
+import { NavLink } from "react-router-dom";
+import { navigationGroups, utilityItems } from "./navigation";
 
 const routeFor = (id) => `/dashboard/${id}`;
 
@@ -14,13 +14,22 @@ export default function MobileMoreMenu({ onNavigate }) {
         <section className="db-mobile-more-group" key={group.title}>
           <p>{group.title}</p>
           <div className="db-mobile-more-list">
-            {group.items.filter(item => !item.ownerOnly || canViewAiUsage).map(({ id, label, icon: Icon }) => (
-              <NavLink key={id} to={routeFor(id)} onClick={onNavigate} className={({ isActive }) => `db-mobile-more-link ${isActive ? 'active' : ''}`}>
-                <Icon size={17} />
-                <span>{label}</span>
-                <ChevronRight size={16} />
-              </NavLink>
-            ))}
+            {group.items
+              .filter((item) => !item.ownerOnly || canViewAiUsage)
+              .map(({ id, label, icon: Icon }) => (
+                <NavLink
+                  key={id}
+                  to={routeFor(id)}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    `db-mobile-more-link ${isActive ? "active" : ""}`
+                  }
+                >
+                  <Icon size={17} />
+                  <span>{label}</span>
+                  <ChevronRight size={16} />
+                </NavLink>
+              ))}
           </div>
         </section>
       ))}
@@ -28,7 +37,14 @@ export default function MobileMoreMenu({ onNavigate }) {
         <p>Account</p>
         <div className="db-mobile-more-list">
           {utilityItems.map(({ id, label, icon: Icon }) => (
-            <NavLink key={id} to={routeFor(id)} onClick={onNavigate} className={({ isActive }) => `db-mobile-more-link ${isActive ? 'active' : ''}`}>
+            <NavLink
+              key={id}
+              to={routeFor(id)}
+              onClick={onNavigate}
+              className={({ isActive }) =>
+                `db-mobile-more-link ${isActive ? "active" : ""}`
+              }
+            >
               <Icon size={17} />
               <span>{label}</span>
               <ChevronRight size={16} />

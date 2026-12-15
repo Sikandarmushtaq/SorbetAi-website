@@ -1,14 +1,14 @@
-import axios from 'axios';
+import axios from "axios";
 
 const base = String(
-  process.env.REACT_APP_API_BASE_URL ||
-  process.env.REACT_APP_API_URL ||
-  ''
-).trim().replace(/\/+$/, '');
+  process.env.REACT_APP_API_BASE_URL || process.env.REACT_APP_API_URL || "",
+)
+  .trim()
+  .replace(/\/+$/, "");
 
-const path = String(
-  process.env.REACT_APP_API_WEBCHAT_PUBLIC_PATH || ''
-).trim().replace(/\/+$/, '');
+const path = String(process.env.REACT_APP_API_WEBCHAT_PUBLIC_PATH || "")
+  .trim()
+  .replace(/\/+$/, "");
 
 const http = axios.create({
   baseURL: base,
@@ -26,9 +26,7 @@ function url(key, suffix) {
     !/^\/(?!\/)/.test(path) ||
     !base
   ) {
-    throw new Error(
-      'Invalid widget configuration.'
-    );
+    throw new Error("Invalid widget configuration.");
   }
 
   return `${path}/${encodeURIComponent(key)}/${suffix}`;
@@ -39,13 +37,8 @@ function url(key, suffix) {
    ========================================== */
 
 function authorization(token) {
-  if (
-    typeof token !== 'string' ||
-    !token.trim()
-  ) {
-    throw new Error(
-      'Visitor session is unavailable.'
-    );
+  if (typeof token !== "string" || !token.trim()) {
+    throw new Error("Visitor session is unavailable.");
   }
 
   return {
@@ -65,9 +58,7 @@ async function request(key, suffix, options) {
     });
 
     if (response.data?.success !== true) {
-      throw new Error(
-        'Unexpected widget response.'
-      );
+      throw new Error("Unexpected widget response.");
     }
 
     return response.data.data;
@@ -75,22 +66,16 @@ async function request(key, suffix, options) {
     const data = error.response?.data;
 
     const failure = new Error(
-      data?.message ||
-      error.message ||
-      'Connection failed.'
+      data?.message || error.message || "Connection failed.",
     );
 
-    failure.status =
-      error.response?.status || 0;
+    failure.status = error.response?.status || 0;
 
-    failure.code =
-      data?.code;
+    failure.code = data?.code;
 
-    failure.errors =
-      data?.errors;
+    failure.errors = data?.errors;
 
-    failure.cancelled =
-      axios.isCancel(error);
+    failure.cancelled = axios.isCancel(error);
 
     throw failure;
   }
@@ -101,42 +86,30 @@ async function request(key, suffix, options) {
    ========================================== */
 
 export const publicWebchatApi = {
-
   /* PUBLIC WIDGET CONFIGURATION */
 
   config: (key, signal) =>
-    request(key, 'config', {
-      method: 'GET',
+    request(key, "config", {
+      method: "GET",
       signal,
     }),
 
   /* SEND VISITOR MESSAGE */
 
-  send: (
-    key,
-    token,
-    text,
-    idempotencyKey,
-    signal,
-    contact
-  ) => {
+  send: (key, token, text, idempotencyKey, signal, contact) => {
     const data = { text };
 
-    if (
-      contact &&
-      Object.keys(contact).length
-    ) {
+    if (contact && Object.keys(contact).length) {
       data.contact = contact;
     }
 
-    return request(key, 'messages', {
-      method: 'POST',
+    return request(key, "messages", {
+      method: "POST",
 
       headers: {
         ...authorization(token),
 
-        'Idempotency-Key':
-          idempotencyKey,
+        "Idempotency-Key": idempotencyKey,
       },
 
       data,
@@ -146,17 +119,11 @@ export const publicWebchatApi = {
 
   /* MESSAGE HISTORY + HANDOVER STATE */
 
-  messages: (
-    key,
-    token,
-    after = 0,
-    signal
-  ) =>
-    request(key, 'messages', {
-      method: 'GET',
+  messages: (key, token, after = 0, signal) =>
+    request(key, "messages", {
+      method: "GET",
 
-      headers:
-        authorization(token),
+      headers: authorization(token),
 
       params: {
         after_seq: after,
@@ -168,16 +135,11 @@ export const publicWebchatApi = {
 
   /* CANCEL / END HUMAN HANDOVER */
 
-  cancelHandover: (
-    key,
-    token,
-    signal
-  ) =>
-    request(key, 'handover/cancel', {
-      method: 'POST',
+  cancelHandover: (key, token, signal) =>
+    request(key, "handover/cancel", {
+      method: "POST",
 
-      headers:
-        authorization(token),
+      headers: authorization(token),
 
       signal,
     }),

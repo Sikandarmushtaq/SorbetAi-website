@@ -1,31 +1,19 @@
-import {
-  useEffect,
-  useState,
-} from 'react';
+import { useEffect, useState } from "react";
 
-import {
-  Clock3,
-  UserRound,
-  MessageCircle,
-  RefreshCw,
-} from 'lucide-react';
+import { Clock3, UserRound, MessageCircle, RefreshCw } from "lucide-react";
 
-import {
-  workspaceMembersApi,
-} from '../../../services/dashboard/workspace-members.api';
+import { workspaceMembersApi } from "../../../services/dashboard/workspace-members.api";
 
 /* ==========================================
    DATE FORMATTING
    ========================================== */
 
 function formatTime(value) {
-  if (!value) return '';
+  if (!value) return "";
 
   const date = new Date(value);
 
-  return Number.isNaN(date.getTime())
-    ? ''
-    : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
 }
 
 /* ==========================================
@@ -33,30 +21,29 @@ function formatTime(value) {
    ========================================== */
 
 function markerText(event) {
-  const actor =
-    event.actor_name || 'A team member';
+  const actor = event.actor_name || "A team member";
 
   switch (event.type) {
-    case 'requested':
-      return 'Customer requested a team member.';
+    case "requested":
+      return "Customer requested a team member.";
 
-    case 'accepted':
+    case "accepted":
       return `${actor} accepted the handover.`;
 
-    case 'released':
+    case "released":
       return `${actor} returned the conversation to AI.`;
 
-    case 'cancelled':
-      return 'Customer cancelled the handover request.';
+    case "cancelled":
+      return "Customer cancelled the handover request.";
 
-    case 'timeout':
-      return 'No team member accepted. Conversation returned to AI.';
+    case "timeout":
+      return "No team member accepted. Conversation returned to AI.";
 
-    case 'idle_release':
-      return 'Human session ended due to inactivity. AI resumed.';
+    case "idle_release":
+      return "Human session ended due to inactivity. AI resumed.";
 
-    case 'visitor_left':
-      return 'Customer ended the human chat. AI resumed.';
+    case "visitor_left":
+      return "Customer ended the human chat. AI resumed.";
 
     default:
       return null;
@@ -70,39 +57,23 @@ function markerText(event) {
    Do not modify message sequence numbers.
    ========================================== */
 
-export function groupHandoverEvents(
-  events,
-  messages
-) {
+export function groupHandoverEvents(events, messages) {
   const groups = new Map();
   const seen = new Set();
 
   const rows = [...messages]
-    .filter(message =>
-      Number.isFinite(
-        Number(message.seq)
-      )
-    )
-    .sort(
-      (a, b) =>
-        Number(a.seq) - Number(b.seq)
-    );
+    .filter((message) => Number.isFinite(Number(message.seq)))
+    .sort((a, b) => Number(a.seq) - Number(b.seq));
 
   const ordered = Array.isArray(events)
     ? [...events].sort(
         (a, b) =>
-          Number(a.at_seq || 0) -
-            Number(b.at_seq || 0) ||
-
-          String(a.at || '')
-            .localeCompare(
-              String(b.at || '')
-            )
+          Number(a.at_seq || 0) - Number(b.at_seq || 0) ||
+          String(a.at || "").localeCompare(String(b.at || "")),
       )
     : [];
 
   for (const event of ordered) {
-
     if (!markerText(event)) {
       continue;
     }
@@ -112,7 +83,7 @@ export function groupHandoverEvents(
       event.at,
       event.at_seq,
       event.actor_user_id,
-    ].join(':');
+    ].join(":");
 
     if (seen.has(eventKey)) {
       continue;
@@ -120,17 +91,12 @@ export function groupHandoverEvents(
 
     seen.add(eventKey);
 
-    const sequence =
-      Number(event.at_seq || 0);
+    const sequence = Number(event.at_seq || 0);
 
     let target = null;
 
     if (rows.length) {
-
-      const latest =
-        Number(
-          rows[rows.length - 1].seq
-        );
+      const latest = Number(rows[rows.length - 1].seq);
 
       /*
        * A marker may arrive before its
@@ -142,10 +108,7 @@ export function groupHandoverEvents(
       }
 
       for (const message of rows) {
-        if (
-          Number(message.seq) <= sequence &&
-          sequence !== 0
-        ) {
+        if (Number(message.seq) <= sequence && sequence !== 0) {
           target = message.id;
         }
       }
@@ -168,40 +131,24 @@ export function groupHandoverEvents(
    CENTERED HANDOVER TIMELINE MARKERS
    ========================================== */
 
-export function HandoverMarkers({
-  events,
-}) {
-  if (
-    !Array.isArray(events) ||
-    !events.length
-  ) {
+export function HandoverMarkers({ events }) {
+  if (!Array.isArray(events) || !events.length) {
     return null;
   }
 
   return (
     <div className="si-handover-markers">
-
-      {events.map(event => (
-        <div
-          className="si-handover-marker"
-          key={event.eventKey}
-        >
+      {events.map((event) => (
+        <div className="si-handover-marker" key={event.eventKey}>
           <MessageCircle size={13} />
 
           <div>
-            <span>
-              {markerText(event)}
-            </span>
+            <span>{markerText(event)}</span>
 
-            {formatTime(event.at) && (
-              <small>
-                {formatTime(event.at)}
-              </small>
-            )}
+            {formatTime(event.at) && <small>{formatTime(event.at)}</small>}
           </div>
         </div>
       ))}
-
     </div>
   );
 }
@@ -210,71 +157,35 @@ export function HandoverMarkers({
    HANDOVER CONTEXT
    ========================================== */
 
-export function HandoverContext({
-  detail,
-}) {
-  const mode =
-    detail?.control_mode;
+export function HandoverContext({ detail }) {
+  const mode = detail?.control_mode;
 
-  if (
-    mode !== 'awaiting_human' &&
-    mode !== 'human_active'
-  ) {
+  if (mode !== "awaiting_human" && mode !== "human_active") {
     return null;
   }
 
-  const waiting =
-    mode === 'awaiting_human';
+  const waiting = mode === "awaiting_human";
 
-  const context =
-    detail.handover_context;
+  const context = detail.handover_context;
 
   return (
-    <section
-      className={
-        `si-handover-context ${
-          waiting ? 'is-waiting' : ''
-        }`
-      }
-    >
-
+    <section className={`si-handover-context ${waiting ? "is-waiting" : ""}`}>
       <div className="si-handover-heading">
-
-        {waiting
-          ? <Clock3 size={19} />
-          : <UserRound size={19} />}
+        {waiting ? <Clock3 size={19} /> : <UserRound size={19} />}
 
         <div>
-
           <strong>
-            {waiting
-              ? 'Waiting for a team member'
-              : 'Human mode active'}
+            {waiting ? "Waiting for a team member" : "Human mode active"}
           </strong>
 
           {detail.handover_requested_at && (
-            <small>
-              Requested:
-              {' '}
-              {formatTime(
-                detail.handover_requested_at
-              )}
-            </small>
+            <small>Requested: {formatTime(detail.handover_requested_at)}</small>
           )}
 
-          {!waiting &&
-            detail.handover_accepted_at && (
-              <small>
-                Accepted:
-                {' '}
-                {formatTime(
-                  detail.handover_accepted_at
-                )}
-              </small>
-            )}
-
+          {!waiting && detail.handover_accepted_at && (
+            <small>Accepted: {formatTime(detail.handover_accepted_at)}</small>
+          )}
         </div>
-
       </div>
 
       {context?.reason && (
@@ -293,41 +204,26 @@ export function HandoverContext({
         </p>
       )}
 
-      {Array.isArray(context?.items) &&
-        context.items.length > 0 && (
-          <div className="si-handover-items">
+      {Array.isArray(context?.items) && context.items.length > 0 && (
+        <div className="si-handover-items">
+          <strong>Referenced items</strong>
 
-            <strong>Referenced items</strong>
+          {context.items.map((item, index) => (
+            <div key={index}>
+              <span>{item.name || "Item"}</span>
 
-            {context.items.map(
-              (item, index) => (
-                <div key={index}>
-
-                  <span>
-                    {item.name || 'Item'}
-                  </span>
-
-                  {item.qty != null && (
-                    <span>
-                      × {item.qty}
-                    </span>
-                  )}
-
-                </div>
-              )
-            )}
-
-          </div>
-        )}
+              {item.qty != null && <span>× {item.qty}</span>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {waiting && (
         <small>
-          Customer messages are stored while
-          waiting. The AI resumes automatically
-          if the handover times out.
+          Customer messages are stored while waiting. The AI resumes
+          automatically if the handover times out.
         </small>
       )}
-
     </section>
   );
 }
@@ -343,48 +239,37 @@ export function AssignmentPicker({
   disabled,
   onSelect,
 }) {
-  const [members, setMembers] =
-    useState([]);
+  const [members, setMembers] = useState([]);
 
-  const [loading, setLoading] =
-    useState(true);
+  const [loading, setLoading] = useState(true);
 
-  const [error, setError] =
-    useState('');
+  const [error, setError] = useState("");
 
-  const [reload, setReload] =
-    useState(0);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
 
-    const controller =
-      new AbortController();
+    const controller = new AbortController();
 
     setMembers([]);
     setLoading(true);
-    setError('');
+    setError("");
 
     workspaceMembersApi
       .assignable({
         signal: controller.signal,
       })
 
-      .then(items => {
+      .then((items) => {
         if (active) {
           setMembers(items);
         }
       })
 
-      .catch(failure => {
-        if (
-          active &&
-          !controller.signal.aborted
-        ) {
-          setError(
-            failure.message ||
-            'Unable to load team members.'
-          );
+      .catch((failure) => {
+        if (active && !controller.signal.aborted) {
+          setError(failure.message || "Unable to load team members.");
         }
       })
 
@@ -398,7 +283,6 @@ export function AssignmentPicker({
       active = false;
       controller.abort();
     };
-
   }, [userId, reload]);
 
   /*
@@ -409,57 +293,31 @@ export function AssignmentPicker({
 
   const options = canManage
     ? members
-    : members.filter(
-        member =>
-          member.id === userId
-      );
+    : members.filter((member) => member.id === userId);
 
   const currentOutsideList =
-    Boolean(currentId) &&
-    !options.some(
-      member =>
-        member.id === currentId
-    );
+    Boolean(currentId) && !options.some((member) => member.id === currentId);
 
   return (
     <div className="si-assignment-picker">
-
       <label>
-
         <span>
           <UserRound size={14} />
-
           Assign to
         </span>
 
         <select
-          value={currentId || ''}
-
-          disabled={
-            disabled ||
-            loading ||
-            Boolean(error)
-          }
-
+          value={currentId || ""}
+          disabled={disabled || loading || Boolean(error)}
           aria-label="Assign conversation"
+          onChange={(event) => {
+            const next = event.target.value;
 
-          onChange={event => {
-            const next =
-              event.target.value;
-
-            if (
-              next === (currentId || '')
-            ) {
+            if (next === (currentId || "")) {
               return;
             }
 
-            if (
-              next &&
-              !options.some(
-                member =>
-                  member.id === next
-              )
-            ) {
+            if (next && !options.some((member) => member.id === next)) {
               return;
             }
 
@@ -470,71 +328,41 @@ export function AssignmentPicker({
             onSelect(next);
           }}
         >
-
-          <option value="">
-            Unassigned
-          </option>
+          <option value="">Unassigned</option>
 
           {currentOutsideList && (
-            <option
-              value={currentId}
-              disabled
-            >
-              Current assignee
-              (not available in list)
+            <option value={currentId} disabled>
+              Current assignee (not available in list)
             </option>
           )}
 
-          {options.map(member => (
-            <option
-              key={member.id}
-              value={member.id}
-            >
+          {options.map((member) => (
+            <option key={member.id} value={member.id}>
               {member.label}
 
-              {member.id === userId
-                ? ' — You'
-                : ''}
+              {member.id === userId ? " — You" : ""}
             </option>
           ))}
-
         </select>
-
       </label>
 
       <button
         type="button"
-
         className="dp-secondary-button"
-
         aria-label="Refresh assignable members"
-
-        disabled={
-          disabled || loading
-        }
-
-        onClick={() =>
-          setReload(value => value + 1)
-        }
+        disabled={disabled || loading}
+        onClick={() => setReload((value) => value + 1)}
       >
         <RefreshCw size={14} />
       </button>
 
-      {loading && (
-        <small role="status">
-          Loading active team members…
-        </small>
-      )}
+      {loading && <small role="status">Loading active team members…</small>}
 
       {error && (
-        <small
-          className="si-assignment-error"
-          role="alert"
-        >
+        <small className="si-assignment-error" role="alert">
           {error}
         </small>
       )}
-
     </div>
   );
 }

@@ -20,129 +20,129 @@ import {
   Lightbulb,
   UserCircle,
   Bell,
-} from 'lucide-react';
+} from "lucide-react";
 
 export const navigationGroups = [
   {
-    title: 'Communicate',
+    title: "Communicate",
 
     items: [
       {
-        id: 'chats',
-        label: 'Chats',
+        id: "chats",
+        label: "Chats",
         icon: MessageSquare,
       },
       {
-        id: 'leads',
-        label: 'Leads',
+        id: "leads",
+        label: "Leads",
         icon: UserRound,
       },
       {
-        id: 'customers',
-        label: 'Customers',
+        id: "customers",
+        label: "Customers",
         icon: Users,
       },
       {
-        id: 'templates',
-        label: 'Message Templates',
+        id: "templates",
+        label: "Message Templates",
         icon: FileText,
       },
       {
-        id: 'campaigns',
-        label: 'Campaigns',
+        id: "campaigns",
+        label: "Campaigns",
         icon: Megaphone,
       },
     ],
   },
 
   {
-    title: 'Manage',
+    title: "Manage",
 
     items: [
       {
-        id: 'orders',
-        label: 'Orders',
+        id: "orders",
+        label: "Orders",
         icon: ShoppingBag,
       },
       {
-        id: 'products',
-        label: 'Products',
+        id: "products",
+        label: "Products",
         icon: Package,
       },
       {
-        id: 'services',
-        label: 'Services',
+        id: "services",
+        label: "Services",
         icon: Briefcase,
       },
       {
-        id: 'brain',
-        label: 'AI Brain',
+        id: "brain",
+        label: "AI Brain",
         icon: Brain,
       },
       {
-        id: 'requests',
-        label: 'Requests Inbox',
+        id: "requests",
+        label: "Requests Inbox",
         icon: ClipboardList,
       },
       {
-        id: 'change-requests',
-        label: 'Change Requests',
+        id: "change-requests",
+        label: "Change Requests",
         icon: ClipboardList,
       },
       {
-        id: 'appointments',
-        label: 'Appointments',
+        id: "appointments",
+        label: "Appointments",
         icon: CalendarDays,
       },
     ],
   },
 
   {
-    title: 'Insights',
+    title: "Insights",
 
     items: [
       {
-        id: 'analytics',
-        label: 'Analytics',
+        id: "analytics",
+        label: "Analytics",
         icon: BarChart3,
       },
-      { id: 'ai-usage', label: 'AI Usage', icon: Brain, ownerOnly: true },
+      { id: "ai-usage", label: "AI Usage", icon: Brain, ownerOnly: true },
     ],
   },
 
   {
-    title: 'System',
+    title: "System",
 
     items: [
       {
-        id: 'channels',
-        label: 'Channels',
+        id: "channels",
+        label: "Channels",
         icon: Radio,
       },
       {
-        id: 'support',
-        label: 'Support',
+        id: "support",
+        label: "Support",
         icon: LifeBuoy,
       },
       {
-        id: 'billing',
-        label: 'Billing & Subscription',
+        id: "billing",
+        label: "Billing & Subscription",
         icon: CreditCard,
       },
       {
-        id: 'referrals',
+        id: "referrals",
         ownerOnly: true,
-        label: 'Referrals',
+        label: "Referrals",
         icon: Gift,
       },
       {
-        id: 'automation',
-        label: 'Automation Settings',
+        id: "automation",
+        label: "Automation Settings",
         icon: Settings,
       },
       {
-        id: 'settings/notifications',
-        label: 'Notification Settings',
+        id: "settings/notifications",
+        label: "Notification Settings",
         icon: Bell,
       },
     ],
@@ -151,32 +151,30 @@ export const navigationGroups = [
 
 export const utilityItems = [
   {
-    id: 'suggestions',
-    label: 'Suggestion Box',
+    id: "suggestions",
+    label: "Suggestion Box",
     icon: Lightbulb,
   },
   {
-    id: 'notifications',
-    label: 'Notifications',
+    id: "notifications",
+    label: "Notifications",
     icon: Bell,
   },
   {
-    id: 'profile',
-    label: 'Profile',
+    id: "profile",
+    label: "Profile",
     icon: UserCircle,
   },
 ];
 
 export const allDashboardItems = [
   {
-    id: '',
-    label: 'Dashboard',
+    id: "",
+    label: "Dashboard",
     icon: Home,
   },
 
-  ...navigationGroups.flatMap(
-    group => group.items
-  ),
+  ...navigationGroups.flatMap((group) => group.items),
 
   ...utilityItems,
 ];

@@ -1,4 +1,4 @@
-import { createResourceApi } from '../apiClient';
+import { createResourceApi } from "../apiClient";
 
 // API requests for the leads dashboard feature.
-export const leadsApi = createResourceApi('leads');
+export const leadsApi = createResourceApi("leads");

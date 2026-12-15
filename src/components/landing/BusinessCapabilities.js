@@ -1,145 +1,144 @@
-
-import { useRef, useState } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
-import { Link } from 'react-router-dom';
+import { useRef, useState } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import { Link } from "react-router-dom";
 
 import {
   ArrowUpRight,
   CheckCheck,
   MessageCircle,
   Sparkles,
-} from 'lucide-react';
+} from "lucide-react";
 
-import './BusinessCapabilities.css';
+import "./BusinessCapabilities.css";
 
 gsap.registerPlugin(useGSAP);
 
 const capabilities = [
   {
-    id: 'answer',
-    label: 'Answer questions',
-    heading: 'Answer questions',
-    description: 'Answer every customer question, at any hour.',
+    id: "answer",
+    label: "Answer questions",
+    heading: "Answer questions",
+    description: "Answer every customer question, at any hour.",
     messages: [
       {
-        sender: 'Customer',
-        text: 'Hi, are you open on Sunday?',
-        type: 'incoming',
+        sender: "Customer",
+        text: "Hi, are you open on Sunday?",
+        type: "incoming",
       },
       {
-        sender: 'Bellbee Ai',
-        text: 'We are closed on Sundays, but open Monday to Saturday from 9am. Can I help with anything else?',
-        type: 'outgoing',
+        sender: "Bellbee Ai",
+        text: "We are closed on Sundays, but open Monday to Saturday from 9am. Can I help with anything else?",
+        type: "outgoing",
       },
     ],
-    linkLabel: 'See how it works: Answer questions',
+    linkLabel: "See how it works: Answer questions",
     benefits: [
-      'Answers from your own business info',
+      "Answers from your own business info",
       "Replies in your customer's language",
-      'Hands off to your team when needed',
+      "Hands off to your team when needed",
     ],
-    timestamp: 'CUSTOMER CONVERSATION',
+    timestamp: "CUSTOMER CONVERSATION",
   },
   {
-    id: 'orders',
-    label: 'Take orders',
-    heading: 'Take orders right inside the chat',
-    description: 'Take orders directly through customer conversations.',
+    id: "orders",
+    label: "Take orders",
+    heading: "Take orders right inside the chat",
+    description: "Take orders directly through customer conversations.",
     messages: [
       {
-        sender: 'Customer',
-        text: 'I would like to order two of these, please.',
-        type: 'incoming',
+        sender: "Customer",
+        text: "I would like to order two of these, please.",
+        type: "incoming",
       },
       {
-        sender: 'Bellbee Ai',
-        text: 'Done. Your order is placed, and you will get a message as soon as it is on its way.',
-        type: 'outgoing',
+        sender: "Bellbee Ai",
+        text: "Done. Your order is placed, and you will get a message as soon as it is on its way.",
+        type: "outgoing",
       },
     ],
-    linkLabel: 'See how it works: Take orders',
+    linkLabel: "See how it works: Take orders",
     benefits: [
-      'Product catalog in the chat',
-      'Order confirmation messages',
-      'Courier tracking',
+      "Product catalog in the chat",
+      "Order confirmation messages",
+      "Courier tracking",
     ],
-    timestamp: 'ORDER CONVERSATION',
+    timestamp: "ORDER CONVERSATION",
   },
   {
-    id: 'appointments',
-    label: 'Book appointments',
-    heading: 'Book appointments without the back and forth',
-    description: 'Make appointment conversations simple and convenient.',
+    id: "appointments",
+    label: "Book appointments",
+    heading: "Book appointments without the back and forth",
+    description: "Make appointment conversations simple and convenient.",
     messages: [
       {
-        sender: 'Customer',
-        text: 'Can I book something for Friday afternoon?',
-        type: 'incoming',
+        sender: "Customer",
+        text: "Can I book something for Friday afternoon?",
+        type: "incoming",
       },
       {
-        sender: 'Bellbee Ai',
-        text: 'Friday at 3pm is free. Shall I book it for you?',
-        type: 'outgoing',
+        sender: "Bellbee Ai",
+        text: "Friday at 3pm is free. Shall I book it for you?",
+        type: "outgoing",
       },
     ],
-    linkLabel: 'See how it works: Book appointments',
+    linkLabel: "See how it works: Book appointments",
     benefits: [
-      'Built-in appointment calendar',
-      'Reminder messages',
-      'Easy rescheduling',
+      "Built-in appointment calendar",
+      "Reminder messages",
+      "Easy rescheduling",
     ],
-    timestamp: 'BOOKING CONVERSATION',
+    timestamp: "BOOKING CONVERSATION",
   },
   {
-    id: 'leads',
-    label: 'Capture leads',
-    heading: 'Capture every enquiry as a lead',
-    description: 'Turn customer enquiries into opportunities for your team.',
+    id: "leads",
+    label: "Capture leads",
+    heading: "Capture every enquiry as a lead",
+    description: "Turn customer enquiries into opportunities for your team.",
     messages: [
       {
-        sender: 'Customer',
-        text: 'Could someone send me a quote?',
-        type: 'incoming',
+        sender: "Customer",
+        text: "Could someone send me a quote?",
+        type: "incoming",
       },
       {
-        sender: 'Bellbee Ai',
-        text: 'Of course. I have passed your request to the team, and they will get back to you here.',
-        type: 'outgoing',
+        sender: "Bellbee Ai",
+        text: "Of course. I have passed your request to the team, and they will get back to you here.",
+        type: "outgoing",
       },
     ],
-    linkLabel: 'See how it works: Capture leads',
+    linkLabel: "See how it works: Capture leads",
     benefits: [
-      'Requests saved as leads',
-      'Customer profiles built automatically',
-      'Your team picks up from the inbox',
+      "Requests saved as leads",
+      "Customer profiles built automatically",
+      "Your team picks up from the inbox",
     ],
-    timestamp: 'CUSTOMER ENQUIRY',
+    timestamp: "CUSTOMER ENQUIRY",
   },
   {
-    id: 'follow-up',
-    label: 'Follow up',
-    heading: 'Follow up so no customer is forgotten',
-    description: 'Keep conversations going with timely customer reminders.',
+    id: "follow-up",
+    label: "Follow up",
+    heading: "Follow up so no customer is forgotten",
+    description: "Keep conversations going with timely customer reminders.",
     messages: [
       {
-        sender: 'Bellbee Ai',
-        text: 'Reminder: your appointment is tomorrow at 3pm. Reply here if you need to change it.',
-        type: 'outgoing',
+        sender: "Bellbee Ai",
+        text: "Reminder: your appointment is tomorrow at 3pm. Reply here if you need to change it.",
+        type: "outgoing",
       },
       {
-        sender: 'Customer',
-        text: 'Thanks, see you then!',
-        type: 'incoming',
+        sender: "Customer",
+        text: "Thanks, see you then!",
+        type: "incoming",
       },
     ],
-    linkLabel: 'See how it works: Follow up',
+    linkLabel: "See how it works: Follow up",
     benefits: [
-      'WhatsApp marketing campaigns',
-      'Booking reminders',
-      'Order updates',
+      "WhatsApp marketing campaigns",
+      "Booking reminders",
+      "Order updates",
     ],
-    timestamp: 'FOLLOW-UP CONVERSATION',
+    timestamp: "FOLLOW-UP CONVERSATION",
   },
 ];
 
@@ -147,8 +146,8 @@ const capabilities = [
 function CapabilityAnimation({ activeId, panelRef }) {
   useGSAP(
     () => {
-      const content = panelRef.current?.querySelector('.bc-content');
-      const visual = panelRef.current?.querySelector('.bc-visual');
+      const content = panelRef.current?.querySelector(".bc-content");
+      const visual = panelRef.current?.querySelector(".bc-visual");
 
       if (!content || !visual) return;
 
@@ -163,12 +162,12 @@ function CapabilityAnimation({ activeId, panelRef }) {
           opacity: 1,
           duration: 0.75,
           stagger: 0.12,
-          ease: 'power3.out',
-        }
+          ease: "power3.out",
+        },
       );
 
       gsap.fromTo(
-        '.bc-message',
+        ".bc-message",
         {
           scale: 0.85,
           opacity: 0,
@@ -179,16 +178,16 @@ function CapabilityAnimation({ activeId, panelRef }) {
           stagger: 0.35,
           delay: 0.25,
           duration: 0.65,
-          transformOrigin: 'left bottom',
-          ease: 'back.out(1.7)',
-        }
+          transformOrigin: "left bottom",
+          ease: "back.out(1.7)",
+        },
       );
     },
     {
       dependencies: [activeId],
       scope: panelRef,
       revertOnUpdate: true,
-    }
+    },
   );
 
   return null;
@@ -199,41 +198,39 @@ export default function BusinessCapabilities() {
   const sectionRef = useRef(null);
   const panelRef = useRef(null);
 
-  const [activeId, setActiveId] = useState('answer');
+  const [activeId, setActiveId] = useState("answer");
 
-  const activeCapability = capabilities.find(
-    (item) => item.id === activeId
-  );
+  const activeCapability = capabilities.find((item) => item.id === activeId);
 
   // Animates the organic background shapes and floating labels.
   useGSAP(
     () => {
-      gsap.to('.bc-blob-coral', {
+      gsap.to(".bc-blob-coral", {
         rotate: 360,
         duration: 42,
         repeat: -1,
-        ease: 'none',
+        ease: "none",
       });
 
-      gsap.to('.bc-blob-lavender', {
+      gsap.to(".bc-blob-lavender", {
         y: -16,
         x: 10,
         duration: 3.5,
         repeat: -1,
         yoyo: true,
-        ease: 'sine.inOut',
+        ease: "sine.inOut",
       });
 
-      gsap.to('.bc-floating-label', {
+      gsap.to(".bc-floating-label", {
         y: -12,
         duration: 2.5,
         repeat: -1,
         yoyo: true,
         stagger: 0.4,
-        ease: 'sine.inOut',
+        ease: "sine.inOut",
       });
     },
-    { scope: sectionRef }
+    { scope: sectionRef },
   );
 
   return (
@@ -243,7 +240,6 @@ export default function BusinessCapabilities() {
       className="business-capabilities-section"
     >
       <div className="bc-container">
-
         {/* Section Heading */}
         <div className="bc-heading">
           <span className="bc-eyebrow">
@@ -252,8 +248,7 @@ export default function BusinessCapabilities() {
           </span>
 
           <h2>
-            What can Bellbee Ai do for{' '}
-            <span>your business?</span>
+            What can Bellbee Ai do for <span>your business?</span>
           </h2>
         </div>
 
@@ -271,13 +266,11 @@ export default function BusinessCapabilities() {
               aria-selected={activeId === capability.id}
               aria-controls="business-capability-panel"
               className={`bc-capability-pill ${
-                activeId === capability.id ? 'active' : ''
+                activeId === capability.id ? "active" : ""
               }`}
               onClick={() => setActiveId(capability.id)}
             >
-              {activeId === capability.id && (
-                <Sparkles size={14} />
-              )}
+              {activeId === capability.id && <Sparkles size={14} />}
 
               {capability.label}
             </button>
@@ -292,14 +285,10 @@ export default function BusinessCapabilities() {
           role="tabpanel"
           key={activeId}
         >
-          <CapabilityAnimation
-            activeId={activeId}
-            panelRef={panelRef}
-          />
+          <CapabilityAnimation activeId={activeId} panelRef={panelRef} />
 
           {/* Left Content */}
           <div className="bc-content">
-
             <span className="bc-brand">
               <span className="bc-brand-dot" />
               Bellbee Ai
@@ -307,9 +296,7 @@ export default function BusinessCapabilities() {
 
             <h3>{activeCapability.heading}</h3>
 
-            <p className="bc-description">
-              {activeCapability.description}
-            </p>
+            <p className="bc-description">{activeCapability.description}</p>
 
             {/* Dynamic Benefits */}
             <div className="bc-benefits">
@@ -325,19 +312,14 @@ export default function BusinessCapabilities() {
             </div>
 
             {/* Navigate to Home How It Works */}
-            <Link
-              to="/#how-it-works"
-              className="bc-link"
-            >
+            <Link to="/#how-it-works" className="bc-link">
               {activeCapability.linkLabel}
               <ArrowUpRight size={18} />
             </Link>
-
           </div>
 
           {/* Right Chat Visual */}
           <div className="bc-visual">
-
             {/* Organic Blobs */}
             <div className="bc-blob-coral" />
             <div className="bc-blob-lavender" />
@@ -355,7 +337,6 @@ export default function BusinessCapabilities() {
 
             {/* Chat Window */}
             <div className="bc-chat-window">
-
               <div className="bc-chat-header">
                 <div className="bc-chat-avatar">B✦</div>
 
@@ -368,13 +349,10 @@ export default function BusinessCapabilities() {
                   </span>
                 </div>
 
-                <span className="bc-chat-online">
-                  Online
-                </span>
+                <span className="bc-chat-online">Online</span>
               </div>
 
               <div className="bc-chat-body">
-
                 <div className="bc-chat-timestamp">
                   {activeCapability.timestamp}
                 </div>
@@ -384,16 +362,16 @@ export default function BusinessCapabilities() {
                   <div
                     key={`${activeId}-${index}`}
                     className={`bc-message ${
-                      message.type === 'incoming'
-                        ? 'bc-customer-message'
-                        : 'bc-ai-message'
+                      message.type === "incoming"
+                        ? "bc-customer-message"
+                        : "bc-ai-message"
                     }`}
                   >
                     <span>{message.sender}</span>
 
                     <p>{message.text}</p>
 
-                    {message.type === 'outgoing' && (
+                    {message.type === "outgoing" && (
                       <small>
                         <CheckCheck size={13} />
                         Delivered
@@ -401,14 +379,12 @@ export default function BusinessCapabilities() {
                     )}
                   </div>
                 ))}
-
               </div>
 
               <div className="bc-chat-footer">
                 <span className="bc-footer-dot" />
                 {activeCapability.label}
               </div>
-
             </div>
 
             {/* Visual Footer */}
@@ -416,10 +392,8 @@ export default function BusinessCapabilities() {
               <Sparkles size={15} />
               Every conversation matters.
             </div>
-
           </div>
         </div>
-
       </div>
     </section>
   );

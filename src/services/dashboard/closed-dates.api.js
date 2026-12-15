@@ -1,19 +1,16 @@
-import { requiredApiPath } from '../apiConfig';
+import { requiredApiPath } from "../apiConfig";
 
-import { apiRequest } from '../apiClient';
+import { apiRequest } from "../apiClient";
 
-const SPECIAL_HOURS_PATH = requiredApiPath(process.env.REACT_APP_API_CLOSED_DATES_PATH, 'REACT_APP_API_CLOSED_DATES_PATH');
+const SPECIAL_HOURS_PATH = requiredApiPath(
+  process.env.REACT_APP_API_CLOSED_DATES_PATH,
+  "REACT_APP_API_CLOSED_DATES_PATH",
+);
 
 export const closedDatesApi = {
   isConfigured: () => true,
 
-  request: ({
-    method = 'GET',
-    id,
-    body,
-    query,
-    headers,
-  } = {}) => {
+  request: ({ method = "GET", id, body, query, headers } = {}) => {
     let path = SPECIAL_HOURS_PATH;
 
     // Used when deleting a special date
@@ -25,7 +22,7 @@ export const closedDatesApi = {
     const params = new URLSearchParams();
 
     if (query?.location_id) {
-      params.set('location_id', query.location_id);
+      params.set("location_id", query.location_id);
     }
 
     const queryString = params.toString();

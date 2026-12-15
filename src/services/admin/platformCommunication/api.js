@@ -1,43 +1,152 @@
-import { apiRequest, requiredPlatformPath } from '../platformBrain/platform.api';
-const widgets = requiredPlatformPath(process.env.REACT_APP_API_ADMIN_PLATFORM_WIDGETS_PATH, 'widgets');
-const channels = requiredPlatformPath(process.env.REACT_APP_API_ADMIN_PLATFORM_CHANNELS_PATH, 'channels');
-const conversations = requiredPlatformPath(process.env.REACT_APP_API_ADMIN_PLATFORM_CONVERSATIONS_PATH, 'conversations');
-const id = value => { if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value))) throw new Error('Invalid resource ID.'); return encodeURIComponent(value); };
-const ver = value => { if (!Number.isInteger(value) || value < 1) throw new Error('Refresh to obtain the current version.'); return value; };
-const query = params => { const q = new URLSearchParams(); Object.entries(params || {}).forEach(([k,v]) => { if (v !== '' && v != null) q.set(k,String(v)); }); return q.size ? `?${q}` : ''; };
-const call = (path, method='GET', body, params, options={}) => apiRequest(path+query(params), {method, body, requireSuccess:true, ...options});
-const widget = value => `${widgets}/${id(value)}`;
-const connection = value => `${channels}/connections/${id(value)}`;
-const endpoint = value => `${channels}/endpoints/${id(value)}`;
-const conversation = value => `${conversations}/${id(value)}`;
+import {
+  apiRequest,
+  requiredPlatformPath,
+} from "../platformBrain/platform.api";
+const widgets = requiredPlatformPath(
+  process.env.REACT_APP_API_ADMIN_PLATFORM_WIDGETS_PATH,
+  "widgets",
+);
+const channels = requiredPlatformPath(
+  process.env.REACT_APP_API_ADMIN_PLATFORM_CHANNELS_PATH,
+  "channels",
+);
+const conversations = requiredPlatformPath(
+  process.env.REACT_APP_API_ADMIN_PLATFORM_CONVERSATIONS_PATH,
+  "conversations",
+);
+const id = (value) => {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      String(value),
+    )
+  )
+    throw new Error("Invalid resource ID.");
+  return encodeURIComponent(value);
+};
+const ver = (value) => {
+  if (!Number.isInteger(value) || value < 1)
+    throw new Error("Refresh to obtain the current version.");
+  return value;
+};
+const query = (params) => {
+  const q = new URLSearchParams();
+  Object.entries(params || {}).forEach(([k, v]) => {
+    if (v !== "" && v != null) q.set(k, String(v));
+  });
+  return q.size ? `?${q}` : "";
+};
+const call = (path, method = "GET", body, params, options = {}) =>
+  apiRequest(path + query(params), {
+    method,
+    body,
+    requireSuccess: true,
+    ...options,
+  });
+const widget = (value) => `${widgets}/${id(value)}`;
+const connection = (value) => `${channels}/connections/${id(value)}`;
+const endpoint = (value) => `${channels}/endpoints/${id(value)}`;
+const conversation = (value) => `${conversations}/${id(value)}`;
 export const platformWidgets = {
- list:()=>call(widgets), create:body=>call(widgets,'POST',body), get:value=>call(widget(value)),
- update:(value,version,body)=>call(widget(value),'PATCH',{...body,expected_version:ver(version)}),
- embed:value=>call(widget(value)+'/embed'), addDomain:(value,domain)=>call(widget(value)+'/domains','POST',{domain}),
- removeDomain:(value,domain)=>call(widget(value)+'/domains/'+id(domain),'DELETE'),
- uploadIcon:(value,file)=>{const body=new FormData();body.append('file',file);return call(widget(value)+'/icon','POST',body);},
- removeIcon:value=>call(widget(value)+'/icon','DELETE'), rotate:value=>call(widget(value)+'/rotate-key','POST'),
- disconnect:(value,version)=>call(widget(value)+'/disconnect','POST',{expected_version:ver(version)})
+  list: () => call(widgets),
+  create: (body) => call(widgets, "POST", body),
+  get: (value) => call(widget(value)),
+  update: (value, version, body) =>
+    call(widget(value), "PATCH", { ...body, expected_version: ver(version) }),
+  embed: (value) => call(widget(value) + "/embed"),
+  addDomain: (value, domain) =>
+    call(widget(value) + "/domains", "POST", { domain }),
+  removeDomain: (value, domain) =>
+    call(widget(value) + "/domains/" + id(domain), "DELETE"),
+  uploadIcon: (value, file) => {
+    const body = new FormData();
+    body.append("file", file);
+    return call(widget(value) + "/icon", "POST", body);
+  },
+  removeIcon: (value) => call(widget(value) + "/icon", "DELETE"),
+  rotate: (value) => call(widget(value) + "/rotate-key", "POST"),
+  disconnect: (value, version) =>
+    call(widget(value) + "/disconnect", "POST", {
+      expected_version: ver(version),
+    }),
 };
 export const platformChannels = {
- summary:()=>call(channels), connections:params=>call(channels+'/connections','GET',undefined,params),
- connection:value=>call(connection(value)), disconnectConnection:(value,version)=>call(connection(value)+'/disconnect','POST',{expected_version:ver(version),confirm:true}),
- endpoints:params=>call(channels+'/endpoints','GET',undefined,params), endpoint:value=>call(endpoint(value)),
- templates:(value,refresh=false)=>call(endpoint(value)+'/templates','GET',undefined,{refresh}),
- update:(value,version,body)=>call(endpoint(value),'PATCH',{...body,expected_version:ver(version)}),
- ai:(value,version,enabled)=>call(endpoint(value)+'/ai/'+(enabled?'activate':'deactivate'),'POST',{expected_version:ver(version),confirm:true}),
- disconnectEndpoint:(value,version)=>call(endpoint(value)+'/disconnect','POST',{expected_version:ver(version),confirm:true})
+  summary: () => call(channels),
+  connections: (params) =>
+    call(channels + "/connections", "GET", undefined, params),
+  connection: (value) => call(connection(value)),
+  disconnectConnection: (value, version) =>
+    call(connection(value) + "/disconnect", "POST", {
+      expected_version: ver(version),
+      confirm: true,
+    }),
+  endpoints: (params) =>
+    call(channels + "/endpoints", "GET", undefined, params),
+  endpoint: (value) => call(endpoint(value)),
+  templates: (value, refresh = false) =>
+    call(endpoint(value) + "/templates", "GET", undefined, { refresh }),
+  update: (value, version, body) =>
+    call(endpoint(value), "PATCH", { ...body, expected_version: ver(version) }),
+  ai: (value, version, enabled) =>
+    call(
+      endpoint(value) + "/ai/" + (enabled ? "activate" : "deactivate"),
+      "POST",
+      { expected_version: ver(version), confirm: true },
+    ),
+  disconnectEndpoint: (value, version) =>
+    call(endpoint(value) + "/disconnect", "POST", {
+      expected_version: ver(version),
+      confirm: true,
+    }),
 };
 export const platformConversations = {
- assignees:()=>call(conversations+'/assignees'), list:(params,signal)=>call(conversations,'GET',undefined,params,{signal}),
- get:(value,signal)=>call(conversation(value),'GET',undefined,undefined,{signal}),
- messages:(value,params,signal)=>call(conversation(value)+'/messages','GET',undefined,params,{signal}),
- send:(value,body)=>call(conversation(value)+'/messages','POST',body),
- upload:(value,file,kind)=>{const body=new FormData();body.append('file',file);if(kind)body.append('kind',kind);return call(conversation(value)+'/attachments','POST',body);},
- download:(value,attachment)=>call(conversation(value)+'/attachments/'+id(attachment)+'/download'),
- resend:(value,message,client_message_id)=>call(conversation(value)+'/messages/'+id(message)+'/resend','POST',{client_message_id}),
- control:(value,action,version)=>{if(!['takeover','accept','return-to-ai'].includes(action))throw new Error('Invalid action.');return call(conversation(value)+'/'+action,'POST',{expected_control_version:ver(version)});},
- assign:(value,user_id)=>call(conversation(value)+'/assign','POST',{user_id}), close:value=>call(conversation(value)+'/close','POST'), reopen:value=>call(conversation(value)+'/reopen','POST'),
- read:(value,through_seq)=>call(conversation(value)+'/read','POST',{through_seq}), typing:(value,active)=>call(conversation(value)+'/typing','POST',{active}),
- remove:value=>call(conversation(value),'DELETE'), exportPdf:async value=>{const blob=await call(conversation(value)+'/export','GET',undefined,{format:'pdf'},{responseType:'blob',requireSuccess:false});if(!(blob instanceof Blob)||await blob.slice(0,5).text()!=='%PDF-')throw new Error('Invalid PDF response.');return blob;}
+  assignees: () => call(conversations + "/assignees"),
+  list: (params, signal) =>
+    call(conversations, "GET", undefined, params, { signal }),
+  get: (value, signal) =>
+    call(conversation(value), "GET", undefined, undefined, { signal }),
+  messages: (value, params, signal) =>
+    call(conversation(value) + "/messages", "GET", undefined, params, {
+      signal,
+    }),
+  send: (value, body) => call(conversation(value) + "/messages", "POST", body),
+  upload: (value, file, kind) => {
+    const body = new FormData();
+    body.append("file", file);
+    if (kind) body.append("kind", kind);
+    return call(conversation(value) + "/attachments", "POST", body);
+  },
+  download: (value, attachment) =>
+    call(conversation(value) + "/attachments/" + id(attachment) + "/download"),
+  resend: (value, message, client_message_id) =>
+    call(conversation(value) + "/messages/" + id(message) + "/resend", "POST", {
+      client_message_id,
+    }),
+  control: (value, action, version) => {
+    if (!["takeover", "accept", "return-to-ai"].includes(action))
+      throw new Error("Invalid action.");
+    return call(conversation(value) + "/" + action, "POST", {
+      expected_control_version: ver(version),
+    });
+  },
+  assign: (value, user_id) =>
+    call(conversation(value) + "/assign", "POST", { user_id }),
+  close: (value) => call(conversation(value) + "/close", "POST"),
+  reopen: (value) => call(conversation(value) + "/reopen", "POST"),
+  read: (value, through_seq) =>
+    call(conversation(value) + "/read", "POST", { through_seq }),
+  typing: (value, active) =>
+    call(conversation(value) + "/typing", "POST", { active }),
+  remove: (value) => call(conversation(value), "DELETE"),
+  exportPdf: async (value) => {
+    const blob = await call(
+      conversation(value) + "/export",
+      "GET",
+      undefined,
+      { format: "pdf" },
+      { responseType: "blob", requireSuccess: false },
+    );
+    if (!(blob instanceof Blob) || (await blob.slice(0, 5).text()) !== "%PDF-")
+      throw new Error("Invalid PDF response.");
+    return blob;
+  },
 };

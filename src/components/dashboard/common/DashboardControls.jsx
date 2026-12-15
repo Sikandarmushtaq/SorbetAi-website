@@ -12,10 +12,7 @@ export function DashboardPagination({
   onChange,
   disabled,
 }) {
-  const pages = Math.max(
-    1,
-    Math.ceil(total / pageSize)
-  );
+  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="bb-dashboard-pagination">
@@ -126,24 +123,20 @@ export function ImportResult({ result }) {
   }
 
   return (
-    <div
-      className="dp-inline-notice bb-dashboard-import-result"
-      role="status"
-    >
+    <div className="dp-inline-notice bb-dashboard-import-result" role="status">
       {IMPORT_RESULT_FIELDS.map(({ key, label }) =>
         result[key] != null ? (
           <p key={key}>
             {label}: {result[key]}
           </p>
-        ) : null
+        ) : null,
       )}
 
       {Array.isArray(result.errors) &&
         result.errors.map((row, index) => (
           <p key={index}>
             Row {row.row ?? "—"}
-            {row.field ? ` · ${row.field}` : ""}
-            : {row.message || row.code}
+            {row.field ? ` · ${row.field}` : ""}: {row.message || row.code}
           </p>
         ))}
     </div>

@@ -1,41 +1,40 @@
-
-import { useRef } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
-import './AiCapabilities.css';
+import { useRef } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import "./AiCapabilities.css";
 
 gsap.registerPlugin(useGSAP);
 
 const capabilities = [
   {
-    number: '01',
-    label: 'SALES AGENT',
-    title: 'AI Sales Agent',
-    description: 'Spots and closes the upsell.',
-    color: '#ff7a59',
+    number: "01",
+    label: "SALES AGENT",
+    title: "AI Sales Agent",
+    description: "Spots and closes the upsell.",
+    color: "#ff7a59",
   },
   {
-    number: '02',
-    label: 'SUPPORT',
-    title: 'AI Customer Support',
-    description: 'Answers from your real policies.',
-    color: '#cdbdff',
+    number: "02",
+    label: "SUPPORT",
+    title: "AI Customer Support",
+    description: "Answers from your real policies.",
+    color: "#cdbdff",
   },
   {
-    number: '03',
-    label: 'HUMAN HANDOFF',
-    title: 'Human Handoff',
+    number: "03",
+    label: "HUMAN HANDOFF",
+    title: "Human Handoff",
     description:
       "Your team steps in when a customer asks or the AI can't resolve it.",
-    color: '#f4c95d',
+    color: "#f4c95d",
   },
   {
-    number: '04',
-    label: 'MARKETING',
-    title: 'WhatsApp Marketing',
-    description: 'Self-learning broadcast campaigns.',
-    tag: 'Self-Learning',
-    color: '#bfe0c8',
+    number: "04",
+    label: "MARKETING",
+    title: "WhatsApp Marketing",
+    description: "Self-learning broadcast campaigns.",
+    tag: "Self-Learning",
+    color: "#bfe0c8",
   },
 ];
 
@@ -45,7 +44,7 @@ export default function AiCapabilities() {
 
   useGSAP(
     () => {
-      const elements = sectionRef.current.querySelectorAll('.aic-reveal');
+      const elements = sectionRef.current.querySelectorAll(".aic-reveal");
 
       gsap.fromTo(
         elements,
@@ -58,18 +57,18 @@ export default function AiCapabilities() {
           opacity: 1,
           stagger: 0.1,
           duration: 0.8,
-          ease: 'back.out(1.4)',
-        }
+          ease: "back.out(1.4)",
+        },
       );
 
-      gsap.to('.aic-blob', {
+      gsap.to(".aic-blob", {
         rotate: 360,
         duration: 45,
         repeat: -1,
-        ease: 'none',
+        ease: "none",
       });
     },
-    { scope: sectionRef }
+    { scope: sectionRef },
   );
 
   return (
@@ -79,7 +78,6 @@ export default function AiCapabilities() {
       className="ai-capabilities-section"
     >
       <div className="aic-container">
-
         {/* Background Decoration */}
         <div className="aic-blob" aria-hidden="true" />
 
@@ -94,8 +92,8 @@ export default function AiCapabilities() {
           </h2>
 
           <p>
-            From answering questions to closing the sale,
-            Bellbee Ai gets sharper with every conversation it handles.
+            From answering questions to closing the sale, Bellbee Ai gets
+            sharper with every conversation it handles.
           </p>
         </div>
 
@@ -105,26 +103,20 @@ export default function AiCapabilities() {
             <article
               key={item.number}
               className="aic-card aic-reveal"
-              style={{ '--card-color': item.color }}
+              style={{ "--card-color": item.color }}
             >
               <div className="aic-card-top">
                 <span className="aic-number">{item.number}</span>
                 <span className="aic-star">✦</span>
               </div>
 
-              <span className="aic-label">
-                {item.label}
-              </span>
+              <span className="aic-label">{item.label}</span>
 
               <h3>{item.title}</h3>
 
               <p>{item.description}</p>
 
-              {item.tag && (
-                <span className="aic-tag">
-                  ✦ {item.tag}
-                </span>
-              )}
+              {item.tag && <span className="aic-tag">✦ {item.tag}</span>}
             </article>
           ))}
         </div>
@@ -133,11 +125,9 @@ export default function AiCapabilities() {
         <div className="aic-bottom aic-reveal">
           <span className="aic-bottom-star">✦</span>
           <p>
-            Gets more accurate with{' '}
-            <span>every conversation.</span>
+            Gets more accurate with <span>every conversation.</span>
           </p>
         </div>
-
       </div>
     </section>
   );

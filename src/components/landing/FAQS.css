@@ -1,4 +1,3 @@
-
 /* Main FAQ Section */
 .faqs-section {
   position: relative;
@@ -40,7 +39,7 @@
 
 .faqs-heading h2 {
   color: var(--green);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: clamp(2.7rem, 4.8vw, 4.6rem);
   font-weight: 800;
   line-height: 0.98;
@@ -49,7 +48,7 @@
 
 .faqs-heading h2 span {
   color: var(--coral);
-  font-family: 'Newsreader', Georgia, serif;
+  font-family: "Newsreader", Georgia, serif;
   font-style: italic;
   font-weight: 400;
 }
@@ -131,14 +130,14 @@
 /* FAQ Number */
 .faq-number {
   color: var(--coral);
-  font-family: 'Newsreader', Georgia, serif;
+  font-family: "Newsreader", Georgia, serif;
   font-size: 18px;
   font-style: italic;
 }
 
 /* Question Text */
 .faq-question-text {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: "Bricolage Grotesque", sans-serif;
   font-size: 16px;
   font-weight: 700;
   line-height: 1.4;
@@ -209,7 +208,7 @@
 /* Unavailable Answer Placeholder */
 .faq-answer-inner > p.faq-pending {
   color: var(--coral);
-  font-family: 'Newsreader', Georgia, serif;
+  font-family: "Newsreader", Georgia, serif;
   font-size: 17px;
   font-style: italic;
   opacity: 1;

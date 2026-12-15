@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useCallback,
@@ -43,91 +42,58 @@ const DEFAULT_MS = {
 };
 
 function resolveDuration(type, duration) {
-  if (
-    !Number.isFinite(duration) ||
-    duration <= 0
-  ) {
+  if (!Number.isFinite(duration) || duration <= 0) {
     return DEFAULT_MS[type] || 4200;
   }
 
   return Math.min(duration, 30000);
 }
 
-export function AdminToastProvider({
-  children,
-}) {
+export function AdminToastProvider({ children }) {
   const [items, setItems] = useState([]);
 
   const nextId = useRef(0);
 
   const dismiss = useCallback((id) => {
-    setItems((current) =>
-      current.filter((item) => item.id !== id)
-    );
+    setItems((current) => current.filter((item) => item.id !== id));
   }, []);
 
-  const push = useCallback(
-    (
-      type,
-      title,
-      description = "",
-      duration
-    ) => {
-      const id = ++nextId.current;
-      const ms = resolveDuration(
-        type,
-        duration
-      );
+  const push = useCallback((type, title, description = "", duration) => {
+    const id = ++nextId.current;
+    const ms = resolveDuration(type, duration);
 
-      const item = {
-        id,
-        type,
-        title,
-        description,
-        ms,
-        expiresAt: Date.now() + ms,
-      };
-
-      setItems((current) =>
-        [...current, item]
-      );
-
-      return id;
-    },
-    []
-  );
-
-  const update = useCallback(
-    (
+    const item = {
       id,
       type,
       title,
-      description = "",
-      duration
-    ) => {
-      const ms = resolveDuration(
-        type,
-        duration
-      );
+      description,
+      ms,
+      expiresAt: Date.now() + ms,
+    };
 
-      setItems((current) =>
-        current.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                type,
-                title,
-                description,
-                ms,
-                expiresAt:
-                  Date.now() + ms,
-              }
-            : item
-        )
-      );
-    },
-    []
-  );
+    setItems((current) => [...current, item]);
+
+    return id;
+  }, []);
+
+  const update = useCallback((id, type, title, description = "", duration) => {
+    const ms = resolveDuration(type, duration);
+
+    setItems((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              type,
+              title,
+              description,
+              ms,
+              expiresAt: Date.now() + ms,
+            }
+          : item,
+      ),
+    );
+  }, []);
 
   // State-based timers survive React
   // Strict Mode development effect replay.
@@ -135,116 +101,43 @@ export function AdminToastProvider({
     const handles = items.map((item) =>
       setTimeout(
         () => dismiss(item.id),
-        Math.max(
-          0,
-          item.expiresAt - Date.now()
-        )
-      )
+        Math.max(0, item.expiresAt - Date.now()),
+      ),
     );
 
-    return () =>
-      handles.forEach(clearTimeout);
+    return () => handles.forEach(clearTimeout);
   }, [items, dismiss]);
 
   const toast = useMemo(
     () => ({
-      success: (
-        title,
-        description,
-        ms
-      ) =>
-        push(
-          "success",
-          title,
-          description,
-          ms
-        ),
+      success: (title, description, ms) =>
+        push("success", title, description, ms),
 
-      error: (
-        title,
-        description,
-        ms
-      ) =>
-        push(
-          "error",
-          title,
-          description,
-          ms
-        ),
+      error: (title, description, ms) => push("error", title, description, ms),
 
-      warning: (
-        title,
-        description,
-        ms
-      ) =>
-        push(
-          "warning",
-          title,
-          description,
-          ms
-        ),
+      warning: (title, description, ms) =>
+        push("warning", title, description, ms),
 
-      info: (
-        title,
-        description,
-        ms
-      ) =>
-        push(
-          "info",
-          title,
-          description,
-          ms
-        ),
+      info: (title, description, ms) => push("info", title, description, ms),
 
-      preview: (
-        title,
-        description,
-        ms
-      ) =>
-        push(
-          "preview",
-          title,
-          description,
-          ms
-        ),
+      preview: (title, description, ms) =>
+        push("preview", title, description, ms),
 
-      loading: (
-        title,
-        description,
-        ms
-      ) =>
-        push(
-          "loading",
-          title,
-          description,
-          ms
-        ),
+      loading: (title, description, ms) =>
+        push("loading", title, description, ms),
 
       dismiss,
       update,
 
-      async track(
-        request,
-        {
-          loading,
-          success,
-          error,
-        } = {}
-      ) {
+      async track(request, { loading, success, error } = {}) {
         const pendingId = loading
-          ? push(
-              "loading",
-              loading,
-              "Processing your request…"
-            )
+          ? push("loading", loading, "Processing your request…")
           : null;
 
         try {
-          const result = await (
-            typeof request === "function"
-              ? request()
-              : request
-          );
+          const result = await (typeof request === "function"
+            ? request()
+            : request);
 
           if (pendingId !== null) {
             dismiss(pendingId);
@@ -263,15 +156,14 @@ export function AdminToastProvider({
           push(
             "error",
             error || "Action failed",
-            failure?.message ||
-              "Please try again."
+            failure?.message || "Please try again.",
           );
 
           throw failure;
         }
       },
     }),
-    [push, dismiss, update]
+    [push, dismiss, update],
   );
 
   return (
@@ -279,85 +171,65 @@ export function AdminToastProvider({
       {children}
 
       {createPortal(
-      <div
-        className="bbat-stack"
-        aria-label="Admin notifications"
-        aria-live="polite"
-      >
-        {items.map((item) => {
-          const Icon =
-            ICONS[item.type] || Info;
+        <div
+          className="bbat-stack"
+          aria-label="Admin notifications"
+          aria-live="polite"
+        >
+          {items.map((item) => {
+            const Icon = ICONS[item.type] || Info;
 
-          return (
-            <div
-              className={`bbat-toast bbat-${item.type}`}
-              key={item.id}
-              role={
-                item.type === "error"
-                  ? "alert"
-                  : "status"
-              }
-            >
-              <div className="bbat-icon">
-                <Icon
-                  size={21}
-                  strokeWidth={2.2}
-                  className={
-                    item.type === "loading"
-                      ? "bbat-spin"
-                      : ""
-                  }
+            return (
+              <div
+                className={`bbat-toast bbat-${item.type}`}
+                key={item.id}
+                role={item.type === "error" ? "alert" : "status"}
+              >
+                <div className="bbat-icon">
+                  <Icon
+                    size={21}
+                    strokeWidth={2.2}
+                    className={item.type === "loading" ? "bbat-spin" : ""}
+                  />
+                </div>
+
+                <div className="bbat-copy">
+                  <strong>{item.title}</strong>
+
+                  {item.description && <p>{item.description}</p>}
+                </div>
+
+                <button
+                  className="bbat-close"
+                  type="button"
+                  onClick={() => dismiss(item.id)}
+                  aria-label="Dismiss notification"
+                >
+                  <X size={17} />
+                </button>
+
+                <span
+                  className="bbat-progress"
+                  style={{
+                    animationDuration: `${item.ms}ms`,
+                  }}
+                  aria-hidden="true"
                 />
               </div>
-
-              <div className="bbat-copy">
-                <strong>
-                  {item.title}
-                </strong>
-
-                {item.description && (
-                  <p>
-                    {item.description}
-                  </p>
-                )}
-              </div>
-
-              <button
-                className="bbat-close"
-                type="button"
-                onClick={() =>
-                  dismiss(item.id)
-                }
-                aria-label="Dismiss notification"
-              >
-                <X size={17} />
-              </button>
-
-              <span
-                className="bbat-progress"
-                style={{
-                  animationDuration:
-                    `${item.ms}ms`,
-                }}
-                aria-hidden="true"
-              />
-            </div>
-          );
-        })}
-      </div>, document.body)}
+            );
+          })}
+        </div>,
+        document.body,
+      )}
     </ToastContext.Provider>
   );
 }
 
 export function useAdminToast() {
-  const toast = useContext(
-    ToastContext
-  );
+  const toast = useContext(ToastContext);
 
   if (!toast) {
-    throw new Error(
-      "useAdminToast must be inside AdminToastProvider"
-    );
+    throw new Error("useAdminToast must be inside AdminToastProvider");
   }
 
   return toast;
