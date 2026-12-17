@@ -24,6 +24,7 @@ import {
 } from "../../../components/dashboard/common/DashboardToastProvider";
 
 import "./ChannelsPage.css";
+import { resolveSocialWorkspace, socialChannel, socialConnected } from "../../../services/dashboard/meta-onboarding.api";
 import { websiteChatApi } from "../../../services/dashboard/website-chat.api";
 
 function WhatsAppMark() {
@@ -126,6 +127,8 @@ function BrandIcon({ type }) {
     );
   }
 
+  if (type === "messenger") return <span className="dp-channels-icon dp-channels-icon-messenger"><MessengerMark /></span>;
+  if (type === "instagram") return <span className="dp-channels-icon dp-channels-icon-instagram"><InstagramMark /></span>;
   return (
     <div className="dp-channels-social-icons">
       <span className="dp-channels-icon dp-channels-icon-messenger">
@@ -197,7 +200,7 @@ export default function ChannelsPage() {
 
       try {
         const response =
-          await channelsApi.request();
+          await channelsApi.summary(undefined, await resolveSocialWorkspace());
 
         if (!isActive()) return;
 
@@ -261,6 +264,15 @@ export default function ChannelsPage() {
     return connection ? connection.status.replaceAll("_", " ") : "Not connected";
   }
 
+  function statusForSocial(type) {
+    if (loading) return "Checking status…";
+    const item = socialChannel({ channels }, type);
+    if (error || !loaded || !item) return "Status unavailable";
+    if (socialConnected(item)) return "Connected";
+    if (item.endpoint_limit === 0) return "Not entitled";
+    const connection = item.connections?.find(conn => conn.status !== "disconnected");
+    return connection ? connection.status.replaceAll("_", " ") : "Not connected";
+  }
   const cards = [
     {
       key: "whatsapp",
@@ -282,13 +294,20 @@ export default function ChannelsPage() {
       button: "Manage Widget",
     },
     {
-      key: "social",
-      title: "Facebook & Instagram",
-      description:
-        "Answer Messenger and Instagram messages and comments with the same AI assistant.",
-      status: "Status unavailable",
-      route: "/dashboard/facebook-instagram",
-      button: "Manage Social Channels",
+      key: "messenger",
+      title: "Messenger",
+      description: "Connect a Facebook Page to receive incoming Messenger messages in your unified inbox.",
+      status: statusForSocial("messenger"),
+      route: "/dashboard/facebook-instagram#messenger",
+      button: "Manage Messenger",
+    },
+    {
+      key: "instagram",
+      title: "Instagram",
+      description: "Connect a professional account to receive incoming Instagram messages in your unified inbox.",
+      status: statusForSocial("instagram"),
+      route: "/dashboard/facebook-instagram#instagram",
+      button: "Manage Instagram",
     },
   ];
 

@@ -1,615 +1,257 @@
-
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Instagram, MessageCircle, RefreshCw, ShieldCheck, LoaderCircle, Lock } from 'lucide-react';
+import { channelsApi } from '../../../services/dashboard/channels.api';
+import { prepareMetaSdk } from '../../../services/dashboard/meta-sdk';
+import { getCurrentWorkspace } from '../../../services/apiClient';
+import { useAuth } from '../../../context/AuthContext';
+import { useDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
+import { validUuid, makeSocialOnboardingApi, listSocialAttempts, terminalSocialAttempt, socialChannel, socialConnected, socialError, validateInstagramAuthorization } from '../../../services/dashboard/meta-onboarding.api';
 import './FacebookInstagramPage.css';
 
-import {
-  useCallback,
-  useEffect,
-  useState,
-} from 'react';
+const label = value => String(value || 'unknown').replaceAll('_', ' ');
+const live = item => item.status !== 'disconnected';
+const notifyChange = () => window.dispatchEvent(new Event('bellbee:channels-changed'));
+const denialText = { cancelled: 'Authorization was cancelled.', invalid_state: 'The authorization session was invalid.', exchange_failed: 'Meta authorization exchange failed.', denied: 'Meta authorization was denied.', error: 'Meta authorization failed.' };
 
-import { useNavigate } from 'react-router-dom';
+function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, summaryError, returnedId, denial, onDismissReturn }) {
+  const title = type === 'messenger' ? 'Messenger' : 'Instagram';
+  const api = useMemo(() => makeSocialOnboardingApi(type, workspaceId), [type, workspaceId]);
+  const toast = useDashboardToast();
+  const [attempts, setAttempts] = useState([]);
+  const [attempt, setAttempt] = useState(null);
+  const [assets, setAssets] = useState([]);
+  const [selected, setSelected] = useState('');
+  const [prepared, setPrepared] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [pollError, setPollError] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+  const [assetError, setAssetError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const alive = useRef(false);
+  const lock = useRef(false);
+  const memory = useRef(null); // OAuth nonce and authorization URL stay in memory only.
+  const currentId = attempt?.id;
+  const currentStatus = attempt?.status;
+  const clearPrepared = useCallback(() => { memory.current = null; if (alive.current) setPrepared(null); }, []);
+  const loadActive = useCallback(async signal => {
+    try {
+      const items = await listSocialAttempts(api, signal);
+      if (!alive.current || signal?.aborted) return;
+      setAttempts(items); setRecoveryError('');
+      setAttempt(previous => previous || (!returnedId && items.length === 1 ? items[0] : null));
+    } catch (failure) {
+      if (alive.current && !signal?.aborted) setRecoveryError(socialError(failure));
+    } finally { if (alive.current && !signal?.aborted) setLoading(false); }
+  }, [api, returnedId]);
+  useEffect(() => {
+    alive.current = true;
+    const controller = new AbortController();
+    loadActive(controller.signal);
+    if (returnedId) {
+      if (!validUuid(returnedId)) setError('Invalid onboarding return link.');
+      else setAttempt({ id: returnedId, status: 'created' });
+    }
+    return () => { alive.current = false; controller.abort(); memory.current = null; };
+  }, [loadActive, returnedId]);
 
-import {
-  ArrowLeft,
-  Check,
-  CheckCircle2,
-  ExternalLink,
-  LoaderCircle,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
+  // Recursive polling: no overlapping GETs; stop on terminal states or workspace/page change.
+  useEffect(() => {
+    if (!currentId || terminalSocialAttempt(currentStatus) || busy) return undefined;
+    const controller = new AbortController();
+    let timer;
+    async function poll() {
+      try {
+        const next = await api.get(currentId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (next?.id !== currentId || typeof next.status !== 'string') throw new Error('Unexpected onboarding response.');
+        setAttempt(next); setPollError('');
+        if (next.status !== 'created') clearPrepared();
+        if (terminalSocialAttempt(next.status)) {
+          return;
+        }
+        timer = window.setTimeout(poll, 2500);
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        setPollError(socialError(failure));
+        if (![401, 403, 404, 410].includes(failure?.status)) timer = window.setTimeout(poll, 5000);
+      }
+    }
+    poll();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [api, currentId, currentStatus, reloadKey, clearPrepared, busy]);
 
-import { socialConnectionsApi } from '../../../services/dashboard/social-connections.api.js';
+  useEffect(() => {
+    if (!currentId || !terminalSocialAttempt(currentStatus)) return;
+    clearPrepared(); loadActive(); refreshSummary(); notifyChange();
+  }, [currentId, currentStatus, clearPrepared, loadActive, refreshSummary]);
 
-import { useFreePlan } from '../../../components/dashboard/common/FreePlanContext';
-import { useDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
+  useEffect(() => {
+    setAssets([]); setSelected(''); setAssetError('');
+    if (currentStatus !== 'awaiting_asset_selection' || !currentId) return undefined;
+    const controller = new AbortController();
+    api.assets(currentId, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(result?.items)) throw new Error('Invalid asset response.');
+      setAssets(result.items);
+    }).catch(failure => { if (!controller.signal.aborted) setAssetError(socialError(failure)); });
+    return () => controller.abort();
+  }, [api, currentId, currentStatus, reloadKey]);
 
-import {
-  useNotice,
-} from '../../../components/dashboard/common/DashboardUI';
-
-/* =========================================
-   BRAND ICONS
-========================================= */
-
-function MessengerIcon() {
-  return (
-    <svg
-      viewBox="0 0 48 48"
-      width="27"
-      height="27"
-      aria-label="Facebook Messenger"
-      role="img"
-    >
-      <path
-        fill="#0866FF"
-        d="M24 3C12.3 3 3 11.8 3 23.1c0 6.1 2.6 11.1 7 14.6V45l7.1-3.9c2.2.7 4.5 1 6.9 1C35.7 42.1 45 33.9 45 22.6 45 11.8 35.7 3 24 3Z"
-      />
-      <path
-        fill="#fff"
-        d="m10.5 29.7 11.1-11.8 6.1 5.6 10-5.6-11.1 11.8-6.1-5.6-10 5.6Z"
-      />
-    </svg>
-  );
-}
-
-function InstagramIcon() {
-  return (
-    <svg
-      viewBox="0 0 48 48"
-      width="27"
-      height="27"
-      role="img"
-      aria-label="Instagram"
-    >
-      <defs>
-        <linearGradient
-          id="bellbee-social-instagram"
-          x1="0"
-          y1="48"
-          x2="48"
-          y2="0"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#FEDA75" />
-          <stop offset=".4" stopColor="#FA4256" />
-          <stop offset=".7" stopColor="#D62976" />
-          <stop offset="1" stopColor="#6C43CB" />
-        </linearGradient>
-      </defs>
-
-      <rect
-        x="7"
-        y="7"
-        width="34"
-        height="34"
-        rx="10"
-        fill="none"
-        stroke="url(#bellbee-social-instagram)"
-        strokeWidth="4"
-      />
-
-      <circle
-        cx="24"
-        cy="24"
-        r="8"
-        fill="none"
-        stroke="url(#bellbee-social-instagram)"
-        strokeWidth="4"
-      />
-
-      <circle
-        cx="34"
-        cy="14"
-        r="2.5"
-        fill="#D62976"
-      />
-    </svg>
-  );
-}
-
-/* =========================================
-   API RESPONSE HELPERS
-========================================= */
-
-function getConnections(response) {
-  const source =
-    response?.social ||
-    response?.data ||
-    response ||
-    {};
-
-  const records = Array.isArray(source)
-    ? source
-    : Array.isArray(source.connections)
-      ? source.connections
-      : Array.isArray(source.items)
-        ? source.items
-        : [];
-
-  const findProvider = (provider) =>
-    records.find((item) => {
-      const type = String(
-        item.provider ||
-        item.type ||
-        item.platform ||
-        item.name ||
-        ''
-      ).toLowerCase();
-
-      return type.includes(provider);
-    }) || null;
-
-  const objectConnections =
-    source.connections &&
-    !Array.isArray(source.connections)
-      ? source.connections
-      : {};
-
-  return {
-    facebook:
-      objectConnections.facebook ||
-      source.facebook ||
-      findProvider('facebook'),
-    instagram:
-      objectConnections.instagram ||
-      source.instagram ||
-      findProvider('instagram'),
-  };
-}
-
-function isConnected(account) {
-  return Boolean(
-    account?.connected === true ||
-    account?.is_connected === true ||
-    String(account?.status || '').toLowerCase() === 'connected'
-  );
-}
-
-function getAddonStatus(response) {
-  const value =
-    response?.addon_active ??
-    response?.is_active ??
-    response?.activated ??
-    response?.addon?.active ??
-    response?.subscription?.active;
-
-  if (typeof value === 'boolean') return value;
-
-  const status = String(
-    response?.addon?.status ||
-    response?.subscription?.status ||
-    ''
-  ).toLowerCase();
-
-  if (['active', 'enabled', 'trialing'].includes(status)) {
-    return true;
+  async function run(name, action) {
+    if (!canManage || lock.current) return;
+    lock.current = true; setBusy(name); setError('');
+    try { await action(); }
+    catch (failure) { if (alive.current) { setError(socialError(failure)); toast.error(`${title} setup`, socialError(failure)); } }
+    finally { lock.current = false; if (alive.current) setBusy(''); }
   }
-
-  if (['inactive', 'disabled', 'cancelled'].includes(status)) {
-    return false;
+  async function start(targetId) {
+    await run('create', async () => {
+      const result = await api.create(targetId);
+      if (!alive.current) return;
+      if (!validUuid(result?.attempt_id)) throw new Error('The backend did not return an attempt ID.');
+      setAttempt({ id: result.attempt_id, kind: result.kind, status: result.status || 'created', expires_at: result.expires_at });
+      setAttempts(previous => [...previous.filter(item => item.id !== result.attempt_id), { id: result.attempt_id, status: 'created', kind: result.kind, can_cancel: true }]);
+      if (type === 'messenger') {
+        const fb = result.fb_login;
+        if (!result.nonce || !result.app_id || !fb?.config_id || fb.response_type !== 'code' || fb.override_default_response_type !== true) throw new Error('Invalid Messenger login configuration. Cancel this attempt and try again.');
+        const FB = await prepareMetaSdk(result.app_id);
+        if (!alive.current) return;
+        memory.current = { id: result.attempt_id, nonce: result.nonce, FB, options: { config_id: fb.config_id, response_type: fb.response_type, override_default_response_type: fb.override_default_response_type } };
+        setPrepared({ id: result.attempt_id, type });
+      } else {
+        setPrepared({ id: result.attempt_id, type, url: validateInstagramAuthorization(result.authorization_url) });
+      }
+      refreshSummary();
+    });
   }
-
-  return null;
-}
-
-function getAuthorizationUrl(response) {
+  function launchMessenger() {
+    const session = memory.current;
+    if (!canManage || !session || session.id !== currentId || currentStatus !== 'created' || lock.current) return;
+    lock.current = true; setBusy('login'); setError('');
+    const timeout = window.setTimeout(() => {
+      if (alive.current && lock.current && memory.current === session) { clearPrepared(); lock.current = false; setBusy(''); setError('No authorization response yet. Cancel this attempt before restarting.'); }
+    }, 120000);
+    try {
+      // Must run synchronously inside the click; no WhatsApp extras, scope or access token.
+      session.FB.login(async response => {
+        window.clearTimeout(timeout);
+        if (!alive.current || memory.current !== session) return;
+        lock.current = true; setBusy('complete');
+        try {
+          const code = response?.code;
+          if (typeof code !== 'string' || !code) throw new Error('No authorization code was returned. Cancel the attempt or try authorization again.');
+          // Never persist or log the nonce/code; do not replay complete on failure.
+          clearPrepared();
+          const next = await api.complete(session.id, session.nonce, code);
+          if (alive.current && next?.id === session.id) setAttempt(next);
+          if (alive.current) setReloadKey(value => value + 1);
+        } catch (failure) { if (alive.current) { setError(socialError(failure)); setReloadKey(value => value + 1); } }
+        finally { lock.current = false; if (alive.current) setBusy(''); }
+      }, session.options);
+    } catch (failure) { window.clearTimeout(timeout); lock.current = false; setBusy(''); setError(socialError(failure)); }
+  }
+  function chooseAttempt(item) {
+    clearPrepared(); setError(''); setPollError(''); setAttempt(item); setReloadKey(value => value + 1);
+  }
+  function mutateAttempt(action, fn) {
+    return run(action, async () => {
+      let next = await fn();
+      if (action === 'retry' && (next?.id !== currentId || !next.status)) next = await api.get(currentId);
+      if (!alive.current) return;
+      clearPrepared();
+      if (next?.id === currentId && typeof next.status === 'string') setAttempt(next);
+      else if (action === 'cancel') setAttempt(previous => ({ ...previous, status: 'cancelled' }));
+      // Otherwise poll the authoritative attempt; do not invent a provisioning status.
+      setReloadKey(value => value + 1); await loadActive(); refreshSummary(); notifyChange();
+    });
+  }
+  function disconnect(item, endpoint = false) {
+    if (!window.confirm(`Disconnect this ${endpoint ? 'endpoint' : 'connection'}? Incoming routing will stop locally. Meta app permissions are not removed.`)) return;
+    run('disconnect', async () => {
+      if (endpoint) await channelsApi.disconnectEndpoint(item.id, item.endpoint_version, workspaceId);
+      else await channelsApi.disconnectConnection(item.id, item.connection_version, workspaceId);
+      await refreshSummary(); notifyChange();
+      toast.info('Disconnection requested', 'Status will update after the backend completes disconnection.');
+    });
+  }
+  const connected = !summaryError && socialConnected(channel);
+  const pending = currentId && !terminalSocialAttempt(currentStatus);
+  const capacityKnown = ['allocated', 'reserved', 'endpoint_limit'].every(key => Number.isInteger(channel?.[key]) && channel[key] >= 0);
+  const noSlot = capacityKnown && channel.allocated + channel.reserved >= channel.endpoint_limit;
+  const blocked = !canManage || Boolean(busy) || loading || Boolean(recoveryError || summaryError) || !channel;
+  const attemptRow = attempts.find(item => item.id === currentId);
   return (
-    response?.authorization_url ||
-    response?.connect_url ||
-    response?.login_url ||
-    response?.redirect_url ||
-    response?.data?.authorization_url ||
-    ''
+    <section className="fi-main-card fi-social-card" id={type} aria-label={title}>
+      <div className="fi-social-heading"><span className={type === 'messenger' ? 'fi-facebook-icon' : 'fi-instagram-icon'}>{type === 'messenger' ? <MessageCircle color="#1877f2" size={25} /> : <Instagram color="#e1306c" size={25} />}</span><div><h2>{title}</h2><p>{type === 'messenger' ? 'Connect a Facebook Page' : 'Connect an Instagram professional account'}</p></div><span className="fi-status">{summaryError ? 'Unavailable' : connected ? 'Connected' : loading ? 'Checking…' : !channel ? 'Unavailable' : 'Not connected'}</span></div>
+      <div className="fi-information-box"><Lock size={15} /> Incoming messages only. Outbound replies and AI activation are not available in this onboarding phase.</div>
+      {capacityKnown && <p className="fi-small">{channel.allocated} / {channel.endpoint_limit} allocated · {channel.reserved} reserved</p>}
+      {denial && <div className="fi-error" role="alert">{denial}</div>}
+      {error && <div className="fi-error" role="alert">{error}</div>}
+      {recoveryError && <div className="fi-error" role="alert">{recoveryError}<button onClick={() => loadActive()}>Refresh attempts</button></div>}
+      {!canManage && <p className="fi-small">You can view this channel. Connection changes require channels:manage.</p>}
+      {(channel?.connections || []).map(conn => <div className="fi-account" key={conn.id}><strong>{conn.display_name || title}</strong><small>{label(conn.status)}</small><div className="fi-actions"><button className="fi-refresh-button" disabled={blocked || pending || attempts.length > 0 || conn.status === 'disconnecting'} onClick={() => start(conn.id)}>{conn.status === 'disconnected' ? 'Reconnect' : 'Reauthorize'}</button><button className="fi-refresh-button" disabled={blocked || pending || attempts.length > 0 || ['disconnecting','disconnected'].includes(conn.status) || !Number.isInteger(conn.connection_version)} onClick={() => disconnect(conn)}>Disconnect account</button></div>{(channel.endpoints || []).filter(item => live(item) && item.connection_id === conn.id).map(item => <div className="fi-endpoint" key={item.id}><div><strong>{item.display_name || item.external_endpoint_id || title}</strong><small>{label(item.status)} · Receive {item.receive_enabled ? 'on' : 'off'} · Send unavailable · AI unavailable</small></div><button className="fi-refresh-button" disabled={blocked || pending || attempts.length > 0 || conn.status === 'disconnecting' || item.status === 'disconnecting' || !Number.isInteger(item.endpoint_version)} onClick={() => disconnect(item, true)}>Disconnect endpoint</button></div>)}</div>)}
+      {attempts.filter(item => item.id !== currentId).map(item => <div className="fi-account" key={item.id}><strong>Unfinished {label(item.kind)} setup</strong><small>{label(item.status)}</small><button className="fi-refresh-button" disabled={Boolean(busy)} onClick={() => chooseAttempt(item)}>View setup</button></div>)}
+      {attempt && <div className="fi-account" aria-live="polite"><strong>Setup: {label(currentStatus)}</strong>{attempt.step && <small>{label(attempt.step)}</small>}{attempt.error_code && <small>{label(attempt.error_code)}</small>}{pollError && <div className="fi-error">{pollError}<button onClick={() => setReloadKey(value => value + 1)}>Retry status</button><button onClick={() => { clearPrepared(); setAttempt(null); if (returnedId) onDismissReturn(); loadActive(); }}>Close status</button></div>}
+        {currentStatus === 'created' && prepared?.id === currentId && type === 'messenger' && <button className="fi-connect-button" disabled={Boolean(busy) || !canManage || Boolean(pollError)} onClick={launchMessenger}>Continue with Facebook</button>}
+        {currentStatus === 'created' && prepared?.id === currentId && type === 'instagram' && canManage && !pollError && <a className="fi-connect-button" href={prepared.url} target="_blank" rel="noopener noreferrer">Continue to Instagram login</a>}
+        {currentStatus === 'created' && !prepared && !busy && <small>Waiting for authorization. If the original login is unavailable, cancel and start again.</small>}
+        {currentStatus === 'awaiting_asset_selection' && <fieldset className="fi-assets" disabled={Boolean(busy) || !canManage || Boolean(pollError)}><legend>Select one eligible {type === 'messenger' ? 'Page' : 'account'}</legend>{assetError && <p role="alert">{assetError}</p>}{!assets.length && !assetError && <p>No accounts loaded yet.</p>}{assets.map(asset => <label key={asset.account_id}><input type="radio" name={`${type}-asset`} checked={selected === asset.account_id} onChange={() => setSelected(asset.account_id)} disabled={!asset.eligible || asset.account_id !== asset.endpoint_id} /><span><strong>{asset.display_name || asset.account_id}</strong><small>{asset.eligible ? (asset.already_connected_here ? 'Already connected here' : 'Eligible') : label(asset.ineligible_reason || 'Not eligible')}</small></span></label>)}<button className="fi-connect-button" disabled={!assets.some(item => item.eligible && item.account_id === selected && item.account_id === item.endpoint_id)} onClick={() => mutateAttempt('select', () => api.select(currentId, assets.find(item => item.account_id === selected)))}>Confirm account</button><button className="fi-refresh-button" onClick={() => setReloadKey(value => value + 1)}>Refresh accounts</button></fieldset>}
+        <div className="fi-actions">{pending && attemptRow?.can_cancel !== false && <button className="fi-refresh-button" disabled={Boolean(busy) || !canManage} onClick={() => mutateAttempt('cancel', () => api.cancel(currentId))}>Cancel setup</button>}{currentStatus === 'failed' && <button className="fi-refresh-button" disabled={Boolean(busy) || !canManage} onClick={() => mutateAttempt('retry', () => api.retry(currentId))}>Retry setup</button>}{terminalSocialAttempt(currentStatus) && <button className="fi-refresh-button" disabled={Boolean(busy)} onClick={() => { clearPrepared(); setAttempt(null); if (returnedId) onDismissReturn(); loadActive(); refreshSummary(); }}>Dismiss</button>}{currentStatus === 'completed' && <Link className="fi-refresh-button" to="/dashboard/chats">Open inbox</Link>}</div>
+      </div>}
+      <div className="fi-actions"><button className="fi-connect-button" disabled={blocked || pending || attempts.length > 0 || noSlot || !capacityKnown} onClick={() => start()}>{busy ? <><LoaderCircle size={16} className="fi-spin" /> Processing…</> : `Connect ${title}`}</button><button className="fi-refresh-button" disabled={Boolean(busy)} onClick={() => { loadActive(); refreshSummary(); setReloadKey(value => value + 1); }}><RefreshCw size={14} /> Refresh status</button></div>
+      {noSlot && <p className="fi-small">No additional connection slot is available.</p>}
+    </section>
   );
 }
-
-function validateRedirect(value) {
-  const url = new URL(value, window.location.href);
-
-  if (
-    url.protocol !== 'https:' &&
-    !(
-      url.protocol === 'http:' &&
-      ['localhost', '127.0.0.1'].includes(url.hostname)
-    )
-  ) {
-    throw new Error(
-      'The backend returned an invalid authorization URL.'
-    );
-  }
-
-  return url.href;
-}
-
-/* =========================================
-   MAIN COMPONENT
-========================================= */
 
 export default function FacebookInstagramPage() {
   const navigate = useNavigate();
-
-  const {
-    isStarted,
-    isChecking,
-    openFreePlan,
-  } = useFreePlan();
-
-  const { showNotice, Notice } = useNotice();
-  const toast = useDashboardToast();
-
-  const [connections, setConnections] = useState({
-    facebook: null,
-    instagram: null,
-  });
-
-  const [addonActive, setAddonActive] = useState(null);
-
-  const [loading, setLoading] = useState(true);
-  const [connecting, setConnecting] = useState(false);
-  const [error, setError] = useState('');
-
-  const configured = socialConnectionsApi.isConfigured();
-
-  /* =========================================
-     LOAD REAL CONNECTION INFORMATION
-  ========================================= */
-
-  const loadConnections = useCallback(async (notify = false) => {
-    setLoading(true);
-    setError('');
-
-    if (!configured) {
-      setError(
-        'Facebook & Instagram API is not configured. Set REACT_APP_API_SOCIAL_CONNECTIONS_PATH.'
-      );
-      setLoading(false);
-      if (notify) toast.warning('Social channels unavailable', 'Configure the existing Social Connections API path.');
-      return;
-    }
-
-    try {
-      const response = await socialConnectionsApi.request();
-
-      setConnections(getConnections(response));
-
-      const addonStatus = getAddonStatus(response);
-
-      setAddonActive(addonStatus);
-      if (notify) toast.success('Social channels refreshed', 'Latest connection statuses loaded.');
-    } catch (requestError) {
-      setError(
-        requestError?.message ||
-        'Unable to load Facebook and Instagram connection status.'
-      );
-      if (notify) toast.error('Could not refresh social channels', requestError?.message || 'Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, [configured, toast]);
-
+  const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
+  const [workspace, setWorkspace] = useState(null);
+  const [workspaceError, setWorkspaceError] = useState('');
+  const [summary, setSummary] = useState(null);
+  const [summaryError, setSummaryError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const generation = useRef(0);
+  const returnedId = params.get('attempt_id');
+  const denial = params.get('oauth') === 'denied' ? denialText[params.get('reason')] || 'Meta authorization was denied.' : '';
   useEffect(() => {
-    loadConnections();
-  }, [loadConnections]);
-
-  const facebookConnected = isConnected(connections.facebook);
-  const instagramConnected = isConnected(connections.instagram);
-
-  /* =========================================
-     ACTIVATE FREE SOCIAL ADD-ON IF NEEDED
-  ========================================= */
-
-  const ensureAddonActive = async () => {
-    // Unknown state is handled by the backend on connect.
-    // Do not assume that the add-on is inactive.
-    if (addonActive !== false) return true;
-
-    const result = await socialConnectionsApi.request({
-      method: 'POST',
-      action: 'activate',
-      body: {},
-    });
-
-    const confirmed =
-      result?.activated === true ||
-      result?.addon_active === true ||
-      result?.status === 'active' ||
-      result?.addon?.status === 'active';
-
-    if (!confirmed) {
-      showNotice(
-        result?.message ||
-        'The backend has not yet confirmed social add-on activation.'
-      );
-
-      return false;
-    }
-
-    setAddonActive(true);
-
-    return true;
-  };
-
-  /* =========================================
-     FACEBOOK / INSTAGRAM META OAUTH
-  ========================================= */
-
-  const performFacebookConnection = async () => {
-    if (connecting) return;
-
-    if (!configured) {
-      showNotice(
-        'Please configure the Facebook & Instagram API first.'
-      );
-      return;
-    }
-
-    setConnecting(true);
-    const pendingId = toast.loading('Starting social connection', 'Checking add-on and requesting Meta authorization…');
-
+    let active = true;
+    setWorkspace(null); setSummary(null); setWorkspaceError('');
+    getCurrentWorkspace().then(data => {
+      if (!active) return;
+      const current = data?.workspace || data;
+      if (!validUuid(current?.id)) throw new Error('Current workspace is unavailable.');
+      const member = user?.workspaces?.find(item => item.id === current.id);
+      const permissions = data?.permissions ?? current.permissions ?? member?.permissions;
+      // Explicit permissions take precedence. If not supplied, backend remains authoritative.
+      const canManage = Array.isArray(permissions) ? permissions.includes('channels:manage') : true;
+      setWorkspace({ id: current.id, canManage });
+    }).catch(failure => { if (active) setWorkspaceError(socialError(failure)); });
+    return () => { active = false; generation.current += 1; };
+  }, [user?.id, user?.workspaces, refreshKey]);
+  const workspaceId = workspace?.id;
+  const refreshSummary = useCallback(async () => {
+    if (!workspaceId) return;
+    const request = ++generation.current;
     try {
-      const active = await ensureAddonActive();
-
-      if (!active) {
-        toast.update(pendingId, 'warning', 'Social add-on is not active', 'Activation is required before connecting.');
-        return;
-      }
-
-      // A single Facebook authorization flow can request
-      // permissions for Facebook Pages and linked Instagram
-      // professional accounts.
-      const response = await socialConnectionsApi.request({
-        method: 'POST',
-        id: 'facebook',
-        action: 'connect',
-        body: {},
-      });
-
-      const redirect = getAuthorizationUrl(response);
-
-      if (redirect) {
-        const secureUrl = validateRedirect(redirect);
-        toast.update(pendingId, 'info', 'Opening Meta authorization', 'Finish setup on Meta. Connection is not yet confirmed.');
-        window.location.assign(secureUrl);
-        return;
-      }
-
-      toast.update(pendingId, 'info', 'Connection request submitted', response?.message || 'Complete authorization with Facebook and refresh status.');
-
-      await loadConnections();
-    } catch (requestError) {
-      toast.update(pendingId, 'error', 'Facebook connection failed', requestError?.message || 'Please try again.');
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  /* =========================================
-     FREE PLAN GATE
-  ========================================= */
-
-  const handleContinueFacebook = () => {
-    if (isChecking || connecting) return;
-
-    if (!isStarted) {
-      // Uses the existing shared FreePlanContext popup.
-      // No duplicate free-plan modal is created here.
-      openFreePlan(performFacebookConnection);
-      return;
-    }
-
-    performFacebookConnection();
-  };
-
-  /* =========================================
-     RENDER
-  ========================================= */
-
-  return (
-    <div className="fi-page">
-      {Notice}
-
-      {/* BACK NAVIGATION */}
-      <button
-        type="button"
-        className="fi-back-button"
-        onClick={() => navigate('/dashboard/channels')}
-      >
-        <ArrowLeft size={15} />
-        Back to Channels
-      </button>
-
-      {/* PAGE HEADER */}
-      <header className="fi-header">
-        <h1>Facebook & Instagram</h1>
-
-        <p>
-          Answer Messenger and Instagram messages and
-          comments with the same AI assistant,
-          in the same inbox.
-        </p>
-      </header>
-
-      {/* ERRORS */}
-      {error && (
-        <div className="fi-error" role="status">
-          <span>{error}</span>
-
-          {configured && (
-            <button
-              type="button"
-              onClick={() => loadConnections(true)}
-              disabled={loading}
-            >
-              <RefreshCw size={14} />
-              Retry
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* CONNECTION CARD */}
-      <section className="fi-main-card">
-        {/* BRAND LOGOS */}
-        <div className="fi-brand-icons">
-          <span className="fi-facebook-icon">
-            <MessengerIcon />
-          </span>
-
-          <span className="fi-instagram-icon">
-            <InstagramIcon />
-          </span>
-        </div>
-
-        {/* TITLE */}
-        <h2>Connect your Facebook Page</h2>
-
-        {/* BENEFITS */}
-        <div className="fi-benefits">
-          <div className="fi-benefit">
-            <Check size={17} />
-
-            <span>
-              Messenger and Instagram messages arrive
-              in Chats, next to WhatsApp.
-            </span>
-          </div>
-
-          <div className="fi-benefit">
-            <Check size={17} />
-
-            <span>
-              Your AI assistant replies, takes orders
-              and books appointments.
-            </span>
-          </div>
-
-          <div className="fi-benefit">
-            <Check size={17} />
-
-            <span>
-              Comments on your posts show up too,
-              with optional AI replies.
-            </span>
-          </div>
-        </div>
-
-        {/* FACEBOOK PAGE INFORMATION */}
-        <div className="fi-information-box">
-          If you manage other businesses on Bellbee
-          with this Facebook profile, keep their Pages
-          ticked too when Facebook asks which Pages
-          to share. A Page you untick stops receiving
-          messages in Bellbee.
-        </div>
-
-        {/* INSTAGRAM INFORMATION */}
-        <div className="fi-information-box">
-          To use Instagram, it must be a Professional
-          account linked to your Facebook Page, with
-          "Allow access to messages" turned on in the
-          Instagram app (Settings, Messages and story
-          replies, Connected tools).
-        </div>
-
-        {/* REAL CONNECTION STATUS */}
-        {(facebookConnected || instagramConnected) && (
-          <div className="fi-connected-summary">
-            <div className="fi-connected-heading">
-              <CheckCircle2 size={18} />
-              <strong>Connected accounts</strong>
-            </div>
-
-            <div className="fi-connected-items">
-              {facebookConnected && (
-                <div className="fi-connected-item">
-                  <span className="fi-connected-dot" />
-
-                  <div>
-                    <strong>
-                      {connections.facebook?.page_name ||
-                        connections.facebook?.account_name ||
-                        'Facebook Page'}
-                    </strong>
-
-                    <small>Facebook connected</small>
-                  </div>
-                </div>
-              )}
-
-              {instagramConnected && (
-                <div className="fi-connected-item">
-                  <span className="fi-connected-dot" />
-
-                  <div>
-                    <strong>
-                      {connections.instagram?.username ||
-                        connections.instagram?.account_name ||
-                        'Instagram'}
-                    </strong>
-
-                    <small>Instagram connected</small>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ACTIONS */}
-        <div className="fi-actions">
-          <button
-            type="button"
-            className="fi-connect-button"
-            onClick={handleContinueFacebook}
-            disabled={
-              connecting ||
-              isChecking ||
-              loading ||
-              !configured
-            }
-          >
-            {connecting ? (
-              <>
-                <LoaderCircle
-                  size={16}
-                  className="fi-spin"
-                />
-                Connecting…
-              </>
-            ) : isChecking ? (
-              'Checking plan…'
-            ) : facebookConnected ? (
-              <>
-                <ExternalLink size={15} />
-                Manage with Facebook
-              </>
-            ) : (
-              'Continue with Facebook'
-            )}
-          </button>
-
-          {(facebookConnected || instagramConnected) && (
-            <button
-              type="button"
-              className="fi-refresh-button"
-              onClick={() => loadConnections(true)}
-              disabled={loading}
-            >
-              <RefreshCw size={15} />
-              Refresh status
-            </button>
-          )}
-        </div>
-
-        {/* FOOTNOTE */}
-        <p className="fi-security-note">
-          <ShieldCheck size={14} />
-
-          Meta authorization is handled securely
-          through your connected backend.
-        </p>
-      </section>
-    </div>
-  );
+      const data = await channelsApi.summary(undefined, workspaceId);
+      if (request !== generation.current) return;
+      if (!Array.isArray(data?.channels)) throw new Error('Invalid channel summary.');
+      setSummary(data); setSummaryError('');
+    } catch (failure) { if (request === generation.current) setSummaryError(socialError(failure)); }
+  }, [workspaceId]);
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+    let active = true;
+    let timer;
+    async function tick() { await refreshSummary(); if (active) timer = window.setTimeout(tick, 5000); }
+    tick();
+    return () => { active = false; window.clearTimeout(timer); generation.current += 1; };
+  }, [workspaceId, refreshSummary]);
+  return <main className="fi-page"><button className="fi-back-button" onClick={() => navigate('/dashboard/channels')}><ArrowLeft size={15} /> Back to Channels</button><header className="fi-header"><h1>Facebook &amp; Instagram</h1><p>Connect Messenger and Instagram separately and receive messages in your unified inbox.</p></header>{workspaceError && <div className="fi-error" role="alert">{workspaceError}<button onClick={() => setRefreshKey(value => value + 1)}>Retry</button></div>}{summaryError && <div className="fi-error" role="alert">{summaryError}<button onClick={refreshSummary}>Retry summary</button></div>}{denial && !returnedId && <div className="fi-error" role="alert">{denial}<button onClick={() => setParams({}, { replace: true })}>Dismiss</button></div>}{!workspace && !workspaceError && <p role="status">Checking workspace…</p>}{workspace && <div className="fi-social-grid">{['messenger', 'instagram'].map(type => <SocialCard key={`${workspace.id}-${type}`} type={type} workspaceId={workspace.id} canManage={workspace.canManage} channel={socialChannel(summary, type)} refreshSummary={refreshSummary} summaryError={summaryError} returnedId={type === 'instagram' ? returnedId : null} denial={type === 'instagram' && returnedId ? denial : ''} onDismissReturn={() => setParams({}, { replace: true })} />)}</div>}<p className="fi-security-note"><ShieldCheck size={15} /> Meta credentials are exchanged by the backend. Disconnecting is local; remove the app in Meta separately if desired.</p></main>;
 }

@@ -92,7 +92,23 @@ function ScrollToHash() {
   return null;
 }
 
+function SocialOnboardingReturn() {
+  const { search } = useLocation();
+  const incoming = new URLSearchParams(search);
+  const safe = new URLSearchParams();
+  for (const key of ["attempt_id", "oauth", "reason"]) {
+    if (incoming.has(key)) safe.set(key, incoming.get(key));
+  }
+  return <Navigate to={{ pathname: "/dashboard/facebook-instagram", search: safe.toString() ? `?${safe}` : "" }} replace />;
+}
+
 function PublicLayout({ children }) {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  // The backend can redirect to / on OAuth denial when no attempt ID is known.
+  if (location.pathname === "/" && params.get("oauth") === "denied") {
+    return <SocialOnboardingReturn />;
+  }
   return (
     <>
       <Navbar />
@@ -256,6 +272,9 @@ export default function App() {
               <Navigate to="/dashboard/settings/notifications" replace />
             }
           />
+
+          {/* Exact backend OAuth return path; forward query to protected dashboard. */}
+          <Route path="/channels/onboarding" element={<SocialOnboardingReturn />} />
 
           {/* Protected business dashboard */}
 

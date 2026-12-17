@@ -52,6 +52,7 @@ import {
   useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
+import { isSocialInboundOnly } from '../../../services/dashboard/meta-onboarding.api';
 import './ChatsPage.css';
 import './SharedInbox.css';
 import './HandoverReadiness.css';
@@ -71,14 +72,15 @@ const CHANNELS = [
   { label: 'All', value: 'all' },
   { label: 'WhatsApp', value: 'whatsapp' },
   { label: 'Website Chat', value: 'webchat' },
-  { label: 'Facebook', value: 'facebook' },
+  { label: 'Messenger', value: 'messenger' },
   { label: 'Instagram', value: 'instagram' },
 ];
 
 const CHANNEL_LABELS = {
   whatsapp: 'WhatsApp',
   webchat: 'Website Chat',
-  facebook: 'Facebook',
+  facebook: 'Messenger',
+  messenger: 'Messenger',
   instagram: 'Instagram',
 };
 
@@ -1035,6 +1037,7 @@ function ConversationPanel({
   const current =
     selectedDetail || listRow;
 
+  const inboundOnly = isSocialInboundOnly(current?.channel || current?.channel_type);
   const mode =
     selectedDetail?.control_mode;
 
@@ -1060,6 +1063,7 @@ function ConversationPanel({
 
   const canReply =
     Boolean(selectedDetail) &&
+    !inboundOnly &&
     selectedDetail.status === 'active' &&
     isHuman &&
     !accessBlocked &&
@@ -1859,6 +1863,7 @@ function ConversationPanel({
 
     return (
       latest?.id === conversationId &&
+      !isSocialInboundOnly(latest.channel || latest.channel_type || current?.channel) &&
       latest.status === 'active' &&
       latest.control_mode === 'human_active' &&
       !blockedRef.current &&
@@ -1980,6 +1985,7 @@ function ConversationPanel({
 
   async function send(event) {
     event.preventDefault();
+    if (inboundOnly) return;
 
     if (!hasHumanControl()) {
       setSendError(
@@ -2103,6 +2109,7 @@ function ConversationPanel({
 
     if (
       !latest ||
+      isSocialInboundOnly(latest.channel || latest.channel_type || current?.channel) ||
       latest.id !== conversationId ||
       latest.status !== 'active' ||
       !Number.isInteger(
@@ -2435,6 +2442,7 @@ function ConversationPanel({
   ======================================== */
 
   async function resendMessage(message) {
+    if (inboundOnly) return;
     if (
       !hasHumanControl() ||
       !message?.id
@@ -2529,7 +2537,7 @@ function ConversationPanel({
     action,
     message = null
   ) {
-    if (operationLock.current) return;
+    if (operationLock.current || (inboundOnly && ['ai', 'human', 'accept', 'resend'].includes(action))) return;
 
     setMenuOpen(false);
 
@@ -2717,7 +2725,9 @@ function ConversationPanel({
   const composerPlaceholder =
     !selectedDetail
       ? 'Loading conversation…'
-      : isClosed
+      : inboundOnly
+        ? 'Incoming messages only'
+        : isClosed
         ? 'Conversation closed'
         : !canReply
           ? 'Switch to Human mode to reply'
@@ -2820,7 +2830,7 @@ function ConversationPanel({
 
               {/* Explicit AI / Human switch */}
 
-              <div
+              {!inboundOnly && <div
                 className="si-control-switch"
                 aria-label="Conversation control"
               >
@@ -2883,7 +2893,7 @@ function ConversationPanel({
 
                   <span>{mode === 'awaiting_human' ? 'Accept' : 'Human'}</span>
                 </button>
-              </div>
+              </div>}
 
               {/* Three dots — right header only */}
 
@@ -3279,6 +3289,7 @@ function ConversationPanel({
       {!accessBlocked &&
         selectedDetail &&
         !isClosed &&
+        !inboundOnly &&
         !canReply && (
           <div className="si-composer-lock">
 
@@ -3321,8 +3332,9 @@ function ConversationPanel({
         )}
 
       {/* STRICT COMPOSER PERMISSIONS */}
+      {!accessBlocked && inboundOnly && <div className="si-composer-lock" role="status"><span className="si-composer-lock-icon"><Lock size={17} /></span><div><strong>Incoming messages only</strong><small>Messenger and Instagram outbound messages and AI replies are unavailable in this onboarding phase.</small></div></div>}
 
-      {!accessBlocked && (
+      {!accessBlocked && !inboundOnly && (
         <form
           className={`dp-chat-compose ${
             !canReply

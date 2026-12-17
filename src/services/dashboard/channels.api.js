@@ -22,7 +22,7 @@ const version = (value) => {
 };
 const connection = (value) => `/connections/${id(value)}`;
 const endpoint = (value) => `/endpoints/${id(value)}`;
-function call(suffix = "", method = "GET", body, query, signal) {
+function call(suffix = "", method = "GET", body, query, signal, workspaceId) {
   const params = new URLSearchParams();
   Object.entries(query || {}).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== "")
@@ -30,7 +30,7 @@ function call(suffix = "", method = "GET", body, query, signal) {
   });
   return apiRequest(
     `${base()}${suffix}${params.toString() ? `?${params}` : ""}`,
-    { method, body, signal, requireSuccess: true },
+    { method, body, signal, requireSuccess: true, ...(workspaceId ? { headers: { "X-Workspace-Id": id(workspaceId) } } : {}) },
   );
 }
 export const getWhatsAppChannel = (data) =>
@@ -50,16 +50,16 @@ export const isWhatsAppConnected = (channel) =>
 export const channelsApi = {
   isConfigured: () => Boolean(process.env.REACT_APP_API_CHANNELS_PATH),
   request: () => call(),
-  summary: (signal) => call("", "GET", undefined, undefined, signal),
+  summary: (signal, workspaceId) => call("", "GET", undefined, undefined, signal, workspaceId),
   connections: (query, signal) =>
     call("/connections", "GET", undefined, query, signal),
   connection: (value, signal) =>
     call(connection(value), "GET", undefined, undefined, signal),
-  disconnectConnection: (value, expected) =>
+  disconnectConnection: (value, expected, workspaceId) =>
     call(`${connection(value)}/disconnect`, "POST", {
       expected_version: version(expected),
       confirm: true,
-    }),
+    }, undefined, undefined, workspaceId),
   endpoints: (query, signal) =>
     call("/endpoints", "GET", undefined, query, signal),
   endpoint: (value, signal) =>
@@ -80,9 +80,9 @@ export const channelsApi = {
       "POST",
       { expected_version: version(expected), confirm: true },
     ),
-  disconnectEndpoint: (value, expected) =>
+  disconnectEndpoint: (value, expected, workspaceId) =>
     call(`${endpoint(value)}/disconnect`, "POST", {
       expected_version: version(expected),
       confirm: true,
-    }),
+    }, undefined, undefined, workspaceId),
 };

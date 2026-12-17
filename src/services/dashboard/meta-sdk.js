@@ -97,6 +97,9 @@ export function prepareMetaSdk(appId) {
     bootstrapFacade: Boolean(window.FB && isBootstrapFacade(window.FB)),
   });
   if (!appId) return Promise.reject(new Error("Meta app ID is missing."));
+  const sdkUrl = process.env.REACT_APP_META_SDK_URL;
+  if (!/^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js$/.test(sdkUrl || ""))
+    return Promise.reject(new Error("Set REACT_APP_META_SDK_URL to the official Meta SDK URL."));
   if (!loading) {
     loading = new Promise((resolve, reject) => {
       const existing = Array.from(document.scripts).find((node) =>
@@ -170,7 +173,7 @@ export function prepareMetaSdk(appId) {
       interval = window.setInterval(ready, 100);
       if (!existing) {
         script.id = scriptId;
-        script.src = "https://connect.facebook.net/en_US/sdk.js";
+        script.src = sdkUrl;
         script.async = true;
         script.defer = true;
         script.crossOrigin = "anonymous";
