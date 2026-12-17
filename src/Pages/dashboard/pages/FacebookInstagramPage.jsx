@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, MessageCircle, RefreshCw, ShieldCheck, LoaderCircle, Lock } from 'lucide-react';
-import { FiInstagram as Instagram } from 'react-icons/fi';
+import { ArrowLeft, Instagram, MessageCircle, RefreshCw, ShieldCheck, LoaderCircle, Lock } from 'lucide-react';
 import { channelsApi } from '../../../services/dashboard/channels.api';
 import { prepareMetaSdk } from '../../../services/dashboard/meta-sdk';
 import { getCurrentWorkspace } from '../../../services/apiClient';
@@ -136,8 +135,8 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
       if (alive.current && lock.current && memory.current === session) { clearPrepared(); lock.current = false; setBusy(''); setError('No authorization response yet. Cancel this attempt before restarting.'); }
     }, 120000);
     try {
-      // Must run synchronously inside the click; no WhatsApp extras, scope or access token.
-      session.FB.login(async response => {
+      // The Meta SDK requires a regular function callback, not an AsyncFunction.
+      const handleAuthorization = async response => {
         window.clearTimeout(timeout);
         if (!alive.current || memory.current !== session) return;
         lock.current = true; setBusy('complete');
@@ -151,6 +150,10 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
           if (alive.current) setReloadKey(value => value + 1);
         } catch (failure) { if (alive.current) { setError(socialError(failure)); setReloadKey(value => value + 1); } }
         finally { lock.current = false; if (alive.current) setBusy(''); }
+      };
+      // Open synchronously inside the click. The handler owns its async error handling.
+      session.FB.login(function (response) {
+        void handleAuthorization(response);
       }, session.options);
     } catch (failure) { window.clearTimeout(timeout); lock.current = false; setBusy(''); setError(socialError(failure)); }
   }
