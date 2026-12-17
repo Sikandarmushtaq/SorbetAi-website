@@ -142,7 +142,7 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
         if (!alive.current || memory.current !== session) return;
         lock.current = true; setBusy('complete');
         try {
-          const code = response?.code;
+          const code = response?.authResponse?.code;
           if (typeof code !== 'string' || !code) throw new Error('No authorization code was returned. Cancel the attempt or try authorization again.');
           // Never persist or log the nonce/code; do not replay complete on failure.
           clearPrepared();
