@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Instagram, MessageCircle, RefreshCw, ShieldCheck, LoaderCircle, Lock } from 'lucide-react';
+import { ArrowLeft, MessageCircle, RefreshCw, ShieldCheck, LoaderCircle, Lock } from 'lucide-react';
+import { FiInstagram as Instagram } from 'react-icons/fi';
 import { channelsApi } from '../../../services/dashboard/channels.api';
 import { prepareMetaSdk } from '../../../services/dashboard/meta-sdk';
 import { getCurrentWorkspace } from '../../../services/apiClient';
