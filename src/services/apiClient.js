@@ -122,6 +122,11 @@ const http = axios.create({
 
 let refreshPromise = null;
 
+// Bound authentication requests and cross-tab refresh lock waits.
+// Do not change the timeout for document uploads or AI streaming.
+const AUTH_REQUEST_TIMEOUT_MS = 15000;
+const REFRESH_LOCK_WAIT_MS = 15000;
+
 /* ==========================================
    TOKEN STORAGE
    ========================================== */
@@ -408,9 +413,37 @@ async function refreshSessionToken(rejectedAccessToken = "") {
 
   const locks = typeof navigator !== "undefined" ? navigator.locks : null;
 
-  refreshPromise = (
-    locks ? locks.request("bellbee:refresh-session", rotate) : rotate()
-  ).finally(() => {
+  const rotateWithLock = async () => {
+    if (!locks) return rotate();
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REFRESH_LOCK_WAIT_MS);
+
+    try {
+      return await locks.request(
+        "bellbee:refresh-session",
+        { signal: controller.signal },
+        async () => {
+          clearTimeout(timer);
+          return rotate();
+        },
+      );
+    } catch (error) {
+      if (controller.signal.aborted && error?.name === "AbortError") {
+        throw new DashboardApiError(
+          "Session refresh is busy in another tab. Please try again.",
+          "SESSION_REFRESH_TIMEOUT",
+          0,
+          AUTH_PATHS.refresh,
+        );
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  refreshPromise = rotateWithLock().finally(() => {
     refreshPromise = null;
   });
 
@@ -475,6 +508,10 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
     response = await http.request({
       ...options,
 
+      ...(Object.values(AUTH_PATHS).includes(endpoint.split("?")[0])
+        ? { timeout: AUTH_REQUEST_TIMEOUT_MS }
+        : {}),
+
       url: endpoint,
 
       method,
@@ -498,8 +535,12 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
     // logNetworkError(endpoint, method, error);
 
     throw new DashboardApiError(
-      error?.message || "Unable to connect to the backend.",
-      "NETWORK_ERROR",
+      error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT"
+        ? "The server took too long to respond. Please try again."
+        : error?.message || "Unable to connect to the backend.",
+      error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT"
+        ? "REQUEST_TIMEOUT"
+        : "NETWORK_ERROR",
       0,
       endpoint,
     );
