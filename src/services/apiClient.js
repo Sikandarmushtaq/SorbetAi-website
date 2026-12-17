@@ -1006,12 +1006,8 @@ export async function apiStreamRequest(
 
   let token = getStoredToken("access");
 
-  const expiry = accessTokenExpiry(token);
-
-  if (
-    (!token || (expiry !== null && expiry <= Date.now())) &&
-    getStoredToken("refresh")
-  ) {
+  // As with REST requests, let the backend decide whether the token expired.
+  if (!token && getStoredToken("refresh")) {
     token = (await refreshSessionToken(token)) || token;
   }
 
@@ -1123,9 +1119,10 @@ export async function getCurrentUser() {
 
   const accessToken = getStoredToken("access");
 
-  const expiry = accessTokenExpiry(accessToken);
-
-  if (!accessToken || (expiry !== null && expiry <= Date.now())) {
+  // A browser clock can be ahead of the backend. Do not rotate a token
+  // solely because local time says it is expired. /auth/me verifies it;
+  // the existing 401 handler refreshes and retries at most once.
+  if (!accessToken) {
     const refreshed = await refreshSessionToken(accessToken);
 
     if (!refreshed) {

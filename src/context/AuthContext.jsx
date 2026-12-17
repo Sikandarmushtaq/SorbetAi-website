@@ -45,17 +45,6 @@ function getGoogleProfile(userId) {
   }
 }
 
-// Check token expiration locally when the JWT
-// contains a readable exp claim.
-// Opaque tokens are verified by the backend.
-function isExpiredJwt(token) {
-  if (!token) return true;
-
-  const expiry = accessTokenExpiry(token);
-
-  return expiry !== null && expiry <= Date.now();
-}
-
 // Permanent authentication errors should
 // end the login session.
 //
@@ -89,7 +78,7 @@ export function AuthProvider({ children }) {
   const pendingValidation = useRef(null);
   const validationVersion = useRef(0);
 
-  const refreshUser = useCallback((restart = false) => {
+  const refreshUser = useCallback((restart = false, background = false) => {
     if (!restart && pendingValidation.current) {
       return pendingValidation.current;
     }
@@ -108,25 +97,14 @@ export function AuthProvider({ children }) {
       return Promise.resolve(null);
     }
 
-    // Both credentials are missing/expired.
-    // Clear them immediately and prevent
-    // access to the protected dashboard.
-    //
-    // A valid access token remains usable
-    // even if refresh has already expired.
-    if (isExpiredJwt(accessToken) && isExpiredJwt(refreshToken)) {
-      clearStoredSession();
-
-      pendingValidation.current = null;
-      setSession(signedOut);
-
-      return Promise.resolve(null);
-    }
-
-    setSession({
-      ...signedOut,
-      isLoading: true,
-    });
+    // Initial login / account switch must be verified before rendering.
+    // A scheduled recheck of an already verified session must not unmount
+    // the dashboard. Backend rejection still clears access below.
+    setSession((current) =>
+      background && current.user?.id && !current.error
+        ? current
+        : { ...signedOut, isLoading: true },
+    );
 
     const validation = (async () => {
       try {
@@ -278,7 +256,7 @@ export function AuthProvider({ children }) {
 
       clearTimeout(storageTimer);
 
-      storageTimer = setTimeout(() => refreshUser(true), 0);
+      storageTimer = setTimeout(() => refreshUser(true), 80);
     };
 
     window.addEventListener("bellbee:session-updated", handleSessionUpdate);
@@ -303,23 +281,28 @@ export function AuthProvider({ children }) {
     };
   }, [refreshUser]);
 
-  // Re-check the session when access expires.
-  // The existing API client will try refresh.
-  useEffect(() => {
-    const expiry = accessTokenExpiry(session.accessToken);
+  // Schedule a single recheck per access token, not per user object.
+  // Browser clock skew must never create a zero-delay refresh loop.
+  // An actual expired token is handled by the API client's 401 flow.
+  const verifiedUserId = session.user?.id;
+  const verifiedAccessToken = session.accessToken;
 
-    if (!session.user || expiry === null) {
+  useEffect(() => {
+    const expiry = accessTokenExpiry(verifiedAccessToken);
+
+    if (!verifiedUserId || !verifiedAccessToken || expiry === null) {
       return undefined;
     }
 
-    const delay = Math.min(Math.max(0, expiry - Date.now()), 2_147_483_647);
+    const delay = Math.min(
+      Math.max(30_000, expiry - Date.now()),
+      2_147_483_647,
+    );
 
-    const timer = setTimeout(refreshUser, delay);
+    const timer = setTimeout(() => refreshUser(false, true), delay);
 
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [session.user, session.accessToken, refreshUser]);
+    return () => clearTimeout(timer);
+  }, [verifiedUserId, verifiedAccessToken, refreshUser]);
 
   // Preserve the existing login and Google
   // authentication session-saving logic.
