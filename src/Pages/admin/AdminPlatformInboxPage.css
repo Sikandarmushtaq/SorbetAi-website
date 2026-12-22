@@ -177,3 +177,10 @@
   .pib-page-heading p { font-size:11px; }
 }
 @media (prefers-reduced-motion:reduce) { .pib-page * { transition:none !important; } }
+
+/* Shared attachment previews retain the admin inbox's existing colors. */
+.pib-page .pib-file-preview { margin: 0 0 8px; min-width: 0; }
+.pib-page .pib-bubble:has(.bb-chat-media) { min-width: min(180px, 100%); }
+.pib-page .pib-outbound .bb-chat-media-action,
+.pib-page .pib-outbound .bb-chat-file-card { color: var(--pib-white); }
+.pib-page .pib-compose-row input[type="file"][hidden] { display: none; }

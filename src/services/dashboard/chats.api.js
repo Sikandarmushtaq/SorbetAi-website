@@ -1,5 +1,6 @@
-import { apiRequest } from "../apiClient";
-import { requiredApiPath } from "../apiConfig";
+import { channelsApi } from './channels.api';
+import { apiRequest, DashboardApiError } from "../apiClient";
+import { CURRENT_WORKSPACE_PATH, requiredApiPath } from "../apiConfig";
 
 const basePath = () =>
   requiredApiPath(
@@ -25,14 +26,37 @@ function buildPath(id, suffix = "", query = {}) {
   return search ? `${path}?${search}` : path;
 }
 
-function request(method, id, suffix = "", body, query = {}, signal) {
-  return apiRequest(buildPath(id, suffix, query), {
-    method,
-    body,
-    signal,
-    requireSuccess: true,
-  });
+function workspaceHeaders(workspaceId) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(workspaceId || ""))) {
+    throw new DashboardApiError("Current workspace is unavailable.", "WORKSPACE_INVALID", 403);
+  }
+  return { "X-Workspace-Id": workspaceId };
 }
+
+export async function resolveChatWorkspace(selectedId, signal) {
+  const info = await apiRequest(CURRENT_WORKSPACE_PATH, {
+    headers: selectedId ? workspaceHeaders(selectedId) : undefined,
+    signal,
+  });
+  const workspace = info?.workspace || info;
+  workspaceHeaders(workspace?.id);
+  if (selectedId && String(workspace.id).toLowerCase() !== String(selectedId).toLowerCase()) {
+    throw new DashboardApiError("The selected workspace could not be verified.", "WORKSPACE_INVALID", 403);
+  }
+  return { id: workspace.id, info };
+}
+
+export function createChatsApi(workspaceId) {
+  const headers = workspaceId ? workspaceHeaders(workspaceId) : undefined;
+  function request(method, id, suffix = "", body, query = {}, signal) {
+    return apiRequest(buildPath(id, suffix, query), {
+      method,
+      body,
+      signal,
+      headers,
+      requireSuccess: true,
+    });
+  }
 
 function validateVersion(version) {
   if (!Number.isInteger(version) || version < 0) {
@@ -44,7 +68,7 @@ function validateVersion(version) {
   return version;
 }
 
-export const chatsApi = {
+return {
   isConfigured: () => Boolean(process.env.REACT_APP_API_CHATS_PATH),
 
   /* ==========================================
@@ -110,11 +134,24 @@ export const chatsApi = {
      SEND STAFF MESSAGE
      ========================================== */
 
+  templates: (endpointId, refresh = false, signal) => channelsApi.templates(endpointId, refresh, signal, workspaceId),
+
   sendMessage: (id, body) =>
     request("POST", id, "/messages", {
       message_type: "text",
       ...body,
     }),
+
+  // Upload a single attachment; FormData lets the browser set the multipart boundary.
+  upload: (id, file, kind, signal) => {
+    const body = new FormData();
+    body.append("file", file);
+    if (kind) body.append("kind", kind);
+    return request("POST", id, "/attachments", body, {}, signal);
+  },
+
+  download: (id, attachmentId, signal) =>
+    request("GET", id, `/attachments/${encodeURIComponent(attachmentId)}/download`, undefined, {}, signal),
 
   /* ==========================================
      ACCEPT WAITING HANDOVER
@@ -204,6 +241,7 @@ export const chatsApi = {
       }),
       {
         method: "GET",
+        headers,
         responseType: "blob",
         expectedStatus: 200,
         requireSuccess: false,
@@ -225,3 +263,7 @@ export const chatsApi = {
     });
   },
 };
+}
+
+// Preserve existing Orders and other legacy read callers. Chats uses a verified scoped instance.
+export const chatsApi = createChatsApi();

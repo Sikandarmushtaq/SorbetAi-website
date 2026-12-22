@@ -109,14 +109,14 @@ export const platformConversations = {
       signal,
     }),
   send: (value, body) => call(conversation(value) + "/messages", "POST", body),
-  upload: (value, file, kind) => {
+  upload: (value, file, kind, signal) => {
     const body = new FormData();
     body.append("file", file);
     if (kind) body.append("kind", kind);
-    return call(conversation(value) + "/attachments", "POST", body);
+    return call(conversation(value) + "/attachments", "POST", body, undefined, { signal });
   },
-  download: (value, attachment) =>
-    call(conversation(value) + "/attachments/" + id(attachment) + "/download"),
+  download: (value, attachment, signal) =>
+    call(conversation(value) + "/attachments/" + id(attachment) + "/download", "GET", undefined, undefined, { signal }),
   resend: (value, message, client_message_id) =>
     call(conversation(value) + "/messages/" + id(message) + "/resend", "POST", {
       client_message_id,

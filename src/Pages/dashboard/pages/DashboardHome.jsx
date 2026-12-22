@@ -1,21 +1,12 @@
-
 import './DashboardHome.css';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-
 import {
   ArrowRight,
   BookOpen,
   Bot,
   CalendarDays,
-  // Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -30,629 +21,277 @@ import {
   Zap,
 } from 'lucide-react';
 
-import { businessHoursApi } from '../../../services/dashboard/business-hours.api.js';
-import { dashboardOverviewApi } from '../../../services/dashboard/dashboard-overview.api.js';
-import { onboardingApi } from '../../../services/dashboard/onboarding.api.js';
-
+import { useAuth } from '../../../context/AuthContext';
+import {
+  dashboardOverviewApi,
+  getDashboardWorkspace,
+} from '../../../services/dashboard/dashboard-overview.api.js';
 import {
   StatCard,
   StatGrid,
   useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
-import { useFreePlan } from '../../../components/dashboard/common/FreePlanContext';
+const STEP_ROUTES = Object.freeze({
+  complete_profile: '/dashboard/profile',
+  ai_brain_setup: '/dashboard/brain?tab=setup',
+  free_plan_started: '/dashboard/billing',
+  ai_assistant_tested: '/dashboard/brain?tab=test-ai',
+  whatsapp_connected: '/dashboard/whatsapp',
+});
 
-import {
-  getCurrentUser,
-  getCurrentWorkspace,
-} from '../../../services/dashboardApi';
-
-/* ==========================================
-   ONBOARDING STEPS
-========================================== */
-
-const setupSteps = [
-  {
-    id: 'profile',
-    title: 'Complete your profile',
-    description: 'Add your account and business details.',
-    time: '1 min',
-    route: '/dashboard/profile',
-  },
-  {
-    id: 'brain',
-    title: 'Set up your AI Brain',
-    description:
-      'Tell the AI about your business: what you offer, your opening hours and common questions.',
-    time: '~4 min',
-    route: '/dashboard/brain?tab=setup',
-  },
-  {
-    id: 'plan',
-    title: 'Start your free plan',
-    description: 'Free, no card needed.',
-    time: '1 min',
-    plan: true,
-  },
-  {
-    id: 'test',
-    title: 'Test your AI assistant',
-    description: 'See how your AI answers customers.',
-    time: '1 min',
-    route: '/dashboard/brain?tab=test-ai',
-  },
-  {
-    id: 'whatsapp',
-    title: 'Connect your WhatsApp',
-    description: 'Connect your business number.',
-    time: '2 min',
-    route: '/whatsapp',
-  },
+const STATS = [
+  { label: 'Total chats', key: 'total_chats', icon: MessageCircle },
+  { label: 'Customers', key: 'total_customers', icon: Users, accent: 'lavender' },
+  { label: 'Orders', key: 'total_orders', icon: ShoppingBag, accent: 'yellow' },
+  { label: 'Appointments', key: 'total_appointments', icon: CalendarDays, accent: 'green' },
 ];
 
-/* ==========================================
-   RESPONSE HELPERS
-========================================== */
-
-function getData(response) {
-  return response?.data?.data ??
-    response?.data ??
-    response ??
-    {};
+function membershipWorkspaceId(member) {
+  return member?.workspace_id || member?.workspace?.id || member?.id;
 }
 
-function getCompletedSteps(response) {
-  const data = getData(response);
-
-  const value =
-    data?.completed_steps ??
-    data?.steps ??
-    data?.checklist ??
-    data;
-
-  if (Array.isArray(value)) {
-    return value
-      .filter((step) => {
-        if (typeof step === 'string') return true;
-
-        return (
-          step?.is_complete === true ||
-          step?.completed === true ||
-          step?.done === true ||
-          ['complete', 'completed', 'done'].includes(
-            String(step?.status || '').toLowerCase()
-          )
-        );
-      })
-      .map((step) =>
-        typeof step === 'string'
-          ? step
-          : step?.id ?? step?.key
-      )
-      .filter(Boolean);
-  }
-
-  if (value && typeof value === 'object') {
-    return Object.entries(value)
-      .filter(([, step]) => {
-        if (step === true) return true;
-
-        return (
-          step?.is_complete === true ||
-          step?.completed === true ||
-          step?.done === true ||
-          ['complete', 'completed', 'done'].includes(
-            String(step?.status || '').toLowerCase()
-          )
-        );
-      })
-      .map(([key]) => key);
-  }
-
-  return [];
-}
-
-function getOverviewValue(overview, key) {
-  return (
-    overview?.stats?.[key] ??
-    overview?.metrics?.[key] ??
-    overview?.[key] ??
-    '—'
-  );
-}
-
-function getWeeklyDays(hours) {
-  if (!hours) return [];
-
-  const source =
-    Array.isArray(hours)
-      ? hours
-      : hours?.days ??
-        hours?.weekly_hours ??
-        hours?.schedule ??
-        [];
-
-  if (Array.isArray(source)) {
-    return source;
-  }
-
-  if (source && typeof source === 'object') {
-    return Object.entries(source).map(([day, value]) => ({
-      day,
-      ...(value && typeof value === 'object'
-        ? value
-        : {}),
-    }));
-  }
-
-  return [];
-}
-
-function getDayName(day) {
-  return String(
-    day?.day ?? day?.name ?? day?.weekday ?? ''
-  );
-}
-
-function getDayTimes(day) {
-  if (
-    day?.closed === true ||
-    day?.is_closed === true ||
-    day?.is_open === false ||
-    day?.enabled === false
-  ) {
-    return 'Closed';
-  }
-
-  if (day?.is_24_hours === true) {
-    return '24 hours';
-  }
-
-  const opening =
-    day?.open ??
-    day?.open_time ??
-    day?.opening_time ??
-    day?.start ??
+function selectedWorkspaceId(user) {
+  return user?.selected_workspace_id ||
+    user?.active_workspace_id ||
+    user?.current_workspace_id ||
+    user?.current_workspace?.id ||
     '';
-
-  const closing =
-    day?.close ??
-    day?.close_time ??
-    day?.closing_time ??
-    day?.end ??
-    '';
-
-  if (!opening || !closing) {
-    return 'Closed';
-  }
-
-  return `${opening} to ${closing}`;
 }
 
-function getHoursSummary(hours, overview) {
-  const summary =
-    overview?.business_hours_summary ??
-    hours?.summary ??
-    hours?.hours_summary;
-
-  if (
-    typeof summary === 'string' &&
-    summary.trim()
-  ) {
-    return summary;
-  }
-
-  const days = getWeeklyDays(hours);
-
-  if (!days.length) {
-    return '';
-  }
-
-  const shortDay = (value) => {
-    const name = String(value).toLowerCase();
-
-    const names = {
-      monday: 'Mon',
-      tuesday: 'Tue',
-      wednesday: 'Wed',
-      thursday: 'Thu',
-      friday: 'Fri',
-      saturday: 'Sat',
-      sunday: 'Sun',
-    };
-
-    return names[name] || value;
-  };
-
-  const orderedDays = [
-    'monday',
-    'tuesday',
-    'wednesday',
-    'thursday',
-    'friday',
-    'saturday',
-    'sunday',
-  ];
-
-  const ordered = orderedDays
-    .map((name) =>
-      days.find(
-        (day) =>
-          getDayName(day).toLowerCase() === name
-      )
-    )
-    .filter(Boolean);
-
-  if (ordered.length === 7) {
-    const firstSix = ordered.slice(0, 6);
-    const firstTime = getDayTimes(firstSix[0]);
-
-    const sameWeekHours = firstSix.every(
-      (day) => getDayTimes(day) === firstTime
-    );
-
-    const sundayClosed =
-      getDayTimes(ordered[6]) === 'Closed';
-
-    if (sameWeekHours && sundayClosed) {
-      return `Mon-Sat ${firstTime}, Sun closed`;
-    }
-  }
-
-  return days
-    .map(
-      (day) =>
-        `${shortDay(getDayName(day))} ${getDayTimes(day)}`
-    )
-    .join(', ');
+function workspaceScopeKey(user) {
+  const current = selectedWorkspaceId(user);
+  const memberships = Array.isArray(user?.workspaces)
+    ? user.workspaces.map(item => `${membershipWorkspaceId(item) || ''}:${item?.role || ''}`).sort().join(',')
+    : '';
+  return JSON.stringify([user?.id || '', current, memberships]);
 }
 
-function getFirstName(user) {
-  const person =
-    user?.user ??
-    user?.profile ??
-    user ??
-    {};
-
-  const name =
-    person?.first_name ??
-    person?.full_name ??
-    person?.name ??
-    '';
-
-  return String(name).trim().split(/\s+/)[0] || '';
+function canUpdateWorkspace(workspace, user) {
+  if (!workspace?.id) return false;
+  const info = workspace.context;
+  const record = info?.workspace || info;
+  const membership = Array.isArray(user?.workspaces)
+    ? user.workspaces.find(item => membershipWorkspaceId(item) === workspace.id)
+    : null;
+  const currentId = selectedWorkspaceId(user);
+  const role = String(
+    info?.my_role ||
+    record?.my_role ||
+    info?.membership?.role ||
+    membership?.role ||
+    info?.role ||
+    record?.role ||
+    (currentId === workspace.id ? user?.workspace_role || user?.current_workspace?.role : '') ||
+    ''
+  ).toLowerCase();
+  const permissions = info?.permissions ?? record?.permissions ?? membership?.permissions;
+  // Unknown roles fail closed; never expose dismiss to an agent.
+  if (!['owner', 'admin'].includes(role)) return false;
+  return !Array.isArray(permissions) || permissions.includes('workspace:update');
 }
 
-/* ==========================================
-   MAIN DASHBOARD PAGE
-========================================== */
+function firstName(user) {
+  const person = user?.profile || user?.user || user || {};
+  return String(person.first_name || person.full_name || person.name || '')
+    .trim().split(/\s+/)[0] || '';
+}
+
+function dashboardError(error) {
+  const code = String(error?.code || '');
+  if (error?.status === 401 || code.startsWith('AUTH_')) {
+    return 'Your session has expired. Please sign in again.';
+  }
+  if (code.startsWith('WORKSPACE_')) {
+    return 'Your workspace is unavailable or access has changed. Check your current workspace and retry.';
+  }
+  if (code === 'INSUFFICIENT_PERMISSIONS' || error?.status === 403) {
+    return 'You do not have permission to perform this action.';
+  }
+  if (code === 'VALIDATION_422' || code === 'DASHBOARD_404_UNKNOWN_STEP') {
+    return 'The setup step is no longer available. Refresh the dashboard and try again.';
+  }
+  if (error?.status >= 500) {
+    return 'The dashboard service is temporarily unavailable. Please retry or contact support.';
+  }
+  return error?.message || 'Unable to load your dashboard. Please retry.';
+}
+
+function displayStat(value) {
+  return typeof value === 'number' ? value.toLocaleString() : '—';
+}
+
+function formatMinutes(minutes) {
+  return `${minutes} min`;
+}
 
 export default function DashboardHome() {
+  const { user } = useAuth();
+
+  // The existing shell remounts this page on route changes. A changed
+  // workspace identity in AuthContext must also reset all local dashboard data.
+  return <DashboardHomeContent key={workspaceScopeKey(user)} user={user} />;
+}
+
+function DashboardHomeContent({ user }) {
   const navigate = useNavigate();
+  const { Notice, showNotice } = useNotice();
+  const selectedId = selectedWorkspaceId(user);
 
-  const { openFreePlan, isStarted } = useFreePlan();
-
-  const { showNotice, Notice } = useNotice();
-
-  const [overview, setOverview] = useState(null);
-  const [completed, setCompleted] = useState([]);
-  const [businessHours, setBusinessHours] = useState(null);
-
-  const [user, setUser] = useState(null);
-  const [, setWorkspace] = useState(null);
-
+  const [snapshot, setSnapshot] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-
-  const [isSavingStep, setIsSavingStep] = useState(false);
-  const [isConfirmingHours, setIsConfirmingHours] =
-    useState(false);
-
   const [loadError, setLoadError] = useState('');
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isSavingStep, setIsSavingStep] = useState(false);
+  const [dismissForbiddenWorkspace, setDismissForbiddenWorkspace] = useState('');
 
-  /* ========================================
-     LOAD DASHBOARD DATA
-  ======================================== */
+  const active = useRef(false);
+  const readController = useRef(null);
+  const mutationController = useRef(null);
 
   const loadDashboard = useCallback(async () => {
+    // Ignore late responses from the previous refresh or unmounted page.
+    readController.current?.abort();
+    const controller = new AbortController();
+    readController.current = controller;
+    const current = () => active.current && !controller.signal.aborted &&
+      readController.current === controller;
+
+    if (!current()) return;
     setIsLoading(true);
     setLoadError('');
 
-    const results = await Promise.allSettled([
-      dashboardOverviewApi.request(),
-      onboardingApi.request(),
-      businessHoursApi.request(),
-      getCurrentUser(),
-      getCurrentWorkspace(),
-    ]);
+    let workspaceVerified = false;
+    try {
+      const workspace = await getDashboardWorkspace(controller.signal, selectedId);
+      if (!current()) return;
+      workspaceVerified = true;
 
-    const [
-      overviewResult,
-      onboardingResult,
-      hoursResult,
-      userResult,
-      workspaceResult,
-    ] = results;
+      // Never display previous workspace data once a different workspace is found.
+      setSnapshot(previous => previous?.workspace?.id === workspace.id ? previous : null);
 
-    if (overviewResult.status === 'fulfilled') {
-      const data = getData(overviewResult.value);
-
-      setOverview(data?.overview ?? data);
-    } else {
-      setLoadError(
-        overviewResult.reason?.message ||
-          'Unable to load dashboard overview.'
-      );
+      const data = await dashboardOverviewApi.get(workspace.id, controller.signal);
+      if (current()) setSnapshot({ workspace, data });
+    } catch (error) {
+      if (!current()) return;
+      if (!workspaceVerified || error?.status === 401 || error?.status === 403 ||
+          String(error?.code || '').startsWith('WORKSPACE_')) {
+        setSnapshot(null);
+      }
+      setLoadError(dashboardError(error));
+    } finally {
+      if (current()) {
+        readController.current = null;
+        setIsLoading(false);
+      }
     }
-
-    if (onboardingResult.status === 'fulfilled') {
-      setCompleted(
-        getCompletedSteps(onboardingResult.value)
-      );
-    }
-
-    if (hoursResult.status === 'fulfilled') {
-      const data = getData(hoursResult.value);
-
-      setBusinessHours(
-        data?.business_hours ??
-          data?.hours ??
-          data
-      );
-    }
-
-    if (userResult.status === 'fulfilled') {
-      setUser(getData(userResult.value));
-    }
-
-    if (workspaceResult.status === 'fulfilled') {
-      const data = getData(workspaceResult.value);
-
-      setWorkspace(data?.workspace ?? data);
-    }
-
-    setIsLoading(false);
-    setHasLoadedOnce(true);
-  }, []);
+  }, [selectedId]);
 
   useEffect(() => {
+    active.current = true;
     loadDashboard();
+
+    // Profile, AI Brain, Test AI and WhatsApp are separate existing routes.
+    // Returning to home remounts it and refetches. Also refresh after a
+    // completed visit in another tab, without a polling loop.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' &&
+          !readController.current && !mutationController.current) {
+        loadDashboard();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      active.current = false;
+      readController.current?.abort();
+      mutationController.current?.abort();
+      readController.current = null;
+      mutationController.current = null;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [loadDashboard]);
 
-  /* ========================================
-     CHECKLIST PROGRESS
-  ======================================== */
+  const dashboard = snapshot?.data;
+  const workspace = snapshot?.workspace;
+  const setup = dashboard?.setup;
+  const steps = setup?.steps || [];
+  const nextStep = setup?.next_step || null;
+  const nextStepStatus = nextStep
+    ? steps.find(step => step.key === nextStep.key)
+    : null;
 
-  const isStepComplete = useCallback(
-    (step) => {
-      if (step.plan && isStarted) return true;
+  // The 2x2 grid always contains steps 2–5, not a rotating list.
+  const otherSteps = steps.slice(1);
+  const progressLabel = setup
+    ? `${setup.completed_count} of ${setup.total_count} complete`
+    : '';
+  const estimatedMinutes = steps.reduce((total, step) => total + step.estimated_minutes, 0);
 
-      return completed.includes(step.id);
-    },
-    [completed, isStarted]
+  const canDismiss = Boolean(
+    canUpdateWorkspace(workspace, user) &&
+    dismissForbiddenWorkspace !== workspace?.id &&
+    nextStepStatus &&
+    !nextStepStatus.completed &&
+    !nextStepStatus.fulfilled
   );
-
-  const doneCount = setupSteps.filter(
-    isStepComplete
-  ).length;
-
-  const nextStep = setupSteps.find(
-    (step) => !isStepComplete(step)
-  );
-
-  const otherSteps = setupSteps.filter(
-    (step) => step.id !== nextStep?.id
-  );
-
-  const progressLabel =
-    `${doneCount} of ${setupSteps.length} complete`;
-
-  /* ========================================
-     BUSINESS HOURS
-  ======================================== */
-
-  // const weeklyDays = useMemo(
-  //   () => getWeeklyDays(businessHours),
-  //   [businessHours]
-  // );
-
-  const hoursSummary = getHoursSummary(
-    businessHours,
-    overview
-  );
-
-  const hoursConfirmed =
-    businessHours?.is_confirmed === true ||
-    businessHours?.confirmed === true;
-
-  const showHoursConfirmation =
-    Boolean(hoursSummary) && !hoursConfirmed;
-
-  /* ========================================
-     USER DETAILS
-  ======================================== */
-
-  const firstName = getFirstName(user);
-
-  const welcomeText = firstName
-    ? `Welcome to Bellbee, ${firstName}. Let's get your AI ready.`
+  const busy = isLoading || isSavingStep;
+  const actionsDisabled = busy || Boolean(loadError);
+  const name = firstName(user);
+  const welcomeText = name
+    ? `Welcome to Bellbee, ${name}. Let's get your AI ready.`
     : "Welcome to Bellbee. Let's get your AI ready.";
 
-  /* ========================================
-     OPEN SETUP STEP
-  ======================================== */
+  function openStep(step) {
+    if (actionsDisabled || !step || !STEP_ROUTES[step.key]) return;
+    navigate(STEP_ROUTES[step.key]);
+  }
 
-  const openStep = (step) => {
-    if (!step) return;
+  async function markStepComplete() {
+    if (!canDismiss || !nextStep || !workspace?.id ||
+        actionsDisabled || mutationController.current || readController.current) return;
 
-    if (step.plan) {
-      openFreePlan();
-      return;
-    }
-
-    if (step.route) {
-      navigate(step.route);
-    }
-  };
-
-  /* ========================================
-     MARK STEP COMPLETE
-  ======================================== */
-
-  const markStepComplete = async () => {
-    if (!nextStep || nextStep.plan) return;
-
-    if (!onboardingApi.isConfigured()) {
-      showNotice(
-        'Onboarding API is not configured yet.'
-      );
-      return;
-    }
+    const controller = new AbortController();
+    mutationController.current = controller;
+    const isCurrent = () => active.current && !controller.signal.aborted &&
+      mutationController.current === controller;
 
     setIsSavingStep(true);
-
     try {
-      await onboardingApi.request({
-        method: 'PATCH',
-        id: nextStep.id,
-        body: {
-          is_complete: true,
-        },
-      });
-
-      setCompleted((current) =>
-        current.includes(nextStep.id)
-          ? current
-          : [...current, nextStep.id]
-      );
-
+      // Backend owns completion. POST dismiss, then GET the updated dashboard.
+      await dashboardOverviewApi.dismiss(workspace.id, nextStep.key, controller.signal);
+      if (!isCurrent()) return;
       showNotice('Setup step marked complete.');
-
       await loadDashboard();
     } catch (error) {
-      showNotice(error.message, 'error');
+      if (!isCurrent()) return;
+
+      if (error?.code === 'DASHBOARD_409_STEP_NOT_DISMISSIBLE') {
+        showNotice('This step is already complete.');
+        await loadDashboard();
+      } else if (error?.code === 'INSUFFICIENT_PERMISSIONS' ||
+                 (error?.status === 403 && !String(error?.code || '').startsWith('WORKSPACE_'))) {
+        setDismissForbiddenWorkspace(workspace.id);
+        showNotice('You do not have permission to mark this step complete.', 'error');
+      } else {
+        showNotice(dashboardError(error), 'error');
+        if (error?.status === 401 || error?.status === 403 ||
+            error?.status === 404 || error?.status === 422) {
+          await loadDashboard();
+        }
+      }
     } finally {
-      setIsSavingStep(false);
+      if (isCurrent()) {
+        mutationController.current = null;
+        setIsSavingStep(false);
+      }
     }
-  };
-
-  /* ========================================
-     CONFIRM OPENING HOURS
-  ======================================== */
-
-  const confirmHours = async () => {
-    if (!businessHoursApi.isConfigured()) {
-      showNotice(
-        'Business hours API is not configured yet.'
-      );
-      return;
-    }
-
-    setIsConfirmingHours(true);
-
-    try {
-      await businessHoursApi.request({
-        method: 'POST',
-        action: 'confirm-defaults',
-        body: {},
-      });
-
-      setBusinessHours((current) =>
-        current
-          ? {
-              ...current,
-              is_default_example: false,
-              is_example_hours: false,
-              is_confirmed: true,
-              confirmed: true,
-            }
-          : current
-      );
-
-      showNotice(
-        'Your opening hours have been confirmed.'
-      );
-    } catch (error) {
-      showNotice(error.message, 'error');
-    } finally {
-      setIsConfirmingHours(false);
-    }
-  };
-
-  /* ========================================
-     DASHBOARD STATS
-  ======================================== */
-
-  const stats = useMemo(
-    () => [
-      {
-        label: 'Total chats',
-        value: getOverviewValue(
-          overview,
-          'total_chats'
-        ),
-        icon: MessageCircle,
-      },
-      {
-        label: 'Customers',
-        value: getOverviewValue(
-          overview,
-          'customers'
-        ),
-        icon: Users,
-        accent: 'lavender',
-      },
-      {
-        label: 'Orders',
-        value: getOverviewValue(
-          overview,
-          'orders'
-        ),
-        icon: ShoppingBag,
-        accent: 'yellow',
-      },
-      {
-        label: 'Appointments',
-        value: getOverviewValue(
-          overview,
-          'appointments'
-        ),
-        icon: CalendarDays,
-        accent: 'green',
-      },
-    ],
-    [overview]
-  );
-
-  const displayStat = (value) => {
-    if (isLoading) return '—';
-
-    if (
-      value === null ||
-      value === undefined ||
-      value === '—'
-    ) {
-      return '—';
-    }
-
-    return typeof value === 'number'
-      ? value.toLocaleString()
-      : value;
-  };
-
-  /* ========================================
-     PAGE UI
-  ======================================== */
-
-  if (isLoading && !hasLoadedOnce) {
-    return <DashboardHomeSkeleton />;
   }
+
+  if (isLoading && !snapshot) return <DashboardHomeSkeleton />;
 
   return (
     <div className="dp-dashboard-home">
-      {/* DASHBOARD HEADING */}
-
       <header className="dp-home-page-heading">
         <h1>Dashboard</h1>
         <p>{welcomeText}</p>
@@ -661,277 +300,181 @@ export default function DashboardHome() {
       {Notice}
 
       {loadError && (
-        <div
-          className="dp-inline-notice dp-api-error"
-          role="status"
-        >
-          {loadError}
+        <div className="dp-inline-notice dp-api-error" role="alert">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            className="dp-home-neutral-button"
+            onClick={loadDashboard}
+            disabled={busy}
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      {/* =====================================
-          GET STARTED CARD
-      ===================================== */}
-
-      <section className="dp-onboarding-card">
-        <div className="dp-onboarding-top">
-          <h2>Get started</h2>
-
-          <div className="dp-onboarding-top-actions">
-            <span>
-              {isLoading
-                ? 'Loading...'
-                : progressLabel}
-            </span>
-
-            <button
-              type="button"
-              className="dp-onboarding-collapse-button"
-              onClick={() =>
-                setIsCollapsed((current) => !current)
-              }
-              aria-label={
-                isCollapsed
-                  ? 'Expand setup checklist'
-                  : 'Collapse setup checklist'
-              }
-              aria-expanded={!isCollapsed}
-            >
-              {isCollapsed ? (
-                <ChevronDown size={17} />
-              ) : (
-                <ChevronUp size={17} />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* 5 SEGMENT PROGRESS BAR */}
-
-        <div
-          className="dp-progress-segments"
-          aria-label={progressLabel}
-        >
-          {setupSteps.map((step) => (
-            <span
-              key={step.id}
-              className={
-                isStepComplete(step)
-                  ? 'complete'
-                  : ''
-              }
-            />
-          ))}
-        </div>
-
-        {!isCollapsed && (
-          <div className="dp-onboarding-content">
-            {/* NEXT STEP */}
-
-            {nextStep ? (
-              <div className="dp-next-step-card">
-                <div className="dp-next-step-main">
-                  <span className="dp-next-step-icon">
-                    <BookOpen size={21} />
-                  </span>
-
-                  <div className="dp-next-step-copy">
-                    <span className="dp-next-step-kicker">
-                      NEXT STEP
-                    </span>
-
-                    <h3>{nextStep.title}</h3>
-
-                    <p>{nextStep.description}</p>
-                  </div>
-                </div>
-
-                <div className="dp-next-step-actions">
-                  <button
-                    type="button"
-                    className="dp-primary-button"
-                    onClick={() => openStep(nextStep)}
-                  >
-                    {nextStep.plan
-                      ? 'Start free plan'
-                      : 'Continue'}
-                  </button>
-
-                  <span className="dp-next-step-time">
-                    {nextStep.time}
-                  </span>
-
-                  {!nextStep.plan && (
-                    <button
-                      type="button"
-                      className="dp-next-step-skip"
-                      onClick={markStepComplete}
-                      disabled={isSavingStep}
-                    >
-                      {isSavingStep
-                        ? 'Saving...'
-                        : "Don't need this? Mark as complete"}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="dp-setup-finished">
-                <CheckCircle2 size={22} />
-
-                <div>
-                  <strong>You're all set!</strong>
-
-                  <p>
-                    All five setup steps are complete.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* OPENING HOURS CONFIRMATION */}
-
-            {showHoursConfirmation && (
-              <div className="dp-opening-hours-confirmation">
-                <span className="dp-hours-small-label">
-                  Your opening hours
-                </span>
-
-                <p className="dp-hours-summary">
-                  {hoursSummary}
-                </p>
-
-                <div className="dp-opening-hours-actions">
-                  <button
-                    type="button"
-                    className="dp-home-neutral-button"
-                    onClick={confirmHours}
-                    disabled={isConfirmingHours}
-                  >
-                    {isConfirmingHours
-                      ? 'Saving...'
-                      : 'Yes, these are my hours'}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="dp-home-link-button"
-                    onClick={() =>
-                      navigate(
-                        '/dashboard/brain?tab=hours-staff'
-                      )
-                    }
-                  >
-                    Change hours
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* CHECKLIST ITEMS */}
-
-            <div className="dp-setup-list">
-              {otherSteps.map((step) => {
-                const complete = isStepComplete(step);
-
-                return (
-                  <button
-                    type="button"
-                    key={step.id}
-                    className={`dp-setup-step ${
-                      complete ? 'completed' : ''
-                    }`}
-                    onClick={() =>
-                      !complete && openStep(step)
-                    }
-                    disabled={complete}
-                  >
-                    <span className="dp-step-status">
-                      {complete ? (
-                        <CheckCircle2 size={17} />
-                      ) : (
-                        <Circle size={17} />
-                      )}
-                    </span>
-
-                    <span className="dp-step-content">
-                      <strong>{step.title}</strong>
-                    </span>
-
-                    <span className="dp-step-time">
-                      {complete
-                        ? 'Done'
-                        : step.time}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* SETUP FOOTER */}
-
-            <div className="dp-onboarding-footer">
-              <span>
-                <Zap size={13} />
-                Setup takes approximately 9 minutes
-              </span>
-
+      {/* Keep the existing layout, theme, progress segments and checklist. */}
+      {setup && (
+        <section className="dp-onboarding-card" aria-busy={busy}>
+          <div className="dp-onboarding-top">
+            <h2>Get started</h2>
+            <div className="dp-onboarding-top-actions">
+              <span>{isLoading ? 'Refreshing...' : progressLabel}</span>
               <button
                 type="button"
-                className="dp-home-help-link"
-                onClick={() =>
-                  navigate('/dashboard/support')
-                }
+                className="dp-onboarding-collapse-button"
+                onClick={() => setIsCollapsed(current => !current)}
+                aria-label={isCollapsed ? 'Expand setup checklist' : 'Collapse setup checklist'}
+                aria-expanded={!isCollapsed}
               >
-                Prefer a hand? Get setup help
+                {isCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
               </button>
             </div>
           </div>
-        )}
-      </section>
 
-      {/* =====================================
-          EARLY BIRD OFFER
-      ===================================== */}
+          <div className="dp-progress-segments" aria-label={progressLabel}>
+            {steps.map(step => (
+              <span key={step.key} className={step.fulfilled ? 'complete' : ''} />
+            ))}
+          </div>
 
+          {!isCollapsed && (
+            <div className="dp-onboarding-content">
+              {setup.all_complete ? (
+                <div className="dp-setup-finished">
+                  <CheckCircle2 size={22} />
+                  <div>
+                    <strong>You're all set!</strong>
+                    <p>All five setup steps are complete or marked complete.</p>
+                  </div>
+                </div>
+              ) : nextStep && (
+                <>
+                  <div className="dp-next-step-card">
+                    <div className="dp-next-step-main">
+                      <span className="dp-next-step-icon">
+                        <BookOpen size={21} />
+                      </span>
+                      <div className="dp-next-step-copy">
+                        <span className="dp-next-step-kicker">NEXT STEP</span>
+                        <h3>{nextStep.title}</h3>
+                        <p>{nextStep.description}</p>
+                      </div>
+                    </div>
+
+                    <div className="dp-next-step-actions">
+                      <button
+                        type="button"
+                        className="dp-primary-button"
+                        onClick={() => openStep(nextStep)}
+                        disabled={actionsDisabled}
+                      >
+                        Continue
+                      </button>
+                      <span className="dp-next-step-time">
+                        {formatMinutes(nextStep.estimated_minutes)}
+                      </span>
+                      {canDismiss && (
+                        <button
+                          type="button"
+                          className="dp-next-step-skip"
+                          onClick={markStepComplete}
+                          disabled={actionsDisabled}
+                        >
+                          {isSavingStep ? 'Saving...' : "Don't need this? Mark as complete"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {nextStep.key === 'complete_profile' && !loadError && (
+                    <div className="dp-opening-hours-confirmation">
+                      <span className="dp-hours-small-label">Your opening hours</span>
+                      <p className="dp-hours-summary">
+                        Review or update your business hours in AI Brain to finish your profile setup.
+                      </p>
+                      <div className="dp-opening-hours-actions">
+                        <button
+                          type="button"
+                          className="dp-home-link-button"
+                          onClick={() => navigate('/dashboard/brain?tab=hours-staff')}
+                          disabled={actionsDisabled}
+                        >
+                          View opening hours
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="dp-setup-list">
+                    {otherSteps.map(step => (
+                      <button
+                        type="button"
+                        key={step.key}
+                        className={`dp-setup-step ${step.fulfilled ? 'completed' : ''}`}
+                        onClick={() => openStep(step)}
+                        disabled={step.fulfilled || actionsDisabled}
+                      >
+                        <span className="dp-step-status">
+                          {step.fulfilled ? <CheckCircle2 size={17} /> : <Circle size={17} />}
+                        </span>
+                        <span className="dp-step-content">
+                          <strong>{step.title}</strong>
+                        </span>
+                        <span className="dp-step-time">
+                          {step.fulfilled
+                            ? (step.completed ? 'Done' : 'Skipped')
+                            : formatMinutes(step.estimated_minutes)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="dp-onboarding-footer">
+                    <span>
+                      <Zap size={13} />
+                      Setup takes approximately {estimatedMinutes} minutes
+                    </span>
+                    <button
+                      type="button"
+                      className="dp-home-help-link"
+                      onClick={() => navigate('/dashboard/support')}
+                    >
+                      Prefer a hand? Get setup help
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Existing marketing banner is not a dashboard response field. */}
       <section className="dp-early-bird-banner">
-        <span className="dp-early-bird-icon">
-          <Gift size={22} />
-        </span>
-
+        <span className="dp-early-bird-icon"><Gift size={22} /></span>
         <div className="dp-early-bird-copy">
           <h2>Unlock your early-bird price</h2>
-
           <p>
             49% off Bellbee AI, locked for 2 years.
-            It unlocks the moment Bellbee AI replies
-            to your first real customer.
+            It unlocks the moment Bellbee AI replies to your first real customer.
           </p>
         </div>
       </section>
 
-      {/* =====================================
-          BUSINESS ACTIVITY
-          Existing functionality preserved
-      ===================================== */}
-
-      <section className="dp-home-activity-section">
+      <section className="dp-home-activity-section" aria-busy={isLoading}>
         <div className="dp-home-section-heading">
           <div>
             <h2>Your business activity</h2>
-
-            <p>
-              A quick overview of your business.
-            </p>
+            <p>A quick overview of your business.</p>
           </div>
         </div>
-
         <StatGrid columns={4}>
-          {stats.map((item) => (
+          {STATS.map(item => (
             <StatCard
-              key={item.label}
+              key={item.key}
               label={item.label}
-              value={displayStat(item.value)}
+              value={displayStat(dashboard?.activity?.[item.key])}
               icon={item.icon}
               accent={item.accent}
             />
@@ -939,73 +482,41 @@ export default function DashboardHome() {
         </StatGrid>
       </section>
 
-      {/* =====================================
-          QUICK LINKS
-      ===================================== */}
-
       <section className="dp-home-quick-links">
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/dashboard/products')
-          }
-        >
-          <Package size={16} />
-          Add a product
-          <ArrowRight size={14} />
+        <button type="button" onClick={() => navigate('/dashboard/products')}>
+          <Package size={16} /> Add a product <ArrowRight size={14} />
         </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/dashboard/brain?tab=setup')
-          }
-        >
-          <Bot size={16} />
-          Configure AI
-          <ArrowRight size={14} />
+        <button type="button" onClick={() => navigate('/dashboard/brain?tab=setup')}>
+          <Bot size={16} /> Configure AI <ArrowRight size={14} />
         </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/dashboard/billing')
-          }
-        >
-          <CreditCard size={16} />
-          View plan
-          <ArrowRight size={14} />
+        <button type="button" onClick={() => navigate('/dashboard/billing')}>
+          <CreditCard size={16} /> View plan <ArrowRight size={14} />
         </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            navigate('/dashboard/appointments')
-          }
-        >
-          <Clock3 size={16} />
-          Manage bookings
-          <ArrowRight size={14} />
+        <button type="button" onClick={() => navigate('/dashboard/appointments')}>
+          <Clock3 size={16} /> Manage bookings <ArrowRight size={14} />
         </button>
       </section>
     </div>
   );
 }
+
 function DashboardHomeSkeleton() {
   return (
     <div className="dp-dashboard-home dp-home-skeleton" role="status" aria-label="Loading dashboard">
-      <div className="dp-home-skeleton-line" style={{ width:'180px', height:'30px' }} />
-      <div className="dp-home-skeleton-line" style={{ width:'240px' }} />
+      <div className="dp-home-skeleton-line" style={{ width: '180px', height: '30px' }} />
+      <div className="dp-home-skeleton-line" style={{ width: '240px' }} />
       <div className="dp-home-skeleton-panel">
-        <div className="dp-home-skeleton-line" style={{ width:'35%', height:'18px' }} />
-        <div className="dp-home-skeleton-line" style={{ width:'80%' }} />
-        <div className="dp-home-skeleton-line" style={{ width:'60%' }} />
+        <div className="dp-home-skeleton-line" style={{ width: '35%', height: '18px' }} />
+        <div className="dp-home-skeleton-line" style={{ width: '80%' }} />
+        <div className="dp-home-skeleton-line" style={{ width: '60%' }} />
       </div>
       <div className="dp-home-skeleton-stats">
-        {[0,1,2,3].map((index) => <div className="dp-home-skeleton-panel" key={index}>
-          <div className="dp-home-skeleton-line" style={{ width:'65%' }} />
-          <div className="dp-home-skeleton-line" style={{ width:'50%', height:'24px' }} />
-        </div>)}
+        {[0, 1, 2, 3].map(index => (
+          <div className="dp-home-skeleton-panel" key={index}>
+            <div className="dp-home-skeleton-line" style={{ width: '65%' }} />
+            <div className="dp-home-skeleton-line" style={{ width: '50%', height: '24px' }} />
+          </div>
+        ))}
       </div>
       <span className="dp-sr-only">Loading dashboard data</span>
     </div>

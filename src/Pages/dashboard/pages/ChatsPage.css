@@ -988,3 +988,38 @@
 .dp-chats-screen .dp-chat-list,.dp-chats-screen .dp-chat-panel { min-width:0; }
 .dp-chats-screen .dp-chat-search input { font-size:12px; }
 @media(max-width:760px){ .dp-chats-screen { min-height:calc(100dvh - 160px); } }
+/* Media composer: keep the existing inbox sizing, theme and flex row. */
+.dp-chats-screen .dp-chat-file-preview {
+  padding: 8px 15px 0;
+  flex: 0 0 auto;
+  background: var(--db-white);
+}
+.dp-chats-screen .dp-chat-attach-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 42px;
+  flex: 0 0 38px;
+  padding: 0;
+  border: 1px solid var(--db-border);
+  border-radius: 9px;
+  color: var(--db-green);
+  background: var(--db-white);
+  cursor: pointer;
+}
+.dp-chats-screen .dp-chat-attach-button:hover:not(:disabled) {
+  border-color: var(--db-coral);
+  color: var(--db-coral);
+}
+.dp-chats-screen .dp-chat-attach-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.dp-chats-screen .dp-chat-compose > input[type="file"][hidden] { display: none; }
+.dp-chats-screen .dp-chat-message-bubble:has(.bb-chat-media) { min-width: min(180px, 100%); }
+@media (max-width: 600px) {
+  .dp-chats-screen .dp-chat-compose { gap: 7px; }
+  .dp-chats-screen .dp-chat-attach-button { width: 34px; flex-basis: 34px; }
+  .dp-chats-screen .dp-chat-file-preview { padding-inline: 10px; }
+}

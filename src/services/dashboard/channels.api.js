@@ -72,8 +72,8 @@ export const channelsApi = {
       throw new Error("Select a send or receive setting.");
     return call(endpoint(value), "PATCH", body);
   },
-  templates: (value, refresh = false, signal) =>
-    call(`${endpoint(value)}/templates`, "GET", undefined, { refresh }, signal),
+  templates: (value, refresh = false, signal, workspaceId) =>
+    call(`${endpoint(value)}/templates`, "GET", undefined, { refresh }, signal, workspaceId),
   ai: (value, expected, enabled) =>
     call(
       `${endpoint(value)}/ai/${enabled ? "activate" : "deactivate"}`,

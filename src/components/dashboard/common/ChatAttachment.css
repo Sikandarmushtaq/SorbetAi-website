@@ -1,0 +1,84 @@
+/* Shared media content; inherits the surrounding workspace/admin bubble colors. */
+.bb-chat-media, .bb-chat-selected-file {
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+}
+.bb-chat-media { display: grid; gap: 6px; margin: 5px 0; }
+.bb-chat-media-status, .bb-chat-file-card, .bb-chat-selected-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.bb-chat-media-status svg, .bb-chat-file-card svg, .bb-chat-selected-file svg { flex: 0 0 auto; }
+.bb-chat-media-action, .bb-chat-file-card {
+  color: inherit;
+  text-decoration: none;
+}
+.bb-chat-media-action {
+  width: fit-content;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 22%, transparent);
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.bb-chat-media-action:hover, .bb-chat-file-card:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.bb-chat-file-card { width: min(100%, 300px); }
+.bb-chat-file-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.bb-chat-file-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.bb-chat-file-copy strong { font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.bb-chat-file-copy small { font-size: 10px; opacity: .82; overflow-wrap: anywhere; }
+.bb-chat-image-button {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
+  max-width: 100%;
+  width: min(100%, 320px);
+  cursor: zoom-in;
+}
+.bb-chat-image-button img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: inherit;
+}
+.bb-chat-image-button.bb-chat-sticker { width: min(100%, 160px); }
+.bb-chat-image-button.bb-chat-sticker img { max-height: 160px; }
+.bb-chat-image-expand { position: absolute; right: 6px; bottom: 6px; display: flex; padding: 6px; border-radius: 7px; color: #fffaf0; background: #10372acc; }
+.bb-chat-video { width: min(100%, 320px); max-width: 100%; max-height: 280px; border-radius: 10px; background: #10372a; }
+.bb-chat-audio { width: min(100%, 300px); min-width: 0; max-width: 100%; }
+.bb-chat-lightbox-image { display: block; max-width: 100%; max-height: 65dvh; margin: auto; object-fit: contain; border-radius: 8px; }
+.bb-chat-selected-file { color: var(--db-green, var(--pib-green, #10372a)); background: var(--db-white, var(--pib-white, #fffaf0)); }
+.bb-chat-file-remove { border: 0; background: transparent; color: inherit; flex-shrink: 0; padding: 6px; border-radius: 7px; display: grid; place-items: center; cursor: pointer; }
+.bb-chat-file-remove:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.bb-chat-file-remove:disabled, .bb-chat-media-action:disabled { opacity: .55; cursor: not-allowed; }
+.bb-chat-media-spin { animation: bb-chat-media-rotate 1s linear infinite; }
+@keyframes bb-chat-media-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bb-chat-media-spin { animation: none; } }

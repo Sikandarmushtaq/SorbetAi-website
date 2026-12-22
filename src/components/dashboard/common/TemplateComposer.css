@@ -1,0 +1,10 @@
+.bb-template-composer{padding:8px 12px;color:var(--pib-ink,var(--db-text,inherit));font:inherit}
+.bb-template-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bb-template-toggle,.bb-template-send{font:inherit;font-size:12px;cursor:pointer;border:1px solid var(--pib-line,var(--db-border,#deded2));border-radius:8px;padding:7px 11px;color:inherit;background:var(--pib-surface,#fffdf7)}
+.bb-template-send{background:var(--db-green,var(--pib-green,#234c3d));color:white;justify-self:start}
+.bb-template-fields{display:grid;gap:8px;max-height:240px;overflow:auto;padding-top:8px}
+.bb-template-fields label{display:grid;gap:4px;font-size:12px}
+.bb-template-fields select,.bb-template-fields input{font:inherit;border:1px solid var(--pib-line,var(--db-border,#deded2));background:var(--pib-surface,#fffdf7);color:inherit;padding:7px 10px;border-radius:8px;min-width:0;width:100%;box-sizing:border-box}
+.bb-template-preview{font-size:12px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.bb-template-preview p{margin:0 0 5px}
+.bb-template-composer button:disabled{opacity:.6;cursor:default}

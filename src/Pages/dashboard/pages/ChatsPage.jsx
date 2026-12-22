@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import {
   ArrowLeft,
@@ -33,15 +33,13 @@ import {
   SlidersHorizontal,
   X,
   Lock,
+  Paperclip,
 } from 'lucide-react';
 
-import {
-  chatsApi as api,
-} from '../../../services/dashboard/chats.api';
-
-import {
-  getCurrentWorkspace,
-} from '../../../services/apiClient';
+import { createChatsApi, resolveChatWorkspace } from '../../../services/dashboard/chats.api';
+import ChatAttachment, { ChatSelectedFile } from '../../../components/dashboard/common/ChatAttachment';
+import { fileKind, isMediaMessage, messageCaption, mergeAttachment, mediaRefreshQuery, validateStoredAttachment } from '../../../components/dashboard/common/chatMedia';
+import useStaffTyping from '../../../components/dashboard/common/useStaffTyping';
 
 import {
   useAuth,
@@ -52,7 +50,8 @@ import {
   useNotice,
 } from '../../../components/dashboard/common/DashboardUI';
 
-import { isSocialInboundOnly } from '../../../services/dashboard/meta-onboarding.api';
+import TemplateComposer from '../../../components/dashboard/common/TemplateComposer';
+import { composerCapabilities, canSendMessageType, composerNotice, mergeComposerAction } from '../../../components/dashboard/common/composerCapabilities';
 import './ChatsPage.css';
 import './SharedInbox.css';
 import './HandoverReadiness.css';
@@ -212,6 +211,11 @@ function apiError(error) {
     handover_already_accepted:
       'A team member already accepted this request.',
 
+    unsupported_message_type: 'This message type is not supported by the current conversation.',
+
+    template_not_found: 'The template is no longer available for this endpoint.',
+    template_not_approved: 'This template is not approved.',
+    invalid_template_variables: 'Check the template variable values and count.',
     invalid_text:
       'Enter a valid message.',
   };
@@ -328,6 +332,7 @@ function mergeListRow(previous, incoming) {
 
           status:
             previous.status,
+          capabilities: previous.capabilities,
         }
       : {}),
   };
@@ -374,6 +379,8 @@ function mergeMessages(previous, incoming) {
       ...old,
       ...message,
 
+      attachment: mergeAttachment(old?.attachment, message.attachment),
+
       delivery_state: preserveDelivery
         ? old.delivery_state
         : message.delivery_state,
@@ -413,217 +420,6 @@ function savePdf(blob, conversationId) {
 
    STRICT HUMAN MODE ONLY
 ========================================== */
-
-function useStaffTyping(
-  conversationId,
-  enabled,
-  onControlRejected
-) {
-  const handlers = useRef({
-    change: () => {},
-    stop: () => {},
-  });
-
-  useEffect(() => {
-    if (!conversationId || !enabled) {
-      handlers.current = {
-        change: () => {},
-        stop: () => {},
-      };
-
-      return undefined;
-    }
-
-    let alive = true;
-    let active = false;
-    let rejected = false;
-
-    let lastInput = 0;
-
-    let debounceTimer;
-    let heartbeatTimer;
-    let idleTimer;
-
-    let rateLimitedUntil = 0;
-
-    let queue = Promise.resolve();
-
-    function clearTimers() {
-      clearTimeout(debounceTimer);
-      clearTimeout(idleTimer);
-      clearInterval(heartbeatTimer);
-    }
-
-    function sendTyping(value) {
-      queue = queue.then(async () => {
-        if (
-          value &&
-          (!alive || !active || rejected)
-        ) {
-          return;
-        }
-
-        if (
-          value &&
-          Date.now() < rateLimitedUntil
-        ) {
-          return;
-        }
-
-        try {
-          await api.typing(
-            conversationId,
-            value
-          );
-        } catch (error) {
-          if (isControlError(error)) {
-            clearTimers();
-
-            active = false;
-
-            if (
-              alive &&
-              value &&
-              !rejected
-            ) {
-              rejected = true;
-
-              onControlRejected();
-            }
-
-            return;
-          }
-
-          if (
-            Number(error?.status) === 429
-          ) {
-            rateLimitedUntil =
-              Date.now() + 10000;
-          }
-
-          /*
-           * Temporary typing errors should
-           * not flood the global toast system.
-           */
-        }
-      });
-    }
-
-    function stop() {
-      clearTimers();
-
-      if (active) {
-        active = false;
-
-        sendTyping(false);
-      }
-    }
-
-    function change(value) {
-      if (!alive || rejected) return;
-
-      if (!value.trim()) {
-        stop();
-        return;
-      }
-
-      lastInput = Date.now();
-
-      clearTimeout(idleTimer);
-
-      idleTimer = setTimeout(
-        stop,
-        4000
-      );
-
-      if (active) return;
-
-      clearTimeout(debounceTimer);
-
-      debounceTimer = setTimeout(() => {
-        if (
-          !alive ||
-          active ||
-          rejected
-        ) {
-          return;
-        }
-
-        active = true;
-
-        sendTyping(true);
-
-        heartbeatTimer = setInterval(() => {
-          if (
-            Date.now() - lastInput > 4000
-          ) {
-            stop();
-            return;
-          }
-
-          sendTyping(true);
-        }, 3000);
-      }, 300);
-    }
-
-    function handleVisibility() {
-      if (
-        document.visibilityState !==
-        'visible'
-      ) {
-        stop();
-      }
-    }
-
-    handlers.current = {
-      change,
-      stop,
-    };
-
-    window.addEventListener(
-      'blur',
-      stop
-    );
-
-    document.addEventListener(
-      'visibilitychange',
-      handleVisibility
-    );
-
-    return () => {
-      alive = false;
-
-      stop();
-
-      window.removeEventListener(
-        'blur',
-        stop
-      );
-
-      document.removeEventListener(
-        'visibilitychange',
-        handleVisibility
-      );
-    };
-  }, [
-    conversationId,
-    enabled,
-    onControlRejected,
-  ]);
-
-  const change = useCallback(value => {
-    handlers.current.change(value);
-  }, []);
-
-  const stop = useCallback(() => {
-    handlers.current.stop();
-  }, []);
-
-  return {
-    change,
-    stop,
-  };
-}
 
 /* ==========================================
    MESSAGE DELIVERY INDICATOR
@@ -925,6 +721,8 @@ function InboxFilters({
 ========================================== */
 
 function ConversationPanel({
+  api,
+  canReplyPermission,
   conversationId,
   listRow,
   canManage,
@@ -961,6 +759,11 @@ function ConversationPanel({
 
   const [draft, setDraft] =
     useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const fileInputRef = useRef(null);
+  const uploadControllerRef = useRef(null);
+
+  useEffect(() => () => uploadControllerRef.current?.abort(), []);
 
   const [sendError, setSendError] =
     useState('');
@@ -1010,6 +813,7 @@ function ConversationPanel({
   const restoreScroll = useRef(null);
 
   const requestKey = useRef(null);
+  const templateRetryRef = useRef(null);
 
   const resendKeys = useRef(new Map());
 
@@ -1037,7 +841,6 @@ function ConversationPanel({
   const current =
     selectedDetail || listRow;
 
-  const inboundOnly = isSocialInboundOnly(current?.channel || current?.channel_type);
   const mode =
     selectedDetail?.control_mode;
 
@@ -1061,13 +864,12 @@ function ConversationPanel({
    * awaiting_human => disabled
    */
 
-  const canReply =
-    Boolean(selectedDetail) &&
-    !inboundOnly &&
-    selectedDetail.status === 'active' &&
-    isHuman &&
-    !accessBlocked &&
-    !controlRejected;
+  const gates = composerCapabilities(selectedDetail, canReplyPermission && !accessBlocked && !controlRejected);
+  const canReply = gates.text || gates.attachments;
+  const canEditDraft = selectedFile ? canSendMessageType(gates, fileKind(selectedFile)) : gates.text;
+  const composeNotice = canReplyPermission ? composerNotice(gates) : 'You do not have permission to reply.';
+  const canTakeover = gates.takeover;
+  const canAccept = gates.accept;
 
   const fullPhone =
     selectedDetail?.customer?.phone_e164;
@@ -1112,14 +914,22 @@ function ConversationPanel({
     []
   );
 
+  const sendTyping = useCallback(active => {
+    const latest = detailRef.current;
+    if (!mountedRef.current || latest?.id !== conversationId || !composerCapabilities(latest, canReplyPermission && !blockedRef.current && !controlRejectedRef.current).typing) return Promise.resolve();
+    return api.typing(conversationId, active);
+  }, [api, conversationId, canReplyPermission]);
   const {
     change: changeTyping,
     stop: stopTyping,
-  } = useStaffTyping(
-    conversationId,
-    canReply && !busy,
-    handleControlRejected
-  );
+  } = useStaffTyping({
+    enabled: gates.typing && (canEditDraft || gates.templates) && !busy,
+    send: sendTyping,
+    onRejected: error => {
+      if (isControlError(error)) handleControlRejected();
+      else if (Number(error?.status) === 409) refreshRef.current();
+    },
+  });
 
   /* ========================================
      FULL DETAIL RESPONSE
@@ -1162,6 +972,7 @@ function ConversationPanel({
 
               status:
                 previous.status,
+              capabilities: previous.capabilities,
             }
           : {}),
       };
@@ -1216,8 +1027,7 @@ function ConversationPanel({
           Number(previous.control_version)
       ) {
         const next = {
-          ...previous,
-          ...metadata,
+          ...mergeComposerAction(previous, metadata),
 
           customer:
             customer === null
@@ -1258,6 +1068,10 @@ function ConversationPanel({
       setHandoverEvents([]);
 
       setDraft('');
+      setSelectedFile(null);
+      requestKey.current = null;
+      templateRetryRef.current = null;
+      uploadControllerRef.current?.abort();
 
       setMenuOpen(false);
 
@@ -1267,6 +1081,33 @@ function ConversationPanel({
     },
     []
   );
+
+  // Signed storage links are retrieved through the authenticated conversation API.
+  const downloadMedia = useCallback(
+    (attachmentId, signal) => api.download(conversationId, attachmentId, signal),
+    [api, conversationId]
+  );
+
+  const refreshMediaMessage = useCallback(async (messageId, seq, signal) => {
+    if (!mountedRef.current || blockedRef.current || operationLock.current) return;
+    const version = mutationVersion.current;
+    try {
+      const page = await api.messages(conversationId, {
+        ...mediaRefreshQuery(Number(seq)), signal,
+      });
+      if (signal?.aborted || !mountedRef.current || blockedRef.current || version !== mutationVersion.current) return;
+      const incoming = getItems(page).find(item => item.id === messageId);
+      if (!incoming) return;
+      const merged = mergeMessages(messagesRef.current, [incoming]);
+      messagesRef.current = merged;
+      setMessages(merged);
+    } catch (error) {
+      if (!signal?.aborted && mountedRef.current && isAccessError(error)) {
+        clearRestrictedData();
+        setDetailError(apiError(error));
+      }
+    }
+  }, [api, conversationId, clearRestrictedData]);
 
   /* ========================================
      POLL DETAIL AND MESSAGES
@@ -1534,6 +1375,7 @@ function ConversationPanel({
       );
     };
   }, [
+    api,
     conversationId,
     applyFullDetail,
     clearRestrictedData,
@@ -1667,15 +1509,10 @@ function ConversationPanel({
             detailRef.current?.id ===
             conversationId
           ) {
-            const next = {
-              ...detailRef.current,
-
-              unread_count:
-                updated.unread_count,
-
-              last_read_seq:
-                updated.last_read_seq,
-            };
+            const previous = detailRef.current;
+            const next = Number(updated.control_version) >= Number(previous.control_version)
+              ? mergeComposerAction(previous, { ...updated, customer: previous.customer })
+              : { ...previous, unread_count: updated.unread_count, last_read_seq: updated.last_read_seq };
 
             detailRef.current = next;
 
@@ -1698,6 +1535,7 @@ function ConversationPanel({
       }
     },
     [
+      api,
       conversationId,
       messages,
       onUpdate,
@@ -1863,12 +1701,16 @@ function ConversationPanel({
 
     return (
       latest?.id === conversationId &&
-      !isSocialInboundOnly(latest.channel || latest.channel_type || current?.channel) &&
+      canReplyPermission &&
       latest.status === 'active' &&
       latest.control_mode === 'human_active' &&
       !blockedRef.current &&
       !controlRejectedRef.current
     );
+  }
+
+  function latestCanSend(type) {
+    return hasHumanControl() && canSendMessageType(composerCapabilities(detailRef.current, canReplyPermission), type);
   }
 
   /* ========================================
@@ -1920,6 +1762,10 @@ function ConversationPanel({
 
       if (isControlError(error)) {
         handleControlRejected();
+      } else if (error?.code === 'CONVERSATION_409_NOT_SENDABLE' && detailRef.current) {
+        const next = { ...detailRef.current, capabilities: null };
+        detailRef.current = next;
+        setDetail(next);
       }
 
       if (
@@ -1985,118 +1831,96 @@ function ConversationPanel({
 
   async function send(event) {
     event.preventDefault();
-    if (inboundOnly) return;
-
     if (!hasHumanControl()) {
-      setSendError(
-        HUMAN_MODE_REQUIRED
-      );
-
-      showNotice(
-        HUMAN_MODE_REQUIRED,
-        'warning'
-      );
-
+      setSendError(HUMAN_MODE_REQUIRED);
+      showNotice(HUMAN_MODE_REQUIRED, 'warning');
       return;
     }
 
     const text = draft.trim();
-
-    if (
-      !text ||
-      text.length > 4096 ||
-      operationLock.current
-    ) {
-      return;
-    }
+    const file = selectedFile;
+    if ((!text && !file) || text.length > 4096 || operationLock.current) return;
+    const type = file ? fileKind(file) : 'text';
+    if (!latestCanSend(type)) { setSendError('This message type is currently unavailable. Refresh or remove the attachment.'); return; }
 
     setSendError('');
-
-    if (
-      requestKey.current?.text !== text
-    ) {
-      requestKey.current = {
-        text,
-
-        id:
-          crypto.randomUUID(),
-      };
+    // A retry of the same file and caption reuses the same upload and idempotency key.
+    if (!requestKey.current || requestKey.current.text !== text || requestKey.current.file !== file) {
+      requestKey.current = { text, file, id: crypto.randomUUID(), attachment: null };
     }
 
-    await runOperation(
-      'send',
-      async () => {
-        /*
-         * Check the authoritative state again
-         * immediately before the POST request.
-         */
+    await runOperation('send', async () => {
+      const attempt = requestKey.current;
+      if (!latestCanSend(type)) throw new Error('This message type is currently unavailable.');
 
-        if (!hasHumanControl()) {
-          throw new Error(
-            HUMAN_MODE_REQUIRED
-          );
-        }
-
-        let result;
-
+      if (file && !attempt.attachment) {
+        if (!file.size) throw new Error('Choose a non-empty file.');
+        const controller = new AbortController();
+        uploadControllerRef.current = controller;
         try {
-          result =
-            await api.sendMessage(
-              conversationId,
-              {
-                client_message_id:
-                  requestKey.current.id,
-
-                text,
-              }
-            );
-        } catch (error) {
-          if (
-            error?.code ===
-            'CONVERSATION_409_IDEMPOTENCY'
-          ) {
-            requestKey.current = null;
-          }
-
-          throw error;
+          const uploaded = await api.upload(conversationId, file, fileKind(file), controller.signal);
+          attempt.attachment = validateStoredAttachment(uploaded);
+        } finally {
+          if (uploadControllerRef.current === controller) uploadControllerRef.current = null;
         }
-
-        if (!mountedRef.current) return;
-
-        const message =
-          result?.message;
-
-        if (message?.id) {
-          const merged =
-            mergeMessages(
-              messagesRef.current,
-              [message]
-            );
-
-          messagesRef.current = merged;
-
-          setMessages(merged);
-        }
-
-        requestKey.current = null;
-
-        setDraft('');
-
-        stickToBottom.current = true;
-
-        /*
-         * Do NOT change control_mode here.
-         * Sending a message never changes mode.
-         */
-
-        showNotice(
-          'Message accepted.',
-          'success'
-        );
-
-        onRefreshList();
       }
-    );
+
+      // A route change, denied permission or control change must not send after upload.
+      if (!mountedRef.current || blockedRef.current) return;
+      if (!latestCanSend(attempt.attachment?.kind || type)) throw new Error('This message type is currently unavailable.');
+
+      const payload = attempt.attachment
+        ? {
+            client_message_id: attempt.id,
+            message_type: attempt.attachment.kind,
+            attachment_id: attempt.attachment.id,
+            ...(text ? { caption: text } : {}),
+          }
+        : { client_message_id: attempt.id, message_type: 'text', text };
+
+      let result;
+      try {
+        result = await api.sendMessage(conversationId, payload);
+      } catch (error) {
+        if (error?.code === 'CONVERSATION_409_IDEMPOTENCY') {
+          // Keep the uploaded file, but replace a conflicting send key.
+          requestKey.current = { ...attempt, id: crypto.randomUUID() };
+        }
+        throw error;
+      }
+
+      if (!mountedRef.current || blockedRef.current) return;
+      if (!result?.message?.id) throw new Error('Message confirmation was not returned. Retry using the same draft.');
+
+      const merged = mergeMessages(messagesRef.current, [result.message]);
+      messagesRef.current = merged;
+      stickToBottom.current = true;
+      setMessages(merged);
+      requestKey.current = null;
+      setDraft('');
+      setSelectedFile(null);
+      showNotice('Message accepted.', 'success');
+      onRefreshList();
+    });
+  }
+
+  const loadTemplates = useCallback((endpointId, refresh, signal) => api.templates(endpointId, refresh, signal), [api]);
+  async function sendTemplate(payload, resetKey, endpointId) {
+    if (!latestCanSend('template') || detailRef.current?.endpoint_id !== endpointId) return false;
+    return runOperation('send', async () => {
+      if (!latestCanSend('template') || detailRef.current?.endpoint_id !== endpointId) throw new Error('Template sending is currently unavailable.');
+      let result;
+      try { result = await api.sendMessage(conversationId, payload); }
+      catch (error) { if (error?.code === 'CONVERSATION_409_IDEMPOTENCY') resetKey(); throw error; }
+      if (!mountedRef.current || blockedRef.current) return;
+      if (!result?.message?.id) throw new Error('Message confirmation was not returned. Retry the same template.');
+      const merged = mergeMessages(messagesRef.current, [result.message]);
+      messagesRef.current = merged;
+      stickToBottom.current = true;
+      setMessages(merged);
+      showNotice('Template accepted.', 'success');
+      onRefreshList();
+    });
   }
 
   /* ========================================
@@ -2109,7 +1933,7 @@ function ConversationPanel({
 
     if (
       !latest ||
-      isSocialInboundOnly(latest.channel || latest.channel_type || current?.channel) ||
+      !canReplyPermission || blockedRef.current ||
       latest.id !== conversationId ||
       latest.status !== 'active' ||
       !Number.isInteger(
@@ -2118,6 +1942,8 @@ function ConversationPanel({
     ) {
       return;
     }
+
+    if (target === 'ai' && !['human_active', 'awaiting_human'].includes(latest.control_mode)) return;
 
     if (
       target === 'accept' &&
@@ -2442,9 +2268,8 @@ function ConversationPanel({
   ======================================== */
 
   async function resendMessage(message) {
-    if (inboundOnly) return;
     if (
-      !hasHumanControl() ||
+      !latestCanSend(message?.message_type) ||
       !message?.id
     ) {
       setConfirmError(
@@ -2462,6 +2287,7 @@ function ConversationPanel({
     await runOperation(
       'resend',
       async () => {
+        if (!latestCanSend(message.message_type)) throw new Error('This message type is currently unavailable.');
         if (
           !resendKeys.current.has(
             message.id
@@ -2537,7 +2363,7 @@ function ConversationPanel({
     action,
     message = null
   ) {
-    if (operationLock.current || (inboundOnly && ['ai', 'human', 'accept', 'resend'].includes(action))) return;
+    if (operationLock.current || (!canReplyPermission && ['ai', 'human', 'accept', 'resend'].includes(action))) return;
 
     setMenuOpen(false);
 
@@ -2725,12 +2551,10 @@ function ConversationPanel({
   const composerPlaceholder =
     !selectedDetail
       ? 'Loading conversation…'
-      : inboundOnly
-        ? 'Incoming messages only'
         : isClosed
         ? 'Conversation closed'
         : !canReply
-          ? 'Switch to Human mode to reply'
+          ? 'Reply unavailable'
           : 'Write a reply…';
 
   /* ========================================
@@ -2830,7 +2654,7 @@ function ConversationPanel({
 
               {/* Explicit AI / Human switch */}
 
-              {!inboundOnly && <div
+              {canReplyPermission && <div
                 className="si-control-switch"
                 aria-label="Conversation control"
               >
@@ -2843,7 +2667,7 @@ function ConversationPanel({
                   disabled={
                     Boolean(busy) ||
                     isClosed ||
-                    isAI ||
+                    !['human_active', 'awaiting_human'].includes(mode) ||
                     !Number.isInteger(
                       selectedDetail.control_version
                     )
@@ -2873,13 +2697,13 @@ function ConversationPanel({
                   disabled={
                     Boolean(busy) ||
                     isClosed ||
-                    isHuman ||
+                    !canTakeover ||
                     !Number.isInteger(
                       selectedDetail.control_version
                     )
                   }
                   onClick={() =>
-                    openConfirmation(mode === 'awaiting_human' ? 'accept' : 'human')
+                    openConfirmation('human')
                   }
                 >
                   {busy === 'human' ? (
@@ -2891,8 +2715,9 @@ function ConversationPanel({
                     <UserRound size={15} />
                   )}
 
-                  <span>{mode === 'awaiting_human' ? 'Accept' : 'Human'}</span>
+                  <span>{isHuman ? 'Human' : 'Take over'}</span>
                 </button>
+                {canAccept && <button type="button" className="si-control-button" disabled={Boolean(busy)} onClick={() => openConfirmation('accept')}>Accept</button>}
               </div>}
 
               {/* Three dots — right header only */}
@@ -3160,7 +2985,7 @@ function ConversationPanel({
                     : message.role || 'Message';
 
             const canResend =
-              canReply &&
+              canSendMessageType(gates, message.message_type) &&
               message.role === 'agent' &&
               [
                 'failed',
@@ -3199,14 +3024,22 @@ function ConversationPanel({
                   {label}
                 </small>
 
-                <p>
-                  {message.text ||
-                    (
-                      message.message_type !== 'text'
-                        ? `[${message.message_type || 'Message'}]`
-                        : ''
-                    )}
-                </p>
+                {message.attachment?.id ? (
+                  <ChatAttachment
+                    key={message.attachment.id}
+                    attachment={message.attachment}
+                    messageId={message.id}
+                    seq={message.seq}
+                    download={downloadMedia}
+                    refreshMessage={refreshMediaMessage}
+                  />
+                ) : isMediaMessage(message) ? (
+                  <div className="bb-chat-media-status">Media unavailable.</div>
+                ) : null}
+
+                {messageCaption(message) ? <p>{messageCaption(message)}</p> :
+                  !isMediaMessage(message) && message.message_type !== 'text'
+                    ? <p>{`[${message.message_type || 'Message'}]`}</p> : null}
 
                 <div className="si-message-footer">
                   <time>
@@ -3267,12 +3100,8 @@ function ConversationPanel({
         </p>
       )}
 
-      {!accessBlocked && current?.channel === 'whatsapp' && (
-        <div className="dp-chat-send-error" style={{ color: 'var(--db-green)' }}>
-          <Link to={`/dashboard/templates${current.endpoint_id ? `?endpoint_id=${encodeURIComponent(current.endpoint_id)}` : ''}`}>View WhatsApp templates</Link>
-          {' · '}Template sending is not available in this inbox integration.
-        </div>
-      )}
+      {!accessBlocked && composeNotice && selectedDetail && <div className="dp-chat-send-error" role="status">{composeNotice}</div>}
+      {gates.templates && <TemplateComposer key={selectedDetail.endpoint_id} endpointId={selectedDetail.endpoint_id} load={loadTemplates} onSend={sendTemplate} busy={Boolean(busy)} forceOpen={!gates.text} retryRef={templateRetryRef} onTypingChange={changeTyping} onStopTyping={stopTyping} />}
 
       {/* CLOSED CONVERSATION */}
 
@@ -3289,8 +3118,7 @@ function ConversationPanel({
       {!accessBlocked &&
         selectedDetail &&
         !isClosed &&
-        !inboundOnly &&
-        !canReply && (
+        !isHuman && (
           <div className="si-composer-lock">
 
             <span className="si-composer-lock-icon">
@@ -3311,30 +3139,37 @@ function ConversationPanel({
               </strong>
 
               <small>
-                {HUMAN_MODE_REQUIRED}
+                {canReplyPermission ? HUMAN_MODE_REQUIRED : 'You do not have permission to reply.'}
               </small>
             </div>
 
-            {!isHuman && (
+            {!isHuman && canReplyPermission && (
               <button
                 type="button"
                 disabled={Boolean(busy)}
                 onClick={() =>
-                  openConfirmation(mode === 'awaiting_human' ? 'accept' : 'human')
+                  openConfirmation('human')
                 }
               >
                 <UserRound size={14} />
 
-                {mode === 'awaiting_human' ? 'Accept handover' : 'Switch to Human'}
+                Take over
               </button>
             )}
           </div>
         )}
 
       {/* STRICT COMPOSER PERMISSIONS */}
-      {!accessBlocked && inboundOnly && <div className="si-composer-lock" role="status"><span className="si-composer-lock-icon"><Lock size={17} /></span><div><strong>Incoming messages only</strong><small>Messenger and Instagram outbound messages and AI replies are unavailable in this onboarding phase.</small></div></div>}
+      {!accessBlocked && selectedFile && (
+        <div className="dp-chat-file-preview">
+          <ChatSelectedFile file={selectedFile} disabled={Boolean(busy)} busy={busy === 'send'} onRemove={() => {
+            setSelectedFile(null);
+            setSendError('');
+          }} />
+        </div>
+      )}
 
-      {!accessBlocked && !inboundOnly && (
+      {!accessBlocked && (
         <form
           className={`dp-chat-compose ${
             !canReply
@@ -3344,19 +3179,37 @@ function ConversationPanel({
           onSubmit={send}
         >
           <input
+            type="file"
+            ref={fileInputRef}
+            hidden
+            disabled={!gates.attachments || Boolean(busy)}
+            onChange={event => {
+              const next = event.target.files?.[0];
+              event.target.value = '';
+              if (!next || !latestCanSend(fileKind(next))) return;
+              if (!next.size) { setSendError('Choose a non-empty file.'); return; }
+              setSelectedFile(next);
+              setSendError('');
+            }}
+          />
+          {gates.attachments && <button type="button" className="dp-chat-attach-button" aria-label="Attach media" title="Attach media"
+            disabled={Boolean(busy)} onClick={() => fileInputRef.current?.click()}>
+            <Paperclip size={19} />
+          </button>}
+          <input
             type="text"
             placeholder={
-              composerPlaceholder
+              selectedFile && canEditDraft ? 'Add a caption (optional)…' : composerPlaceholder
             }
             aria-label="Reply message"
             maxLength={4096}
             value={draft}
             disabled={
-              !canReply ||
+              !canEditDraft ||
               Boolean(busy)
             }
             onChange={event => {
-              if (!hasHumanControl()) {
+              if (!latestCanSend(selectedFile ? fileKind(selectedFile) : 'text')) {
                 return;
               }
 
@@ -3379,9 +3232,9 @@ function ConversationPanel({
             className="dp-chat-send-button"
             aria-label="Send reply"
             disabled={
-              !canReply ||
+              !canEditDraft ||
               Boolean(busy) ||
-              !draft.trim()
+              (!draft.trim() && !selectedFile)
             }
           >
             {busy === 'send' ? (
@@ -3475,9 +3328,61 @@ function ConversationPanel({
    MAIN CHATS PAGE
 ========================================== */
 
+function selectedWorkspaceId(user) {
+  return user?.selected_workspace_id || user?.active_workspace_id ||
+    user?.current_workspace_id || user?.current_workspace?.id || '';
+}
+
 export default function ChatsPage() {
   const { user } = useAuth();
+  const selectedWorkspace = selectedWorkspaceId(user);
+  const memberships = Array.isArray(user?.workspaces)
+    ? user.workspaces.map(item => `${item.workspace_id || item.id || item.workspace?.id || ''}:${item.role || ''}`).sort().join(',')
+    : '';
+  return <ChatsWorkspaceGate key={JSON.stringify([user?.id, selectedWorkspace, memberships])}
+    user={user} selectedWorkspace={selectedWorkspace} />;
+}
 
+function ChatsWorkspaceGate({ user, selectedWorkspace }) {
+  const [context, setContext] = useState(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setContext(null);
+    setError('');
+    resolveChatWorkspace(selectedWorkspace, controller.signal).then(result => {
+      if (!controller.signal.aborted) setContext(result);
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(apiError(failure));
+    });
+    return () => controller.abort();
+  }, [selectedWorkspace, revision]);
+
+  const api = useMemo(() => context ? createChatsApi(context.id) : null, [context]);
+  if (!context || !api) return <div className="dp-chats-screen">
+    {error ? <div className="si-error" role="alert">{error} <button type="button" className="dp-secondary-button" onClick={() => setRevision(n => n + 1)}>Retry</button></div>
+      : <div className="dp-chat-loading" role="status">Checking workspace…</div>}
+  </div>;
+
+  const info = context.info;
+  const workspace = info?.workspace || info;
+  const membership = Array.isArray(user?.workspaces)
+    ? user.workspaces.find(item => (item.workspace_id || item.id || item.workspace?.id) === context.id)
+    : null;
+  const role = String(info?.my_role || workspace?.my_role || info?.membership?.role ||
+    membership?.role || info?.role || workspace?.role ||
+    (selectedWorkspace === context.id ? user?.workspace_role || user?.current_workspace?.role : '') || user?.role || '').toLowerCase();
+  const permissions = info?.permissions ?? workspace?.permissions ?? membership?.permissions;
+  const canReplyPermission = Array.isArray(permissions)
+    ? permissions.includes('conversations:reply')
+    : ['owner', 'admin', 'agent'].includes(role);
+
+  return <WorkspaceInbox key={context.id} api={api} workspaceRole={role}
+    canReplyPermission={canReplyPermission} user={user} />;
+}
+
+function WorkspaceInbox({ api, workspaceRole, canReplyPermission, user }) {
   const [params, setParams] =
     useSearchParams();
 
@@ -3490,9 +3395,6 @@ export default function ChatsPage() {
 const {
   Notice,
 } = useNotice(); 
-
-  const [workspaceRole, setWorkspaceRole] =
-    useState('');
 
   const [rows, setRows] =
     useState([]);
@@ -3549,59 +3451,6 @@ const {
 
   const listWake =
     useRef(() => {});
-
-  /* ========================================
-     WORKSPACE PERMISSIONS
-  ======================================== */
-
-  useEffect(() => {
-    let active = true;
-
-    setWorkspaceRole('');
-
-    async function loadRole() {
-      try {
-        const data =
-          await getCurrentWorkspace();
-
-        if (!active) return;
-
-        const workspace =
-          data?.workspace || data;
-
-        const membership =
-          user?.workspaces?.find(
-            item =>
-              item.id === workspace?.id
-          );
-
-        const role =
-          data?.my_role ||
-          workspace?.my_role ||
-          membership?.role ||
-          data?.role ||
-          workspace?.role ||
-          user?.role ||
-          '';
-
-        setWorkspaceRole(
-          String(role).toLowerCase()
-        );
-      } catch {
-        if (active) {
-          setWorkspaceRole('');
-        }
-      }
-    }
-
-    if (user?.id) {
-      loadRole();
-    }
-
-    return () => {
-      active = false;
-    };
-  }, [user]);
 
   const canManage =
     ['owner', 'admin'].includes(
@@ -3942,6 +3791,7 @@ const {
     };
 
   }, [
+    api,
     query,
     queryKey,
     refresh,
@@ -4303,6 +4153,8 @@ const {
           {selectedId ? (
             <ConversationPanel
               key={`${user?.id || ''}:${selectedId}`}
+              api={api}
+              canReplyPermission={canReplyPermission}
 
               conversationId={
                 selectedId
