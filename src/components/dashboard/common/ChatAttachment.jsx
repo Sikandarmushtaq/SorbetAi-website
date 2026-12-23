@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, FileText, Image as ImageIcon, Loader2, Maximize2, Paperclip, X } from 'lucide-react';
 import { Modal } from './DashboardUI';
-import { formatFileSize, isFreshSource, isPendingMedia, signedSource } from './chatMedia';
+import { attachmentName, formatFileSize, getMessageAttachments, isFreshSource, isPendingMedia, needsMediaPoll, signedSource } from './chatMedia';
 import './ChatAttachment.css';
 
 function useInView() {
@@ -16,7 +16,7 @@ function useInView() {
     }
     const observer = new IntersectionObserver(entries => {
       setVisible(entries.some(entry => entry.isIntersecting));
-    }, { rootMargin: '80px', threshold: 0 });
+    }, { rootMargin: '0px', threshold: 0 });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -30,25 +30,22 @@ function MediaStatus({ children, loading = false }) {
   </div>;
 }
 
-// Single attachment per message. Key this component by attachment/message ID.
-export default function ChatAttachment({ attachment, messageId, seq, download, refreshMessage }) {
+// Individual attachment renderer; one signed URL per attachment ID.
+export default function ChatAttachment({ attachment, download, timedOut = false, onRefresh, refreshing = false }) {
   const [viewRef, visible] = useInView();
   const [source, setSource] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [timedOut, setTimedOut] = useState(false);
   const [lightbox, setLightbox] = useState(false);
-  const [pollRevision, setPollRevision] = useState(0);
   const sourceRef = useRef(null);
   const controllerRef = useRef(null);
   const retryRef = useRef(0);
   const loadVersion = useRef(0);
-  const attemptsRef = useRef(0);
 
   const stored = attachment?.state === 'stored';
   const pending = isPendingMedia(attachment);
   const kind = attachment?.kind;
-  const name = attachment?.file_name || (kind === 'sticker' ? 'Sticker' : 'Attachment');
+  const name = attachmentName(attachment, source?.fileName);
   const image = kind === 'image' || kind === 'sticker';
   const size = formatFileSize(attachment?.size_bytes);
 
@@ -64,7 +61,7 @@ export default function ChatAttachment({ attachment, messageId, seq, download, r
     try {
       const response = await download(attachment.id, controller.signal);
       if (controller.signal.aborted) return;
-      const result = { ...signedSource(response), version: ++loadVersion.current };
+      const result = { ...signedSource(response), fileName: response?.file_name || null, version: ++loadVersion.current };
       sourceRef.current = result;
       setSource(result);
     } catch (failure) {
@@ -102,27 +99,6 @@ export default function ChatAttachment({ attachment, messageId, seq, download, r
     }
   }, [stored]);
 
-  // Pending inbound files do not necessarily create a new conversation event.
-  // Reload this existing message every ~3s while visible, at most five times.
-  useEffect(() => {
-    if (!visible || !pending || !refreshMessage || timedOut) return undefined;
-    let active = true;
-    let timer;
-    const controller = new AbortController();
-    async function tick() {
-      if (!active) return;
-      if (document.hidden) { timer = setTimeout(tick, 3000); return; }
-      if (attemptsRef.current >= 5) { setTimedOut(true); return; }
-      attemptsRef.current += 1;
-      try { await refreshMessage(messageId, seq, controller.signal); } catch { /* bounded retry */ }
-      if (!active) return;
-      if (attemptsRef.current >= 5) setTimedOut(true);
-      else timer = setTimeout(tick, 3000);
-    }
-    timer = setTimeout(tick, 3000);
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [visible, pending, refreshMessage, messageId, seq, timedOut, pollRevision]);
-
   function mediaError(url) {
     if (sourceRef.current?.url !== url || controllerRef.current) return;
     if (retryRef.current < 1) {
@@ -158,12 +134,12 @@ export default function ChatAttachment({ attachment, messageId, seq, download, r
     <div className="bb-chat-media" ref={viewRef}>
       {pending ? (
         timedOut
-          ? <><MediaStatus>Media unavailable.</MediaStatus><button type="button" className="bb-chat-media-action" onClick={() => { attemptsRef.current = 0; setTimedOut(false); setPollRevision(n => n + 1); }}>Retry</button></>
+          ? <><MediaStatus>Media unavailable. The file is taking longer than expected.</MediaStatus>{onRefresh && <button type="button" className="bb-chat-media-action" disabled={refreshing} onClick={onRefresh}>Refresh media</button>}</>
           : <MediaStatus loading>Downloading media…</MediaStatus>
       ) : attachment?.state === 'rejected' ? (
-        <MediaStatus>Media could not be shown.</MediaStatus>
+        <MediaStatus>This file could not be shown. The file type or content may not be supported.</MediaStatus>
       ) : !stored ? (
-        <MediaStatus>Media unavailable.</MediaStatus>
+        <><MediaStatus>Media unavailable.</MediaStatus>{attachment?.state === 'unavailable' && onRefresh && <button type="button" className="bb-chat-media-action" disabled={refreshing} onClick={onRefresh}>Refresh media</button>}</>
       ) : error ? (
         <><MediaStatus>{error}</MediaStatus><button type="button" className="bb-chat-media-action" disabled={loading} onClick={manualRetry}>Retry</button></>
       ) : !url ? (
@@ -191,6 +167,92 @@ export default function ChatAttachment({ attachment, messageId, seq, download, r
           <img key={source.version} className="bb-chat-lightbox-image" src={url} alt={name} referrerPolicy="no-referrer" onError={() => mediaError(url)} />
         </Modal>
       )}
+    </div>
+  );
+}
+
+// One shared stack and one bounded metadata poll per message (not per file).
+export function ChatMessageMedia({ message, download, refreshMessage }) {
+  const attachments = getMessageAttachments(message);
+  const pending = needsMediaPoll(message);
+  const [viewRef, visible] = useInView();
+  const [timedOut, setTimedOut] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const attempts = useRef(0);
+  const activeRequest = useRef(null);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, [message.id]);
+
+  const refresh = useCallback(async () => {
+    if (!refreshMessage || activeRequest.current || !mounted.current) return false;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    try {
+      await refreshMessage(message.id, message.seq, controller.signal);
+      return !controller.signal.aborted;
+    } catch {
+      return false;
+    } finally {
+      if (activeRequest.current === controller) activeRequest.current = null;
+    }
+  }, [message.id, message.seq, refreshMessage]);
+
+  useEffect(() => {
+    if (!pending) {
+      attempts.current = 0;
+      setTimedOut(false);
+    }
+  }, [pending]);
+
+  useEffect(() => {
+    if (!visible || !pending || !refreshMessage || timedOut) return undefined;
+    let alive = true;
+    let timer;
+    async function tick() {
+      if (!alive) return;
+      if (document.hidden || activeRequest.current) {
+        timer = setTimeout(tick, 3000);
+        return;
+      }
+      if (attempts.current >= 5) { setTimedOut(true); return; }
+      attempts.current += 1;
+      await refresh();
+      if (!alive) return;
+      if (attempts.current >= 5) setTimedOut(true);
+      else timer = setTimeout(tick, 3000);
+    }
+    timer = setTimeout(tick, 3000);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [visible, pending, refreshMessage, refresh, timedOut, revision]);
+
+  async function manualRefresh() {
+    if (activeRequest.current || refreshing) return;
+    setRefreshing(true);
+    try {
+      attempts.current = 0;
+      setTimedOut(false);
+      await refresh();
+      if (mounted.current) setRevision(value => value + 1);
+    } finally {
+      if (mounted.current) setRefreshing(false);
+    }
+  }
+
+  return (
+    <div className="bb-chat-media-stack" ref={viewRef} aria-label="Message attachments">
+      {attachments.length ? attachments.map(attachment => (
+        <ChatAttachment key={attachment.id} attachment={attachment} download={download}
+          timedOut={timedOut} onRefresh={refreshMessage ? manualRefresh : undefined} refreshing={refreshing} />
+      )) : <MediaStatus>Media unavailable.</MediaStatus>}
     </div>
   );
 }

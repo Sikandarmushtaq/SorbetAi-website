@@ -1,98 +1,399 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bot, Check, ChevronDown, ChevronUp, Download, Globe, Headset, Mail, MessageCircle, MoreHorizontal, Paperclip, Phone, RefreshCw, Search, Send, SlidersHorizontal, User, X } from 'lucide-react';
-import { useAdminToast } from '../../components/admin/AdminToastProvider';
-import { Modal } from '../../components/dashboard/common/DashboardUI';
-import ChatAttachment, { ChatSelectedFile } from '../../components/dashboard/common/ChatAttachment';
-import { fileKind, isMediaMessage, messageCaption, mergeAttachment, mediaRefreshQuery, validateStoredAttachment } from '../../components/dashboard/common/chatMedia';
-import TemplateComposer from '../../components/dashboard/common/TemplateComposer';
-import { composerCapabilities, canSendMessageType, composerNotice, mergeComposerAction } from '../../components/dashboard/common/composerCapabilities';
-import useStaffTyping from '../../components/dashboard/common/useStaffTyping';
-import { platformConversations as chats, platformChannels } from '../../services/admin/platformCommunication/api';
-import './AdminPlatformInboxPage.css';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Globe,
+  Headset,
+  Mail,
+  MessageCircle,
+  MoreHorizontal,
+  Paperclip,
+  Phone,
+  RefreshCw,
+  Search,
+  Send,
+  SlidersHorizontal,
+  User,
+  X,
+} from "lucide-react";
+import { useAdminToast } from "../../components/admin/AdminToastProvider";
+import { Modal } from "../../components/dashboard/common/DashboardUI";
+import {
+  ChatMessageMedia,
+  ChatSelectedFile,
+} from "../../components/dashboard/common/ChatAttachment";
+import {
+  fileKind,
+  isMediaMessage,
+  messageCaption,
+  mergeMessageAttachments,
+  mediaRefreshQuery,
+  validateStoredAttachment,
+} from "../../components/dashboard/common/chatMedia";
+import TemplateComposer from "../../components/dashboard/common/TemplateComposer";
+import {
+  composerCapabilities,
+  canSendMessageType,
+  composerNotice,
+  mergeComposerAction,
+} from "../../components/dashboard/common/composerCapabilities";
+import useStaffTyping from "../../components/dashboard/common/useStaffTyping";
+import {
+  platformConversations as chats,
+  platformChannels,
+} from "../../services/admin/platformCommunication/api";
+import "./AdminPlatformInboxPage.css";
 
-const EMPTY_FILTERS = { status: '', control_mode: '', assigned: '', unread: '' };
-const LABELS = { ai_active: 'AI active', human_active: 'Human active', ai_paused: 'AI paused', awaiting_human: 'Awaiting human', active: 'Open', closed: 'Closed', customer: 'Customer', assistant: 'AI assistant', agent: 'Admin', business_echo: 'Business' };
-const label = value => LABELS[value] || String(value || 'Unknown').replaceAll('_', ' ');
-const errorText = error => error?.code === 'CONVERSATION_409_VERSION' ? 'The conversation changed. Review the latest conversation and retry.' : [error?.message, ...(Array.isArray(error?.errors) ? error.errors.map(item => `${item.field || 'Field'}: ${item.message}`) : [])].filter(Boolean).join(' · ') || 'Request failed. Please try again.';
-const rows = response => { if (!Array.isArray(response?.items)) throw new Error('Invalid list response.'); return response.items; };
-const nameOf = customer => customer?.display_name || 'Visitor';
-const initials = name => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'V';
-const adminName = user => [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email || 'Admin';
-const dateOf = value => { const date = value ? new Date(value) : null; return date && !Number.isNaN(date.getTime()) ? date : null; };
-const timeOf = value => dateOf(value)?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || '';
-const dayOf = value => dateOf(value)?.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) || '';
-const listTime = value => dayOf(value) === dayOf(Date.now()) ? timeOf(value) : dayOf(value);
+const EMPTY_FILTERS = {
+  status: "",
+  control_mode: "",
+  assigned: "",
+  unread: "",
+};
+const LABELS = {
+  ai_active: "AI active",
+  human_active: "Human active",
+  ai_paused: "AI paused",
+  awaiting_human: "Awaiting human",
+  active: "Open",
+  closed: "Closed",
+  customer: "Customer",
+  assistant: "AI assistant",
+  agent: "Admin",
+  business_echo: "Business",
+};
+const label = (value) =>
+  LABELS[value] || String(value || "Unknown").replaceAll("_", " ");
+const errorText = (error) =>
+  error?.code === "CONVERSATION_409_VERSION"
+    ? "The conversation changed. Review the latest conversation and retry."
+    : [
+        error?.message,
+        ...(Array.isArray(error?.errors)
+          ? error.errors.map(
+              (item) => `${item.field || "Field"}: ${item.message}`,
+            )
+          : []),
+      ]
+        .filter(Boolean)
+        .join(" · ") || "Request failed. Please try again.";
+const rows = (response) => {
+  if (!Array.isArray(response?.items))
+    throw new Error("Invalid list response.");
+  return response.items;
+};
+const nameOf = (customer) => customer?.display_name || "Visitor";
+const initials = (name) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "V";
+const adminName = (user) =>
+  [user.first_name, user.last_name].filter(Boolean).join(" ") ||
+  user.email ||
+  "Admin";
+const dateOf = (value) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+};
+const timeOf = (value) =>
+  dateOf(value)?.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  }) || "";
+const dayOf = (value) =>
+  dateOf(value)?.toLocaleDateString([], {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }) || "";
+const listTime = (value) =>
+  dayOf(value) === dayOf(Date.now()) ? timeOf(value) : dayOf(value);
 const uid = () => crypto.randomUUID();
 const mergeMessages = (old, next) => {
-  const map = new Map(old.map(item => [item.id, item]));
-  next.forEach(item => {
+  const map = new Map(old.map((item) => [item.id, item]));
+  next.forEach((item) => {
     if (!item?.id) return;
     const previous = map.get(item.id);
-    map.set(item.id, { ...previous, ...item, attachment: mergeAttachment(previous?.attachment, item.attachment) });
+    map.set(item.id, {
+      ...previous,
+      ...item,
+      ...mergeMessageAttachments(previous, item),
+    });
   });
   return [...map.values()].sort((a, b) => a.seq - b.seq);
 };
-const eventKey = event => `${event.type}:${event.at_seq}:${event.at}`;
-const mergeEvents = (old, next) => [...new Map([...old, ...next].map(event => [eventKey(event), event])).values()].sort((a, b) => a.at_seq - b.at_seq);
+const eventKey = (event) => `${event.type}:${event.at_seq}:${event.at}`;
+const mergeEvents = (old, next) =>
+  [
+    ...new Map(
+      [...old, ...next].map((event) => [eventKey(event), event]),
+    ).values(),
+  ].sort((a, b) => a.at_seq - b.at_seq);
 
-function Avatar({ name, small = false }) { return <span aria-hidden="true" className={`pib-avatar${small ? ' pib-avatar-small' : ''}`}>{initials(name)}</span>; }
-function Status({ mode, status }) { const value = status === 'closed' ? 'closed' : mode; return <span className={`pib-status pib-status-${value || 'unknown'}`}><i />{label(value)}</span>; }
-function ErrorLine({ error }) { return error ? <div className="pib-error" role="alert">{error}</div> : null; }
-function IconButton({ title, icon: Icon, children, ...props }) { return <button type="button" title={title} aria-label={title} className="pib-icon-button" {...props}><Icon size={18} aria-hidden="true" />{children}</button>; }
+function Avatar({ name, small = false }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pib-avatar${small ? " pib-avatar-small" : ""}`}
+    >
+      {initials(name)}
+    </span>
+  );
+}
+function Status({ mode, status }) {
+  const value = status === "closed" ? "closed" : mode;
+  return (
+    <span className={`pib-status pib-status-${value || "unknown"}`}>
+      <i />
+      {label(value)}
+    </span>
+  );
+}
+function ErrorLine({ error }) {
+  return error ? (
+    <div className="pib-error" role="alert">
+      {error}
+    </div>
+  ) : null;
+}
+function IconButton({ title, icon: Icon, children, ...props }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      className="pib-icon-button"
+      {...props}
+    >
+      <Icon size={18} aria-hidden="true" />
+      {children}
+    </button>
+  );
+}
 
 function useActions() {
   const toast = useAdminToast();
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState(null);
-  const run = useCallback(async (fn, success) => {
-    if (lock.current) return false;
-    lock.current = true;
-    setBusy(true);
-    setError('');
-    try { await fn(); if (success) toast.success(success); return true; }
-    catch (failure) { const reason = errorText(failure); setError(reason); toast.error(reason); return false; }
-    finally { lock.current = false; setBusy(false); }
-  }, [toast]);
-  const ask = (question, fn, success) => setConfirmation({ question, fn, success });
-  const dialog = confirmation && <Modal title="Confirm action" description={confirmation.question} onClose={() => setConfirmation(null)} footer={<><button type="button" className="pib-modal-cancel" onClick={() => setConfirmation(null)}>Cancel</button><button type="button" className="pib-modal-confirm" onClick={() => { const next = confirmation; setConfirmation(null); run(next.fn, next.success); }}>Confirm</button></>} />;
+  const run = useCallback(
+    async (fn, success) => {
+      if (lock.current) return false;
+      lock.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        await fn();
+        if (success) toast.success(success);
+        return true;
+      } catch (failure) {
+        const reason = errorText(failure);
+        setError(reason);
+        toast.error(reason);
+        return false;
+      } finally {
+        lock.current = false;
+        setBusy(false);
+      }
+    },
+    [toast],
+  );
+  const ask = (question, fn, success) =>
+    setConfirmation({ question, fn, success });
+  const dialog = confirmation && (
+    <Modal
+      title="Confirm action"
+      description={confirmation.question}
+      onClose={() => setConfirmation(null)}
+      footer={
+        <>
+          <button
+            type="button"
+            className="pib-modal-cancel"
+            onClick={() => setConfirmation(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="pib-modal-confirm"
+            onClick={() => {
+              const next = confirmation;
+              setConfirmation(null);
+              run(next.fn, next.success);
+            }}
+          >
+            Confirm
+          </button>
+        </>
+      }
+    />
+  );
   return { busy, error, run, ask, dialog };
 }
 
 function CustomerPanel({ detail, assignees, onClose }) {
   const customer = detail.customer;
-  const assigned = assignees.find(item => item.user_id === detail.assigned_user_id);
-  return <aside className="pib-details" aria-label="Customer details">
-    <div className="pib-details-heading"><h3>Customer details</h3><IconButton title="Close customer details" icon={X} onClick={onClose} /></div>
-    <div className="pib-profile"><Avatar name={nameOf(customer)} /><strong>{nameOf(customer)}</strong><span>Website visitor</span></div>
-    <dl className="pib-contact-list">
-      <div><User size={17}/><div><dt>Full name</dt><dd>{customer?.display_name || 'Not provided'}</dd></div></div>
-      <div><Mail size={17}/><div><dt>Email address</dt><dd>{customer?.email || 'Not provided'}</dd></div></div>
-      <div><Phone size={17}/><div><dt>Phone number</dt><dd>{customer?.phone_e164 || 'Not provided'}</dd></div></div>
-      <div><Headset size={17}/><div><dt>Assigned to</dt><dd>{assigned ? adminName(assigned) : detail.assigned_user_id ? 'Assigned admin' : 'Unassigned'}</dd></div></div>
-      <div><Globe size={17}/><div><dt>Channel</dt><dd>Website chat</dd></div></div>
-    </dl>
-    {detail.handover_context && <div className="pib-context"><h4>Handover context</h4><p>{typeof detail.handover_context === 'string' ? detail.handover_context : JSON.stringify(detail.handover_context, null, 2)}</p></div>}
-  </aside>;
+  const assigned = assignees.find(
+    (item) => item.user_id === detail.assigned_user_id,
+  );
+  return (
+    <aside className="pib-details" aria-label="Customer details">
+      <div className="pib-details-heading">
+        <h3>Customer details</h3>
+        <IconButton title="Close customer details" icon={X} onClick={onClose} />
+      </div>
+      <div className="pib-profile">
+        <Avatar name={nameOf(customer)} />
+        <strong>{nameOf(customer)}</strong>
+        <span>Website visitor</span>
+      </div>
+      <dl className="pib-contact-list">
+        <div>
+          <User size={17} />
+          <div>
+            <dt>Full name</dt>
+            <dd>{customer?.display_name || "Not provided"}</dd>
+          </div>
+        </div>
+        <div>
+          <Mail size={17} />
+          <div>
+            <dt>Email address</dt>
+            <dd>{customer?.email || "Not provided"}</dd>
+          </div>
+        </div>
+        <div>
+          <Phone size={17} />
+          <div>
+            <dt>Phone number</dt>
+            <dd>{customer?.phone_e164 || "Not provided"}</dd>
+          </div>
+        </div>
+        <div>
+          <Headset size={17} />
+          <div>
+            <dt>Assigned to</dt>
+            <dd>
+              {assigned
+                ? adminName(assigned)
+                : detail.assigned_user_id
+                  ? "Assigned admin"
+                  : "Unassigned"}
+            </dd>
+          </div>
+        </div>
+        <div>
+          <Globe size={17} />
+          <div>
+            <dt>Channel</dt>
+            <dd>Website chat</dd>
+          </div>
+        </div>
+      </dl>
+      {detail.handover_context && (
+        <div className="pib-context">
+          <h4>Handover context</h4>
+          <p>
+            {typeof detail.handover_context === "string"
+              ? detail.handover_context
+              : JSON.stringify(detail.handover_context, null, 2)}
+          </p>
+        </div>
+      )}
+    </aside>
+  );
 }
 
-function MessageBubble({ item, gates, busy, downloadMedia, refreshMediaMessage, onResend }) {
-  const outbound = item.direction === 'outbound';
+function MessageBubble({
+  item,
+  gates,
+  busy,
+  downloadMedia,
+  refreshMediaMessage,
+  onResend,
+}) {
+  const outbound = item.direction === "outbound";
   if (item.is_notice) return <div className="pib-event">{item.text}</div>;
-  return <div className={`pib-message-row ${outbound ? 'pib-outbound' : 'pib-inbound'}`}>
-    {!outbound && <span className="pib-message-avatar"><User size={15}/></span>}
-    <article className={`pib-bubble${item.role === 'assistant' ? ' pib-ai-bubble' : ''}`}>
-      <div className="pib-bubble-author">{item.role === 'assistant' && <Bot size={14}/>} {label(item.role)}</div>
-      {item.attachment?.id ? <ChatAttachment key={item.attachment.id} attachment={item.attachment} messageId={item.id} seq={item.seq} download={downloadMedia} refreshMessage={refreshMediaMessage} />
-        : isMediaMessage(item) ? <div className="bb-chat-media-status">Media unavailable.</div> : null}
-      {messageCaption(item) && <div className="pib-message-text">{messageCaption(item)}</div>}
-      {!isMediaMessage(item) && !item.text && item.message_type && item.message_type !== 'text' && <span className="pib-media-note">{label(item.message_type)}</span>}
-      <div className="pib-bubble-meta"><time dateTime={item.created_at}>{timeOf(item.created_at)}</time>{outbound && item.delivery_state && <span className={['failed', 'unknown'].includes(item.delivery_state) ? 'pib-failed' : ''}>{['sent', 'delivered', 'read'].includes(item.delivery_state) && <Check size={12}/>} {label(item.delivery_state)}</span>}</div>
-      {canSendMessageType(gates, item.message_type) && item.role === 'agent' && outbound && ['failed', 'unknown'].includes(item.delivery_state) && <button type="button" className="pib-resend" disabled={busy} onClick={() => onResend(item.id)}>Retry message</button>}
-    </article>
-  </div>;
+  return (
+    <div
+      className={`pib-message-row ${outbound ? "pib-outbound" : "pib-inbound"}`}
+    >
+      {!outbound && (
+        <span className="pib-message-avatar">
+          <User size={15} />
+        </span>
+      )}
+      <article
+        className={`pib-bubble${item.role === "assistant" ? " pib-ai-bubble" : ""}`}
+      >
+        <div className="pib-bubble-author">
+          {item.role === "assistant" && <Bot size={14} />} {label(item.role)}
+        </div>
+        {isMediaMessage(item) && (
+          <ChatMessageMedia
+            message={item}
+            download={downloadMedia}
+            refreshMessage={refreshMediaMessage}
+          />
+        )}
+        {messageCaption(item) && (
+          <div className="pib-message-text">{messageCaption(item)}</div>
+        )}
+        {!isMediaMessage(item) &&
+          !item.text &&
+          item.message_type &&
+          item.message_type !== "text" && (
+            <span className="pib-media-note">{label(item.message_type)}</span>
+          )}
+        <div className="pib-bubble-meta">
+          <time dateTime={item.created_at}>{timeOf(item.created_at)}</time>
+          {outbound && item.delivery_state && (
+            <span
+              className={
+                ["failed", "unknown"].includes(item.delivery_state)
+                  ? "pib-failed"
+                  : ""
+              }
+            >
+              {["sent", "delivered", "read"].includes(item.delivery_state) && (
+                <Check size={12} />
+              )}{" "}
+              {label(item.delivery_state)}
+            </span>
+          )}
+        </div>
+        {canSendMessageType(gates, item.message_type) &&
+          item.role === "agent" &&
+          outbound &&
+          ["failed", "unknown"].includes(item.delivery_state) && (
+            <button
+              type="button"
+              className="pib-resend"
+              disabled={busy}
+              onClick={() => onResend(item.id)}
+            >
+              Retry message
+            </button>
+          )}
+      </article>
+    </div>
+  );
 }
 
 function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
@@ -101,10 +402,10 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
   const [messages, setMessages] = useState([]);
   const [events, setEvents] = useState([]);
   const [more, setMore] = useState(false);
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [file, setFile] = useState(null);
-  const [pollError, setPollError] = useState('');
-  const [controlNotice, setControlNotice] = useState('');
+  const [pollError, setPollError] = useState("");
+  const [controlNotice, setControlNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -126,14 +427,23 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
     if (!mounted.current) return;
     const incoming = rows(page);
     const node = scrollRef.current;
-    if (node && prepend) scrollPlan.current.prepend = { height: node.scrollHeight, top: node.scrollTop };
-    if (node && !prepend) scrollPlan.current.bottom = node.scrollHeight - node.clientHeight - node.scrollTop < 100;
+    if (node && prepend)
+      scrollPlan.current.prepend = {
+        height: node.scrollHeight,
+        top: node.scrollTop,
+      };
+    if (node && !prepend)
+      scrollPlan.current.bottom =
+        node.scrollHeight - node.clientHeight - node.scrollTop < 100;
     const previous = current.current.messages;
     const merged = mergeMessages(previous, incoming);
     current.current.messages = merged;
     setMessages(merged);
-    setEvents(old => mergeEvents(old, page.handover_events || []));
-    current.current.eventCursor = Math.max(current.current.eventCursor, page.event_cursor || 0);
+    setEvents((old) => mergeEvents(old, page.handover_events || []));
+    current.current.eventCursor = Math.max(
+      current.current.eventCursor,
+      page.event_cursor || 0,
+    );
     if (history) setMore(page.has_more === true);
   }, []);
 
@@ -144,80 +454,146 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
     setMessages([]);
     setEvents([]);
     setMore(false);
-    setText('');
+    setText("");
     setFile(null);
-    setControlNotice('');
+    setControlNotice("");
     attempt.current = null;
     templateRetryRef.current = null;
     uploadController.current?.abort();
   }, []);
 
-  const downloadMedia = useCallback((attachmentId, signal) => chats.download(id, attachmentId, signal), [id]);
+  const downloadMedia = useCallback(
+    (attachmentId, signal) => chats.download(id, attachmentId, signal),
+    [id],
+  );
 
-  const refreshMediaMessage = useCallback(async (messageId, seq, signal) => {
-    if (!mounted.current || operation.current || !current.current.detail) return;
-    const requestVersion = version.current;
-    try {
-      const page = await chats.messages(id, mediaRefreshQuery(Number(seq)), signal);
-      if (!mounted.current || signal?.aborted || requestVersion !== version.current) return;
-      const message = rows(page).find(item => item.id === messageId);
-      if (message) updatePage({ items: [message] });
-    } catch (failure) {
-      if (mounted.current && !signal?.aborted && [401, 403, 404].includes(Number(failure?.status))) {
-        clearRestrictedThread();
-        setPollError(errorText(failure));
+  const refreshMediaMessage = useCallback(
+    async (messageId, seq, signal) => {
+      if (!mounted.current || operation.current || !current.current.detail)
+        return;
+      const requestVersion = version.current;
+      try {
+        const page = await chats.messages(
+          id,
+          mediaRefreshQuery(Number(seq)),
+          signal,
+        );
+        if (
+          !mounted.current ||
+          signal?.aborted ||
+          requestVersion !== version.current
+        )
+          return;
+        const message = rows(page).find((item) => item.id === messageId);
+        if (message) updatePage({ items: [message] });
+      } catch (failure) {
+        if (
+          mounted.current &&
+          !signal?.aborted &&
+          [401, 403, 404].includes(Number(failure?.status))
+        ) {
+          clearRestrictedThread();
+          setPollError(errorText(failure));
+        }
       }
-    }
-  }, [id, updatePage, clearRestrictedThread]);
+    },
+    [id, updatePage, clearRestrictedThread],
+  );
 
   useLayoutEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
     const plan = scrollPlan.current;
-    if (plan.prepend) { node.scrollTop = plan.prepend.top + node.scrollHeight - plan.prepend.height; plan.prepend = null; }
-    else if (plan.bottom) node.scrollTop = node.scrollHeight;
+    if (plan.prepend) {
+      node.scrollTop =
+        plan.prepend.top + node.scrollHeight - plan.prepend.height;
+      plan.prepend = null;
+    } else if (plan.bottom) node.scrollTop = node.scrollHeight;
   }, [messages, events, loading]);
 
-  const applyConversationAction = useCallback(incoming => {
-    const previous = current.current.detail;
-    if (!mounted.current || previous?.id !== id || incoming?.id !== id ||
-        !Number.isInteger(incoming.control_version) || incoming.control_version < previous.control_version) return;
-    const next = mergeComposerAction(previous, { ...incoming, customer: previous.customer });
-    current.current.detail = next;
-    setDetail(next);
-  }, [id]);
-
-  const refresh = useCallback(async signal => {
-    const requestVersion = ++version.current;
-    const valid = () => mounted.current && !signal?.aborted && requestVersion === version.current;
-    const response = await chats.get(id, signal);
-    const next = response?.conversation || response;
-    if (next?.channel !== 'webchat') throw new Error('This inbox only supports website conversations.');
-    if (!valid()) return;
-    // Ignore a stale detail snapshot after an acknowledged control mutation.
-    const previous = current.current.detail;
-    const stale = previous?.id === id && Number.isInteger(previous.control_version) &&
-      Number.isInteger(next.control_version) && next.control_version < previous.control_version;
-    if (!stale) {
+  const applyConversationAction = useCallback(
+    (incoming) => {
+      const previous = current.current.detail;
+      if (
+        !mounted.current ||
+        previous?.id !== id ||
+        incoming?.id !== id ||
+        !Number.isInteger(incoming.control_version) ||
+        incoming.control_version < previous.control_version
+      )
+        return;
+      const next = mergeComposerAction(previous, {
+        ...incoming,
+        customer: previous.customer,
+      });
       current.current.detail = next;
       setDetail(next);
-    }
-    const last = current.current.messages.at(-1)?.seq;
-    const page = await chats.messages(id, { ...(last != null ? { after_seq: last } : {}), limit: 50 }, signal);
-    if (!valid()) return;
-    updatePage(page, last == null);
-    if (last != null && current.current.messages.some(item => item.direction === 'outbound' && ['queued', 'sending', 'sent', 'delivered'].includes(item.delivery_state))) {
-      const recent = await chats.messages(id, { limit: 50 }, signal);
+    },
+    [id],
+  );
+
+  const refresh = useCallback(
+    async (signal) => {
+      const requestVersion = ++version.current;
+      const valid = () =>
+        mounted.current &&
+        !signal?.aborted &&
+        requestVersion === version.current;
+      const response = await chats.get(id, signal);
+      const next = response?.conversation || response;
+      if (next?.channel !== "webchat")
+        throw new Error("This inbox only supports website conversations.");
       if (!valid()) return;
-      updatePage(recent);
-    }
-    const through = current.current.messages.at(-1)?.seq;
-    if (through != null && through > readSeq.current && next.unread_count > 0 && !document.hidden) {
-      const read = await chats.read(id, through);
-      if (valid()) { readSeq.current = through; applyConversationAction(read?.conversation); }
-    }
-    if (valid()) setPollError('');
-  }, [id, updatePage, applyConversationAction]);
+      // Ignore a stale detail snapshot after an acknowledged control mutation.
+      const previous = current.current.detail;
+      const stale =
+        previous?.id === id &&
+        Number.isInteger(previous.control_version) &&
+        Number.isInteger(next.control_version) &&
+        next.control_version < previous.control_version;
+      if (!stale) {
+        current.current.detail = next;
+        setDetail(next);
+      }
+      const last = current.current.messages.at(-1)?.seq;
+      const page = await chats.messages(
+        id,
+        { ...(last != null ? { after_seq: last } : {}), limit: 50 },
+        signal,
+      );
+      if (!valid()) return;
+      updatePage(page, last == null);
+      if (
+        last != null &&
+        current.current.messages.some(
+          (item) =>
+            item.direction === "outbound" &&
+            ["queued", "sending", "sent", "delivered"].includes(
+              item.delivery_state,
+            ),
+        )
+      ) {
+        const recent = await chats.messages(id, { limit: 50 }, signal);
+        if (!valid()) return;
+        updatePage(recent);
+      }
+      const through = current.current.messages.at(-1)?.seq;
+      if (
+        through != null &&
+        through > readSeq.current &&
+        next.unread_count > 0 &&
+        !document.hidden
+      ) {
+        const read = await chats.read(id, through);
+        if (valid()) {
+          readSeq.current = through;
+          applyConversationAction(read?.conversation);
+        }
+      }
+      if (valid()) setPollError("");
+    },
+    [id, updatePage, applyConversationAction],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -226,33 +602,67 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
     let timer;
     let delay = 4000;
     const tick = async () => {
-      try { if (!document.hidden && !operation.current) await refresh(controller.signal); delay = 4000; }
-      catch (failure) { if (active && !controller.signal.aborted) {
-        if ([401, 403, 404].includes(Number(failure?.status))) clearRestrictedThread();
-        setPollError(errorText(failure)); delay = Math.min(delay * 2, 30000);
-      } }
-      finally { if (active) { setLoading(false); timer = setTimeout(tick, delay); } }
+      try {
+        if (!document.hidden && !operation.current)
+          await refresh(controller.signal);
+        delay = 4000;
+      } catch (failure) {
+        if (active && !controller.signal.aborted) {
+          if ([401, 403, 404].includes(Number(failure?.status)))
+            clearRestrictedThread();
+          setPollError(errorText(failure));
+          delay = Math.min(delay * 2, 30000);
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+          timer = setTimeout(tick, delay);
+        }
+      }
     };
     tick();
-    return () => { active = false; mounted.current = false; controller.abort(); uploadController.current?.abort(); clearTimeout(timer); };
+    return () => {
+      active = false;
+      mounted.current = false;
+      controller.abort();
+      uploadController.current?.abort();
+      clearTimeout(timer);
+    };
   }, [id, refresh, clearRestrictedThread]);
 
-  const active = detail?.status === 'active';
+  const active = detail?.status === "active";
   const gates = composerCapabilities(detail);
   const human = gates.human;
   const canAccept = gates.accept;
   const canTakeover = gates.takeover;
-  const canEditDraft = file ? canSendMessageType(gates, fileKind(file)) : gates.text;
-  const sendTyping = useCallback(value => {
-    if (!mounted.current || current.current.detail?.id !== id || !composerCapabilities(current.current.detail).typing) return Promise.resolve();
-    return chats.typing(id, value);
-  }, [id]);
-  const loadTemplates = useCallback((endpointId, refresh) => platformChannels.templates(endpointId, refresh), []);
+  const canEditDraft = file
+    ? canSendMessageType(gates, fileKind(file))
+    : gates.text;
+  const sendTyping = useCallback(
+    (value) => {
+      if (
+        !mounted.current ||
+        current.current.detail?.id !== id ||
+        !composerCapabilities(current.current.detail).typing
+      )
+        return Promise.resolve();
+      return chats.typing(id, value);
+    },
+    [id],
+  );
+  const loadTemplates = useCallback(
+    (endpointId, refresh) => platformChannels.templates(endpointId, refresh),
+    [],
+  );
   const { change: changeTyping, stop: stopTyping } = useStaffTyping({
     enabled: gates.typing && (canEditDraft || gates.templates) && !a.busy,
     send: sendTyping,
-    onRejected: error => {
-      if (Number(error?.status) === 409 && mounted.current && !operation.current) {
+    onRejected: (error) => {
+      if (
+        Number(error?.status) === 409 &&
+        mounted.current &&
+        !operation.current
+      ) {
         // Recheck authoritative control without surfacing each heartbeat error.
         refresh().catch(() => {});
       }
@@ -261,15 +671,22 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
 
   function hasHumanControl() {
     const latest = current.current.detail;
-    return mounted.current && latest?.id === id &&
-      latest.status === 'active' && latest.control_mode === 'human_active';
+    return (
+      mounted.current &&
+      latest?.id === id &&
+      latest.status === "active" &&
+      latest.control_mode === "human_active"
+    );
   }
 
   function latestCanSend(type) {
-    return hasHumanControl() && canSendMessageType(composerCapabilities(current.current.detail), type);
+    return (
+      hasHumanControl() &&
+      canSendMessageType(composerCapabilities(current.current.detail), type)
+    );
   }
 
-  const action = async fn => {
+  const action = async (fn) => {
     operation.current = true;
     version.current += 1;
     stopTyping();
@@ -277,187 +694,663 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
       const result = await fn();
       if (mounted.current) {
         applyConversationAction(result?.conversation);
-        try { await refresh(); } catch (failure) {
-          if ([401, 403, 404].includes(Number(failure?.status))) clearRestrictedThread();
+        try {
+          await refresh();
+        } catch (failure) {
+          if ([401, 403, 404].includes(Number(failure?.status)))
+            clearRestrictedThread();
           setPollError(errorText(failure));
         }
         onChanged();
       }
     } catch (failure) {
-      if ([401, 403, 404].includes(Number(failure?.status)) && mounted.current) clearRestrictedThread();
+      if ([401, 403, 404].includes(Number(failure?.status)) && mounted.current)
+        clearRestrictedThread();
       if (Number(failure?.status) === 409 && mounted.current) {
-        if (failure?.code === 'CONVERSATION_409_NOT_SENDABLE' && current.current.detail) {
+        if (
+          failure?.code === "CONVERSATION_409_NOT_SENDABLE" &&
+          current.current.detail
+        ) {
           const next = { ...current.current.detail, capabilities: null };
-          current.current.detail = next; setDetail(next);
+          current.current.detail = next;
+          setDetail(next);
         }
-        try { await refresh(); onChanged(); }
-        catch (refreshError) {
-          if ([401, 403, 404].includes(Number(refreshError?.status))) clearRestrictedThread();
+        try {
+          await refresh();
+          onChanged();
+        } catch (refreshError) {
+          if ([401, 403, 404].includes(Number(refreshError?.status)))
+            clearRestrictedThread();
           setPollError(errorText(refreshError));
         }
       }
       throw failure;
-    } finally { operation.current = false; }
+    } finally {
+      operation.current = false;
+    }
   };
   const change = (fn, success) => a.run(() => action(fn), success);
-  const confirm = (question, fn, success) => { setMenuOpen(false); a.ask(question, () => action(fn), success); };
+  const confirm = (question, fn, success) => {
+    setMenuOpen(false);
+    a.ask(question, () => action(fn), success);
+  };
   // Read the latest detail at confirmation time, not when the modal opened.
-  const changeControl = async controlAction => {
+  const changeControl = async (controlAction) => {
     const latest = current.current.detail;
-    if (!mounted.current || latest?.id !== id || latest.channel !== 'webchat' || latest.status !== 'active') {
-      throw new Error('Refresh and open an active website conversation.');
+    if (
+      !mounted.current ||
+      latest?.id !== id ||
+      latest.channel !== "webchat" ||
+      latest.status !== "active"
+    ) {
+      throw new Error("Refresh and open an active website conversation.");
     }
     const mode = latest.control_mode;
-    const allowed = controlAction === 'takeover' ? mode !== 'human_active' :
-      controlAction === 'accept' ? mode === 'awaiting_human' :
-      controlAction === 'return-to-ai' && mode === 'human_active';
-    if (!allowed) throw new Error('The conversation mode changed. Review the current actions.');
-    setControlNotice('');
-    const result = await chats.control(id, controlAction, latest.control_version);
+    const allowed =
+      controlAction === "takeover"
+        ? mode !== "human_active"
+        : controlAction === "accept"
+          ? mode === "awaiting_human"
+          : controlAction === "return-to-ai" && mode === "human_active";
+    if (!allowed)
+      throw new Error(
+        "The conversation mode changed. Review the current actions.",
+      );
+    setControlNotice("");
+    const result = await chats.control(
+      id,
+      controlAction,
+      latest.control_version,
+    );
     if (!mounted.current) return;
-    const expectedMode = controlAction === 'return-to-ai' ? 'ai_active' : 'human_active';
+    const expectedMode =
+      controlAction === "return-to-ai" ? "ai_active" : "human_active";
     const returned = result?.conversation || result;
     // Use the server's new version immediately. Never increment it locally.
-    if (returned?.control_mode === expectedMode &&
-      Number.isInteger(returned.control_version) && returned.control_version > latest.control_version &&
+    if (
+      returned?.control_mode === expectedMode &&
+      Number.isInteger(returned.control_version) &&
+      returned.control_version > latest.control_version &&
       (returned.id == null || returned.id === id) &&
-      (returned.channel == null || returned.channel === 'webchat')) {
+      (returned.channel == null || returned.channel === "webchat")
+    ) {
       const next = mergeComposerAction(latest, returned);
       current.current.detail = next;
       setDetail(next);
     } else {
       // If the response is incomplete, recover from the detail endpoint.
       await refresh();
-      if (current.current.detail?.control_mode !== expectedMode ||
+      if (
+        current.current.detail?.control_mode !== expectedMode ||
         !Number.isInteger(current.current.detail?.control_version) ||
-        current.current.detail.control_version <= latest.control_version) {
-        throw new Error('Control change could not be confirmed. Refresh before retrying.');
+        current.current.detail.control_version <= latest.control_version
+      ) {
+        throw new Error(
+          "Control change could not be confirmed. Refresh before retrying.",
+        );
       }
     }
     const inFlight = result?.in_flight_messages;
-    if (controlAction === 'takeover' && Number.isInteger(inFlight) && inFlight > 0) {
-      setControlNotice(`${inFlight} outbound ${inFlight === 1 ? 'message was' : 'messages were'} already on the way and could not be stopped.`);
+    if (
+      controlAction === "takeover" &&
+      Number.isInteger(inFlight) &&
+      inFlight > 0
+    ) {
+      setControlNotice(
+        `${inFlight} outbound ${inFlight === 1 ? "message was" : "messages were"} already on the way and could not be stopped.`,
+      );
     }
   };
-  const manualRefresh = () => a.run(async () => { await refresh(); onChanged(); }, 'Conversation refreshed.');
-  const handleText = value => {
-    if (!latestCanSend(file ? fileKind(file) : 'text')) return;
+  const manualRefresh = () =>
+    a.run(async () => {
+      await refresh();
+      onChanged();
+    }, "Conversation refreshed.");
+  const handleText = (value) => {
+    if (!latestCanSend(file ? fileKind(file) : "text")) return;
     setText(value);
     changeTyping(value);
   };
 
-  const send = async event => {
+  const send = async (event) => {
     event.preventDefault();
     const caption = text.trim();
-    const type = file ? fileKind(file) : 'text';
+    const type = file ? fileKind(file) : "text";
     if (!latestCanSend(type) || (!caption && !file)) return;
     stopTyping();
     await change(async () => {
-      if (!latestCanSend(type)) throw new Error('This message type is currently unavailable.');
+      if (!latestCanSend(type))
+        throw new Error("This message type is currently unavailable.");
       let saved = attempt.current;
       if (!saved || saved.text !== caption || saved.file !== file) {
-        saved = { text: caption, file, client_message_id: uid(), attachment: null };
+        saved = {
+          text: caption,
+          file,
+          client_message_id: uid(),
+          attachment: null,
+        };
         attempt.current = saved;
       }
       if (file && !saved.attachment) {
-        if (!file.size) throw new Error('Choose a non-empty file.');
+        if (!file.size) throw new Error("Choose a non-empty file.");
         const controller = new AbortController();
         uploadController.current = controller;
         try {
-          saved.attachment = validateStoredAttachment(await chats.upload(id, file, fileKind(file), controller.signal));
+          saved.attachment = validateStoredAttachment(
+            await chats.upload(id, file, fileKind(file), controller.signal),
+          );
         } finally {
-          if (uploadController.current === controller) uploadController.current = null;
+          if (uploadController.current === controller)
+            uploadController.current = null;
         }
       }
       if (!mounted.current) return;
-      if (!latestCanSend(saved.attachment?.kind || type)) throw new Error('This message type is currently unavailable.');
+      if (!latestCanSend(saved.attachment?.kind || type))
+        throw new Error("This message type is currently unavailable.");
       const payload = saved.attachment
-        ? { client_message_id: saved.client_message_id, message_type: saved.attachment.kind, attachment_id: saved.attachment.id, ...(caption ? { caption } : {}) }
-        : { client_message_id: saved.client_message_id, message_type: 'text', text: caption };
+        ? {
+            client_message_id: saved.client_message_id,
+            message_type: saved.attachment.kind,
+            attachment_id: saved.attachment.id,
+            ...(caption ? { caption } : {}),
+          }
+        : {
+            client_message_id: saved.client_message_id,
+            message_type: "text",
+            text: caption,
+          };
       let result;
-      try { result = await chats.send(id, payload); }
-      catch (failure) {
-        if (failure?.code === 'CONVERSATION_409_IDEMPOTENCY') saved.client_message_id = uid();
+      try {
+        result = await chats.send(id, payload);
+      } catch (failure) {
+        if (failure?.code === "CONVERSATION_409_IDEMPOTENCY")
+          saved.client_message_id = uid();
         throw failure;
       }
       if (!mounted.current) return;
-      if (!result?.message?.id) throw new Error('Message confirmation was not returned. Retry using the same draft.');
+      if (!result?.message?.id)
+        throw new Error(
+          "Message confirmation was not returned. Retry using the same draft.",
+        );
       updatePage({ items: [result.message] });
       scrollPlan.current.bottom = true;
       attempt.current = null;
-      setText('');
+      setText("");
       setFile(null);
-    }, 'Message accepted for delivery.');
+    }, "Message accepted for delivery.");
   };
 
   const sendTemplate = (payload, resetKey, endpointId) => {
-    if (!latestCanSend('template') || current.current.detail?.endpoint_id !== endpointId) return Promise.resolve(false);
+    if (
+      !latestCanSend("template") ||
+      current.current.detail?.endpoint_id !== endpointId
+    )
+      return Promise.resolve(false);
     return change(async () => {
-      if (!latestCanSend('template') || current.current.detail?.endpoint_id !== endpointId) throw new Error('Template sending is currently unavailable.');
+      if (
+        !latestCanSend("template") ||
+        current.current.detail?.endpoint_id !== endpointId
+      )
+        throw new Error("Template sending is currently unavailable.");
       let result;
-      try { result = await chats.send(id, payload); }
-      catch (error) { if (error?.code === 'CONVERSATION_409_IDEMPOTENCY') resetKey(); throw error; }
+      try {
+        result = await chats.send(id, payload);
+      } catch (error) {
+        if (error?.code === "CONVERSATION_409_IDEMPOTENCY") resetKey();
+        throw error;
+      }
       if (!mounted.current) return;
-      if (!result?.message?.id) throw new Error('Message confirmation was not returned. Retry the same template.');
+      if (!result?.message?.id)
+        throw new Error(
+          "Message confirmation was not returned. Retry the same template.",
+        );
       updatePage({ items: [result.message] });
       scrollPlan.current.bottom = true;
-    }, 'Template accepted for delivery.');
+    }, "Template accepted for delivery.");
   };
 
-  const retryMessage = messageId => {
-    const messageType = () => current.current.messages.find(item => item.id === messageId)?.message_type;
+  const retryMessage = (messageId) => {
+    const messageType = () =>
+      current.current.messages.find((item) => item.id === messageId)
+        ?.message_type;
     if (!latestCanSend(messageType())) return;
     return change(async () => {
-      if (!latestCanSend(messageType())) throw new Error('This message type is currently unavailable.');
+      if (!latestCanSend(messageType()))
+        throw new Error("This message type is currently unavailable.");
       const key = resend.current.get(messageId) || uid();
       resend.current.set(messageId, key);
       let result;
-      try { result = await chats.resend(id, messageId, key); }
-      catch (failure) {
-        if (failure?.code === 'CONVERSATION_409_IDEMPOTENCY') resend.current.delete(messageId);
+      try {
+        result = await chats.resend(id, messageId, key);
+      } catch (failure) {
+        if (failure?.code === "CONVERSATION_409_IDEMPOTENCY")
+          resend.current.delete(messageId);
         throw failure;
       }
       if (!mounted.current) return;
-      if (!result?.message?.id) throw new Error('Retry confirmation was not returned.');
+      if (!result?.message?.id)
+        throw new Error("Retry confirmation was not returned.");
       updatePage({ items: [result.message] });
       resend.current.delete(messageId);
-    }, 'Retry accepted.');
+    }, "Retry accepted.");
   };
 
-  const loadOlder = () => a.run(async () => {
-    if (current.current.messages[0]?.seq == null) return;
-    operation.current = true; version.current += 1; setOlderLoading(true);
-    try { const page = await chats.messages(id, { before_seq: current.current.messages[0].seq, limit: 50 }); updatePage(page, true, true); }
-    finally { operation.current = false; setOlderLoading(false); }
-  });
-  const exportPdf = () => { setMenuOpen(false); a.run(async () => {
-    const blob = await chats.exportPdf(id);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href = url; link.download = `conversation-${id}.pdf`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, 'PDF download started.'); };
+  const loadOlder = () =>
+    a.run(async () => {
+      if (current.current.messages[0]?.seq == null) return;
+      operation.current = true;
+      version.current += 1;
+      setOlderLoading(true);
+      try {
+        const page = await chats.messages(id, {
+          before_seq: current.current.messages[0].seq,
+          limit: 50,
+        });
+        updatePage(page, true, true);
+      } finally {
+        operation.current = false;
+        setOlderLoading(false);
+      }
+    });
+  const exportPdf = () => {
+    setMenuOpen(false);
+    a.run(async () => {
+      const blob = await chats.exportPdf(id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `conversation-${id}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "PDF download started.");
+  };
 
-  return <section className="pib-thread" aria-label="Conversation">
-    <header className="pib-thread-header">
-      <div className="pib-thread-top"><IconButton title="Back to conversations" icon={ArrowLeft} onClick={onBack}/>{detail && <Avatar name={nameOf(detail.customer)}/>}<div className="pib-thread-title"><h2>{detail ? nameOf(detail.customer) : 'Conversation'}</h2><span><Globe size={13}/> Website chat</span></div>{detail && <div className="pib-header-actions"><IconButton title="Customer details" icon={User} aria-expanded={detailsOpen} onClick={() => { setDetailsOpen(value => !value); setMenuOpen(false); }}/><IconButton title="Refresh conversation" icon={RefreshCw} disabled={a.busy} onClick={manualRefresh}/><div className="pib-menu-anchor"><IconButton title="Conversation actions" icon={MoreHorizontal} aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}/>{menuOpen && <div className="pib-menu"><button type="button" disabled={a.busy} onClick={exportPdf}><Download size={16}/> Export PDF</button><button type="button" disabled={a.busy} onClick={() => confirm(active ? 'Close this conversation?' : 'Reopen this conversation?', () => active ? chats.close(id) : chats.reopen(id), active ? 'Conversation closed.' : 'Conversation reopened.')}>{active ? 'Close conversation' : 'Reopen conversation'}</button>{detail.status === 'closed' && <button type="button" className="pib-danger" disabled={a.busy} onClick={() => { setMenuOpen(false); a.ask('Permanently delete this closed conversation?', async () => { await chats.remove(id); onDeleted(); }, 'Conversation deleted.'); }}>Delete conversation</button>}</div>}</div></div>}</div>
-      {detail && <div className="pib-control-bar"><Status mode={detail.control_mode} status={detail.status}/><div className="pib-control-actions">{active && <select aria-label="Assign conversation" value={detail.assigned_user_id || ''} disabled={a.busy} onChange={event => { const value = event.target.value || null; confirm('Change assigned superadmin?', () => chats.assign(id, value), 'Assignment updated.'); }}><option value="">Unassigned</option>{detail.assigned_user_id && !assignees.some(user => user.user_id === detail.assigned_user_id && user.assignable !== false) && <option value={detail.assigned_user_id} disabled>Assigned admin</option>}{assignees.filter(user => user.assignable !== false).map(user => <option key={user.user_id} value={user.user_id}>{adminName(user)}</option>)}</select>}{canAccept && <button type="button" className="pib-primary" disabled={a.busy} onClick={() => confirm('Accept human support request?', () => changeControl('accept'), 'Handover accepted.')}>Accept handover</button>}{canTakeover && <button type="button" className={canAccept ? 'pib-secondary' : 'pib-primary'} disabled={a.busy} onClick={() => confirm('Take control of this conversation?', () => changeControl('takeover'), 'Conversation taken over.')}>Take over</button>}{human && <button type="button" className="pib-primary" disabled={a.busy} onClick={() => confirm('Return this conversation to AI?', () => changeControl('return-to-ai'), 'Returned to AI.')}>Return to AI</button>}</div></div>}
-    </header>
-    <div className="pib-thread-body"><div className="pib-chat-column"><ErrorLine error={pollError || a.error}/><div className="pib-message-scroll" ref={scrollRef} role="log" aria-label="Messages">{loading && <p className="pib-empty-text">Loading conversation…</p>}{!loading && !detail && <button type="button" className="pib-secondary" disabled={a.busy} onClick={manualRefresh}>Retry conversation</button>}{more && <div className="pib-older"><button type="button" className="pib-secondary" disabled={a.busy || olderLoading} onClick={loadOlder}><ChevronUp size={15}/>{olderLoading ? 'Loading…' : 'Load older messages'}</button></div>}{!loading && detail && !messages.length && <p className="pib-empty-text">No messages yet.</p>}{messages.map((item, index) => <div key={item.id} className="pib-message-group">{dayOf(item.created_at) && (index === 0 || dayOf(item.created_at) !== dayOf(messages[index - 1].created_at)) && <div className="pib-day">{dayOf(item.created_at)}</div>}{events.filter(event => event.at_seq <= item.seq && (index === 0 || event.at_seq > messages[index - 1].seq)).map(event => <div className="pib-event" key={eventKey(event)}>{label(event.type)}{event.actor_name ? ` · ${event.actor_name}` : ''}</div>)}<MessageBubble item={item} gates={gates} busy={a.busy} downloadMedia={downloadMedia} refreshMediaMessage={refreshMediaMessage} onResend={retryMessage}/></div>)}{events.filter(event => event.at_seq > (messages.at(-1)?.seq || 0)).map(event => <div key={eventKey(event)} className="pib-event">{label(event.type)}</div>)}</div>
-    {detail && <footer className="pib-composer">{controlNotice && human && <div className="pib-composer-notice" role="status"><span>{controlNotice}</span></div>}{!human && <div className="pib-composer-notice"><Bot size={17}/><span>{detail.status === 'closed' ? 'This conversation is closed. Reopen it to continue.' : canAccept ? 'A visitor is waiting for human support. Accept handover or take over to reply.' : detail.control_mode === 'ai_paused' ? 'AI is paused. Take over to send a reply.' : 'AI is handling this conversation. Take over to reply.'}</span></div>}{human && composerNotice(gates) && <div className="pib-composer-notice" role="status">{composerNotice(gates)}</div>}{gates.templates && <TemplateComposer key={detail.endpoint_id} endpointId={detail.endpoint_id} load={loadTemplates} onSend={sendTemplate} busy={a.busy} forceOpen={!gates.text} retryRef={templateRetryRef} onTypingChange={changeTyping} onStopTyping={stopTyping} />}<form onSubmit={send}>{file && <div className="pib-file-preview"><ChatSelectedFile file={file} disabled={a.busy} busy={a.busy} onRemove={() => setFile(null)} /></div>}<div className="pib-compose-row"><input type="file" ref={fileRef} hidden disabled={!gates.attachments || a.busy} onChange={event => { const next = event.target.files?.[0]; event.target.value = ''; if (!next || !latestCanSend(fileKind(next))) return; if (!next.size) { setPollError('Choose a non-empty file.'); return; } setFile(next); }}/>{gates.attachments && <IconButton title="Attach media" icon={Paperclip} disabled={a.busy} onClick={() => fileRef.current?.click()}/>}<textarea rows={2} aria-label="Reply" placeholder={canEditDraft ? (file ? 'Add a caption (optional)…' : 'Type a reply…') : 'Manual replies unavailable'} maxLength={4096} value={text} disabled={!canEditDraft || a.busy} onChange={event => handleText(event.target.value)} onBlur={stopTyping}/><button type="submit" aria-label="Send reply" className="pib-primary pib-send" disabled={!canEditDraft || a.busy || (!text.trim() && !file)}><Send size={17}/><span>Send</span></button></div></form></footer>}</div>{detailsOpen && detail && <CustomerPanel detail={detail} assignees={assignees} onClose={() => setDetailsOpen(false)}/>}</div>{a.dialog}
-  </section>;
+  return (
+    <section className="pib-thread" aria-label="Conversation">
+      <header className="pib-thread-header">
+        <div className="pib-thread-top">
+          <IconButton
+            title="Back to conversations"
+            icon={ArrowLeft}
+            onClick={onBack}
+          />
+          {detail && <Avatar name={nameOf(detail.customer)} />}
+          <div className="pib-thread-title">
+            <h2>{detail ? nameOf(detail.customer) : "Conversation"}</h2>
+            <span>
+              <Globe size={13} /> Website chat
+            </span>
+          </div>
+          {detail && (
+            <div className="pib-header-actions">
+              <IconButton
+                title="Customer details"
+                icon={User}
+                aria-expanded={detailsOpen}
+                onClick={() => {
+                  setDetailsOpen((value) => !value);
+                  setMenuOpen(false);
+                }}
+              />
+              <IconButton
+                title="Refresh conversation"
+                icon={RefreshCw}
+                disabled={a.busy}
+                onClick={manualRefresh}
+              />
+              <div className="pib-menu-anchor">
+                <IconButton
+                  title="Conversation actions"
+                  icon={MoreHorizontal}
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((value) => !value)}
+                />
+                {menuOpen && (
+                  <div className="pib-menu">
+                    <button type="button" disabled={a.busy} onClick={exportPdf}>
+                      <Download size={16} /> Export PDF
+                    </button>
+                    <button
+                      type="button"
+                      disabled={a.busy}
+                      onClick={() =>
+                        confirm(
+                          active
+                            ? "Close this conversation?"
+                            : "Reopen this conversation?",
+                          () => (active ? chats.close(id) : chats.reopen(id)),
+                          active
+                            ? "Conversation closed."
+                            : "Conversation reopened.",
+                        )
+                      }
+                    >
+                      {active ? "Close conversation" : "Reopen conversation"}
+                    </button>
+                    {detail.status === "closed" && (
+                      <button
+                        type="button"
+                        className="pib-danger"
+                        disabled={a.busy}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          a.ask(
+                            "Permanently delete this closed conversation?",
+                            async () => {
+                              await chats.remove(id);
+                              onDeleted();
+                            },
+                            "Conversation deleted.",
+                          );
+                        }}
+                      >
+                        Delete conversation
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+        {detail && (
+          <div className="pib-control-bar">
+            <Status mode={detail.control_mode} status={detail.status} />
+            <div className="pib-control-actions">
+              {active && (
+                <select
+                  aria-label="Assign conversation"
+                  value={detail.assigned_user_id || ""}
+                  disabled={a.busy}
+                  onChange={(event) => {
+                    const value = event.target.value || null;
+                    confirm(
+                      "Change assigned superadmin?",
+                      () => chats.assign(id, value),
+                      "Assignment updated.",
+                    );
+                  }}
+                >
+                  <option value="">Unassigned</option>
+                  {detail.assigned_user_id &&
+                    !assignees.some(
+                      (user) =>
+                        user.user_id === detail.assigned_user_id &&
+                        user.assignable !== false,
+                    ) && (
+                      <option value={detail.assigned_user_id} disabled>
+                        Assigned admin
+                      </option>
+                    )}
+                  {assignees
+                    .filter((user) => user.assignable !== false)
+                    .map((user) => (
+                      <option key={user.user_id} value={user.user_id}>
+                        {adminName(user)}
+                      </option>
+                    ))}
+                </select>
+              )}
+              {canAccept && (
+                <button
+                  type="button"
+                  className="pib-primary"
+                  disabled={a.busy}
+                  onClick={() =>
+                    confirm(
+                      "Accept human support request?",
+                      () => changeControl("accept"),
+                      "Handover accepted.",
+                    )
+                  }
+                >
+                  Accept handover
+                </button>
+              )}
+              {canTakeover && (
+                <button
+                  type="button"
+                  className={canAccept ? "pib-secondary" : "pib-primary"}
+                  disabled={a.busy}
+                  onClick={() =>
+                    confirm(
+                      "Take control of this conversation?",
+                      () => changeControl("takeover"),
+                      "Conversation taken over.",
+                    )
+                  }
+                >
+                  Take over
+                </button>
+              )}
+              {human && (
+                <button
+                  type="button"
+                  className="pib-primary"
+                  disabled={a.busy}
+                  onClick={() =>
+                    confirm(
+                      "Return this conversation to AI?",
+                      () => changeControl("return-to-ai"),
+                      "Returned to AI.",
+                    )
+                  }
+                >
+                  Return to AI
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </header>
+      <div className="pib-thread-body">
+        <div className="pib-chat-column">
+          <ErrorLine error={pollError || a.error} />
+          <div
+            className="pib-message-scroll"
+            ref={scrollRef}
+            role="log"
+            aria-label="Messages"
+          >
+            {loading && <p className="pib-empty-text">Loading conversation…</p>}
+            {!loading && !detail && (
+              <button
+                type="button"
+                className="pib-secondary"
+                disabled={a.busy}
+                onClick={manualRefresh}
+              >
+                Retry conversation
+              </button>
+            )}
+            {more && (
+              <div className="pib-older">
+                <button
+                  type="button"
+                  className="pib-secondary"
+                  disabled={a.busy || olderLoading}
+                  onClick={loadOlder}
+                >
+                  <ChevronUp size={15} />
+                  {olderLoading ? "Loading…" : "Load older messages"}
+                </button>
+              </div>
+            )}
+            {!loading && detail && !messages.length && (
+              <p className="pib-empty-text">No messages yet.</p>
+            )}
+            {messages.map((item, index) => (
+              <div key={item.id} className="pib-message-group">
+                {dayOf(item.created_at) &&
+                  (index === 0 ||
+                    dayOf(item.created_at) !==
+                      dayOf(messages[index - 1].created_at)) && (
+                    <div className="pib-day">{dayOf(item.created_at)}</div>
+                  )}
+                {events
+                  .filter(
+                    (event) =>
+                      event.at_seq <= item.seq &&
+                      (index === 0 || event.at_seq > messages[index - 1].seq),
+                  )
+                  .map((event) => (
+                    <div className="pib-event" key={eventKey(event)}>
+                      {label(event.type)}
+                      {event.actor_name ? ` · ${event.actor_name}` : ""}
+                    </div>
+                  ))}
+                <MessageBubble
+                  item={item}
+                  gates={gates}
+                  busy={a.busy}
+                  downloadMedia={downloadMedia}
+                  refreshMediaMessage={refreshMediaMessage}
+                  onResend={retryMessage}
+                />
+              </div>
+            ))}
+            {events
+              .filter((event) => event.at_seq > (messages.at(-1)?.seq || 0))
+              .map((event) => (
+                <div key={eventKey(event)} className="pib-event">
+                  {label(event.type)}
+                </div>
+              ))}
+          </div>
+          {detail && (
+            <footer className="pib-composer">
+              {controlNotice && human && (
+                <div className="pib-composer-notice" role="status">
+                  <span>{controlNotice}</span>
+                </div>
+              )}
+              {!human && (
+                <div className="pib-composer-notice">
+                  <Bot size={17} />
+                  <span>
+                    {detail.status === "closed"
+                      ? "This conversation is closed. Reopen it to continue."
+                      : canAccept
+                        ? "A visitor is waiting for human support. Accept handover or take over to reply."
+                        : detail.control_mode === "ai_paused"
+                          ? "AI is paused. Take over to send a reply."
+                          : "AI is handling this conversation. Take over to reply."}
+                  </span>
+                </div>
+              )}
+              {human && composerNotice(gates) && (
+                <div className="pib-composer-notice" role="status">
+                  {composerNotice(gates)}
+                </div>
+              )}
+              {gates.templates && (
+                <TemplateComposer
+                  key={detail.endpoint_id}
+                  endpointId={detail.endpoint_id}
+                  load={loadTemplates}
+                  onSend={sendTemplate}
+                  busy={a.busy}
+                  forceOpen={!gates.text}
+                  retryRef={templateRetryRef}
+                  onTypingChange={changeTyping}
+                  onStopTyping={stopTyping}
+                />
+              )}
+              <form onSubmit={send}>
+                {file && (
+                  <div className="pib-file-preview">
+                    <ChatSelectedFile
+                      file={file}
+                      disabled={a.busy}
+                      busy={a.busy}
+                      onRemove={() => setFile(null)}
+                    />
+                  </div>
+                )}
+                <div className="pib-compose-row">
+                  <input
+                    type="file"
+                    ref={fileRef}
+                    hidden
+                    disabled={!gates.attachments || a.busy}
+                    onChange={(event) => {
+                      const next = event.target.files?.[0];
+                      event.target.value = "";
+                      if (!next || !latestCanSend(fileKind(next))) return;
+                      if (!next.size) {
+                        setPollError("Choose a non-empty file.");
+                        return;
+                      }
+                      setFile(next);
+                    }}
+                  />
+                  {gates.attachments && (
+                    <IconButton
+                      title="Attach media"
+                      icon={Paperclip}
+                      disabled={a.busy}
+                      onClick={() => fileRef.current?.click()}
+                    />
+                  )}
+                  <textarea
+                    rows={2}
+                    aria-label="Reply"
+                    placeholder={
+                      canEditDraft
+                        ? file
+                          ? "Add a caption (optional)…"
+                          : "Type a reply…"
+                        : "Manual replies unavailable"
+                    }
+                    maxLength={4096}
+                    value={text}
+                    disabled={!canEditDraft || a.busy}
+                    onChange={(event) => handleText(event.target.value)}
+                    onBlur={stopTyping}
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send reply"
+                    className="pib-primary pib-send"
+                    disabled={
+                      !canEditDraft || a.busy || (!text.trim() && !file)
+                    }
+                  >
+                    <Send size={17} />
+                    <span>Send</span>
+                  </button>
+                </div>
+              </form>
+            </footer>
+          )}
+        </div>
+        {detailsOpen && detail && (
+          <CustomerPanel
+            detail={detail}
+            assignees={assignees}
+            onClose={() => setDetailsOpen(false)}
+          />
+        )}
+      </div>
+      {a.dialog}
+    </section>
+  );
 }
 
 export function AdminPlatformInboxPage() {
   const toast = useAdminToast();
   const [params, setParams] = useSearchParams();
-  const selected = params.get('conversation_id') || '';
-  const endpoint = params.get('endpoint_id') || '';
+  const selected = params.get("conversation_id") || "";
+  const endpoint = params.get("endpoint_id") || "";
   const [assignees, setAssignees] = useState([]);
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
-  const [error, setError] = useState('');
-  const [assigneeError, setAssigneeError] = useState('');
-  const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
+  const [error, setError] = useState("");
+  const [assigneeError, setAssigneeError] = useState("");
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -466,15 +1359,48 @@ export function AdminPlatformInboxPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const eventCursor = useRef(0);
   const filterKey = JSON.stringify([filters, query, endpoint]);
-  const request = useRef({ filterKey: '', depth: 1 });
+  const request = useRef({ filterKey: "", depth: 1 });
   const activeFilters = Object.values(filters).filter(Boolean).length;
 
-  useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
-  useEffect(() => { let live = true; chats.assignees().then(response => { if (live) { setAssignees(rows(response)); setAssigneeError(''); } }).catch(failure => { if (live) { const reason = errorText(failure); setAssigneeError(reason); toast.error(reason); } }); return () => { live = false; }; }, [toast, refresh]);
   useEffect(() => {
-    const [currentFilters, currentQuery, currentEndpoint] = JSON.parse(filterKey);
-    if (request.current.filterKey !== filterKey) { request.current = { filterKey, depth: 1 }; setItems([]); setCursor(null); setPageDepth(1); setLoading(true); }
-    const depth = request.current.filterKey === filterKey ? Math.min(pageDepth, request.current.depth) : 1;
+    const timer = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+  useEffect(() => {
+    let live = true;
+    chats
+      .assignees()
+      .then((response) => {
+        if (live) {
+          setAssignees(rows(response));
+          setAssigneeError("");
+        }
+      })
+      .catch((failure) => {
+        if (live) {
+          const reason = errorText(failure);
+          setAssigneeError(reason);
+          toast.error(reason);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [toast, refresh]);
+  useEffect(() => {
+    const [currentFilters, currentQuery, currentEndpoint] =
+      JSON.parse(filterKey);
+    if (request.current.filterKey !== filterKey) {
+      request.current = { filterKey, depth: 1 };
+      setItems([]);
+      setCursor(null);
+      setPageDepth(1);
+      setLoading(true);
+    }
+    const depth =
+      request.current.filterKey === filterKey
+        ? Math.min(pageDepth, request.current.depth)
+        : 1;
     const controller = new AbortController();
     let live = true;
     let timer;
@@ -482,26 +1408,312 @@ export function AdminPlatformInboxPage() {
     const poll = async () => {
       try {
         if (!document.hidden) {
-          let next = null; const all = [];
+          let next = null;
+          const all = [];
           for (let index = 0; index < depth; index += 1) {
-            const data = await chats.list({ ...currentFilters, channel: 'webchat', endpoint_id: currentEndpoint, search: currentQuery, limit: 25, cursor: next }, controller.signal);
+            const data = await chats.list(
+              {
+                ...currentFilters,
+                channel: "webchat",
+                endpoint_id: currentEndpoint,
+                search: currentQuery,
+                limit: 25,
+                cursor: next,
+              },
+              controller.signal,
+            );
             if (!live) return;
-            all.push(...rows(data)); next = data.next_cursor; eventCursor.current = Math.max(eventCursor.current, data.event_cursor || 0);
+            all.push(...rows(data));
+            next = data.next_cursor;
+            eventCursor.current = Math.max(
+              eventCursor.current,
+              data.event_cursor || 0,
+            );
             if (!next) break;
           }
-          if (live) { setItems([...new Map(all.map(item => [item.id, item])).values()]); setCursor(next); setError(''); }
+          if (live) {
+            setItems([...new Map(all.map((item) => [item.id, item])).values()]);
+            setCursor(next);
+            setError("");
+          }
         }
         delay = 4000;
-      } catch (failure) { if (live && !controller.signal.aborted) { setError(errorText(failure)); delay = Math.min(delay * 2, 30000); } }
-      finally { if (live) { setLoading(false); setLoadingMore(false); timer = setTimeout(poll, delay); } }
+      } catch (failure) {
+        if (live && !controller.signal.aborted) {
+          setError(errorText(failure));
+          delay = Math.min(delay * 2, 30000);
+        }
+      } finally {
+        if (live) {
+          setLoading(false);
+          setLoadingMore(false);
+          timer = setTimeout(poll, delay);
+        }
+      }
     };
     poll();
-    return () => { live = false; controller.abort(); clearTimeout(timer); };
+    return () => {
+      live = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [filterKey, pageDepth, refresh]);
-  const select = id => setParams(old => { const next = new URLSearchParams(old); if (id) next.set('conversation_id', id); else next.delete('conversation_id'); return next; });
-  const refreshList = () => setRefresh(value => value + 1);
-  const changeFilter = (key, value) => setFilters(old => ({ ...old, [key]: value }));
-  const loadMore = () => { if (!cursor || loadingMore) return; setLoadingMore(true); request.current.depth = pageDepth + 1; setPageDepth(value => value + 1); };
+  const select = (id) =>
+    setParams((old) => {
+      const next = new URLSearchParams(old);
+      if (id) next.set("conversation_id", id);
+      else next.delete("conversation_id");
+      return next;
+    });
+  const refreshList = () => setRefresh((value) => value + 1);
+  const changeFilter = (key, value) =>
+    setFilters((old) => ({ ...old, [key]: value }));
+  const loadMore = () => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    request.current.depth = pageDepth + 1;
+    setPageDepth((value) => value + 1);
+  };
 
-  return <main className="pib-page"><header className="pib-page-heading"><div><span className="pib-eyebrow"><Globe size={15}/> PLATFORM · WEBSITE CHAT</span><h1>Support Inbox</h1><p>Manage official website conversations and human support.</p></div><button type="button" aria-label="Refresh inbox" className="pib-secondary" onClick={refreshList}><RefreshCw size={17}/> Refresh inbox</button></header><div className={`pib-workspace${selected ? ' pib-has-selection' : ''}`}><aside className="pib-list" aria-label="Conversations"><div className="pib-list-heading"><h2>Conversations</h2><IconButton title="Filters" icon={SlidersHorizontal} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}>{activeFilters > 0 && <span className="pib-filter-count">{activeFilters}</span>}</IconButton></div><div className="pib-list-controls"><div className="pib-search"><Search size={18}/><input aria-label="Search conversations" value={search} maxLength={100} placeholder="Search conversations" onChange={event => setSearch(event.target.value)}/>{search && <IconButton title="Clear search" icon={X} onClick={() => setSearch('')}/>}</div><div className="pib-tabs" aria-label="Unread filter"><button type="button" aria-pressed={filters.unread === ''} onClick={() => changeFilter('unread', '')}>All chats</button><button type="button" aria-pressed={filters.unread === 'true'} onClick={() => changeFilter('unread', 'true')}>Unread</button><button type="button" className="pib-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}>Filters <ChevronDown size={14}/></button></div>{filtersOpen && <div className="pib-filter-panel"><label>Status<select value={filters.status} onChange={event => changeFilter('status', event.target.value)}><option value="">All statuses</option>{['active', 'closed'].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label><label>Control mode<select value={filters.control_mode} onChange={event => changeFilter('control_mode', event.target.value)}><option value="">All modes</option>{['ai_active', 'human_active', 'ai_paused', 'awaiting_human'].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label><label>Assigned to<select value={filters.assigned} onChange={event => changeFilter('assigned', event.target.value)}><option value="">All admins</option><option value="me">Me</option><option value="none">Unassigned</option>{assignees.filter(user => user.assignable !== false).map(user => <option key={user.user_id} value={user.user_id}>{adminName(user)}</option>)}</select></label><label>Read status<select value={filters.unread} onChange={event => changeFilter('unread', event.target.value)}><option value="">All</option><option value="true">Unread</option><option value="false">Read</option></select></label><button type="button" className="pib-secondary" onClick={() => setFilters(EMPTY_FILTERS)}>Reset filters</button></div>}{endpoint && <span className="pib-endpoint-filter">Widget endpoint filter active</span>}<ErrorLine error={error || assigneeError}/></div><div className="pib-list-scroll">{loading && <p className="pib-empty-text">Loading inbox…</p>}{!loading && !items.length && !error && <div className="pib-empty-list"><MessageCircle size={30}/><strong>No conversations found</strong><span>Try a different search or filter.</span></div>}{items.map(item => <button key={item.id} type="button" className={`pib-list-item${selected === item.id ? ' pib-selected' : ''}`} aria-current={selected === item.id ? 'true' : undefined} onClick={() => select(item.id)}><Avatar small name={nameOf(item.customer)}/><div className="pib-list-copy"><div className="pib-list-name"><strong>{nameOf(item.customer)}</strong><time dateTime={item.last_message_at || undefined}>{listTime(item.last_message_at)}</time></div><div className="pib-list-sub"><span>{item.customer?.phone_masked || 'Website visitor'}</span>{item.unread_count > 0 && <b className="pib-unread">{item.unread_count}</b>}</div><Status mode={item.control_mode} status={item.status}/></div></button>)}{cursor && <div className="pib-list-more"><button type="button" className="pib-secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : 'Load more conversations'}</button></div>}</div></aside>{selected ? <Thread key={selected} id={selected} assignees={assignees} onChanged={refreshList} onDeleted={() => { select(''); refreshList(); }} onBack={() => select('')}/> : <section className="pib-no-thread"><span><MessageCircle size={38}/></span><h2>Select a conversation</h2><p>Open a website conversation to view messages and customer details.</p></section>}</div></main>;
+  return (
+    <main className="pib-page">
+      <header className="pib-page-heading">
+        <div>
+          <span className="pib-eyebrow">
+            <Globe size={15} /> PLATFORM · WEBSITE CHAT
+          </span>
+          <h1>Support Inbox</h1>
+          <p>Manage official website conversations and human support.</p>
+        </div>
+        <button
+          type="button"
+          aria-label="Refresh inbox"
+          className="pib-secondary"
+          onClick={refreshList}
+        >
+          <RefreshCw size={17} /> Refresh inbox
+        </button>
+      </header>
+      <div className={`pib-workspace${selected ? " pib-has-selection" : ""}`}>
+        <aside className="pib-list" aria-label="Conversations">
+          <div className="pib-list-heading">
+            <h2>Conversations</h2>
+            <IconButton
+              title="Filters"
+              icon={SlidersHorizontal}
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((value) => !value)}
+            >
+              {activeFilters > 0 && (
+                <span className="pib-filter-count">{activeFilters}</span>
+              )}
+            </IconButton>
+          </div>
+          <div className="pib-list-controls">
+            <div className="pib-search">
+              <Search size={18} />
+              <input
+                aria-label="Search conversations"
+                value={search}
+                maxLength={100}
+                placeholder="Search conversations"
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {search && (
+                <IconButton
+                  title="Clear search"
+                  icon={X}
+                  onClick={() => setSearch("")}
+                />
+              )}
+            </div>
+            <div className="pib-tabs" aria-label="Unread filter">
+              <button
+                type="button"
+                aria-pressed={filters.unread === ""}
+                onClick={() => changeFilter("unread", "")}
+              >
+                All chats
+              </button>
+              <button
+                type="button"
+                aria-pressed={filters.unread === "true"}
+                onClick={() => changeFilter("unread", "true")}
+              >
+                Unread
+              </button>
+              <button
+                type="button"
+                className="pib-filter-toggle"
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((value) => !value)}
+              >
+                Filters <ChevronDown size={14} />
+              </button>
+            </div>
+            {filtersOpen && (
+              <div className="pib-filter-panel">
+                <label>
+                  Status
+                  <select
+                    value={filters.status}
+                    onChange={(event) =>
+                      changeFilter("status", event.target.value)
+                    }
+                  >
+                    <option value="">All statuses</option>
+                    {["active", "closed"].map((value) => (
+                      <option key={value} value={value}>
+                        {label(value)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Control mode
+                  <select
+                    value={filters.control_mode}
+                    onChange={(event) =>
+                      changeFilter("control_mode", event.target.value)
+                    }
+                  >
+                    <option value="">All modes</option>
+                    {[
+                      "ai_active",
+                      "human_active",
+                      "ai_paused",
+                      "awaiting_human",
+                    ].map((value) => (
+                      <option key={value} value={value}>
+                        {label(value)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Assigned to
+                  <select
+                    value={filters.assigned}
+                    onChange={(event) =>
+                      changeFilter("assigned", event.target.value)
+                    }
+                  >
+                    <option value="">All admins</option>
+                    <option value="me">Me</option>
+                    <option value="none">Unassigned</option>
+                    {assignees
+                      .filter((user) => user.assignable !== false)
+                      .map((user) => (
+                        <option key={user.user_id} value={user.user_id}>
+                          {adminName(user)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Read status
+                  <select
+                    value={filters.unread}
+                    onChange={(event) =>
+                      changeFilter("unread", event.target.value)
+                    }
+                  >
+                    <option value="">All</option>
+                    <option value="true">Unread</option>
+                    <option value="false">Read</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="pib-secondary"
+                  onClick={() => setFilters(EMPTY_FILTERS)}
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
+            {endpoint && (
+              <span className="pib-endpoint-filter">
+                Widget endpoint filter active
+              </span>
+            )}
+            <ErrorLine error={error || assigneeError} />
+          </div>
+          <div className="pib-list-scroll">
+            {loading && <p className="pib-empty-text">Loading inbox…</p>}
+            {!loading && !items.length && !error && (
+              <div className="pib-empty-list">
+                <MessageCircle size={30} />
+                <strong>No conversations found</strong>
+                <span>Try a different search or filter.</span>
+              </div>
+            )}
+            {items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`pib-list-item${selected === item.id ? " pib-selected" : ""}`}
+                aria-current={selected === item.id ? "true" : undefined}
+                onClick={() => select(item.id)}
+              >
+                <Avatar small name={nameOf(item.customer)} />
+                <div className="pib-list-copy">
+                  <div className="pib-list-name">
+                    <strong>{nameOf(item.customer)}</strong>
+                    <time dateTime={item.last_message_at || undefined}>
+                      {listTime(item.last_message_at)}
+                    </time>
+                  </div>
+                  <div className="pib-list-sub">
+                    <span>
+                      {item.customer?.phone_masked || "Website visitor"}
+                    </span>
+                    {item.unread_count > 0 && (
+                      <b className="pib-unread">{item.unread_count}</b>
+                    )}
+                  </div>
+                  <Status mode={item.control_mode} status={item.status} />
+                </div>
+              </button>
+            ))}
+            {cursor && (
+              <div className="pib-list-more">
+                <button
+                  type="button"
+                  className="pib-secondary"
+                  disabled={loadingMore}
+                  onClick={loadMore}
+                >
+                  {loadingMore ? "Loading…" : "Load more conversations"}
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
+        {selected ? (
+          <Thread
+            key={selected}
+            id={selected}
+            assignees={assignees}
+            onChanged={refreshList}
+            onDeleted={() => {
+              select("");
+              refreshList();
+            }}
+            onBack={() => select("")}
+          />
+        ) : (
+          <section className="pib-no-thread">
+            <span>
+              <MessageCircle size={38} />
+            </span>
+            <h2>Select a conversation</h2>
+            <p>
+              Open a website conversation to view messages and customer details.
+            </p>
+          </section>
+        )}
+      </div>
+    </main>
+  );
 }

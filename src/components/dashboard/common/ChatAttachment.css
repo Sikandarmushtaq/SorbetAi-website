@@ -82,3 +82,7 @@
 .bb-chat-media-spin { animation: bb-chat-media-rotate 1s linear infinite; }
 @keyframes bb-chat-media-rotate { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .bb-chat-media-spin { animation: none; } }
+
+/* Multiple media cards stay within one message bubble, in API index order. */
+.bb-chat-media-stack { display: grid; gap: 8px; min-width: 0; max-width: 100%; margin: 5px 0; }
+.bb-chat-media-stack > .bb-chat-media { margin: 0; min-width: 0; }

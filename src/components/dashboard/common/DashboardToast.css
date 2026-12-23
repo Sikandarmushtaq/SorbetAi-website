@@ -185,6 +185,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .bb-user-toast,
   .bb-user-toast-spin,
   .bb-user-toast-progress {
@@ -196,10 +197,12 @@
 .bb-user-toast-text {
   max-width: 100%;
 }
+
 .bb-user-toast-text strong,
 .bb-user-toast-text p {
   overflow-wrap: break-word;
 }
+
 .bb-user-toast-error .bb-user-toast-text strong {
   font-size: 12.5px;
 }

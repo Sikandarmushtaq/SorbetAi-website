@@ -118,7 +118,7 @@
   overflow-wrap: anywhere;
 }
 
-.bb-commerce-content > strong {
+.bb-commerce-content>strong {
   font-size: 14px;
 
   font-weight: 700;
@@ -253,7 +253,7 @@
   overscroll-behavior-inline: contain;
 }
 
-.bb-commerce-carousel > .bb-commerce-card {
+.bb-commerce-carousel>.bb-commerce-card {
   flex: 0 0 min(230px, 85%);
 
   scroll-snap-align: start;
@@ -287,7 +287,7 @@
   border-bottom: 1px solid rgba(16, 55, 42, 0.12);
 }
 
-.bb-commerce-line > div {
+.bb-commerce-line>div {
   display: grid;
 
   gap: 4px;
@@ -343,11 +343,11 @@
   width: 100%;
 }
 
-.bb-commerce-content .bb-commerce-actions > button {
+.bb-commerce-content .bb-commerce-actions>button {
   flex: 1 1 90px;
 }
 
-.bb-commerce-content .bb-commerce-actions > button:last-child {
+.bb-commerce-content .bb-commerce-actions>button:last-child {
   background: transparent;
 
   border-color: var(--fg, #10372a);
@@ -377,7 +377,7 @@
   color: var(--db-green, var(--fg, #10372a));
 }
 
-.bb-commerce-test-controls > small {
+.bb-commerce-test-controls>small {
   font-size: 11px;
 
   line-height: 1.6;
@@ -412,7 +412,7 @@
     padding: 12px;
   }
 
-  .bb-commerce-carousel > .bb-commerce-card {
+  .bb-commerce-carousel>.bb-commerce-card {
     flex-basis: min(210px, 88%);
   }
 
@@ -422,6 +422,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .bb-commerce-link,
   .bb-commerce-card {
     transition: none;

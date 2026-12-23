@@ -17,9 +17,9 @@
   max-width: 100%;
 }
 
-.bb-dashboard-filters > input,
-.bb-dashboard-filters > select,
-.bb-dashboard-filters label > input {
+.bb-dashboard-filters>input,
+.bb-dashboard-filters>select,
+.bb-dashboard-filters label>input {
   min-width: 0;
   max-width: 100%;
 
@@ -127,13 +127,14 @@
    ========================================== */
 
 @media (max-width: 620px) {
-  .bb-dashboard-filters > input,
-  .bb-dashboard-filters > select,
-  .bb-dashboard-filters > label {
+
+  .bb-dashboard-filters>input,
+  .bb-dashboard-filters>select,
+  .bb-dashboard-filters>label {
     flex: 1 1 145px;
   }
 
-  .bb-dashboard-filters > label > input {
+  .bb-dashboard-filters>label>input {
     width: 100%;
   }
 
