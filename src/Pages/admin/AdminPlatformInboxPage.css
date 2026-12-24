@@ -184,3 +184,4 @@
 .pib-page .pib-outbound .bb-chat-media-action,
 .pib-page .pib-outbound .bb-chat-file-card { color: var(--pib-white); }
 .pib-page .pib-compose-row input[type="file"][hidden] { display: none; }
+.pib-visitor-typing { margin: 6px 16px; color: #286b53; font-size: 12px; font-weight: 600; }

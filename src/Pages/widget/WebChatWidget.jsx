@@ -526,7 +526,6 @@ export default function WebChatWidget() {
   const pollingController =
     useRef(null);
 
-  const typingTimer = useRef(null);
   const staffExpiry = useRef(null);
   const visitorTyping = useVisitorTyping({
     key, enabled: open && tokenReady && historyReady && !closed && !unavailable,
@@ -616,10 +615,6 @@ export default function WebChatWidget() {
     setHandover(next);
 
     if (next.state !== 'none') {
-      clearTimeout(
-        typingTimer.current
-      );
-
       setWaitingForReply(false);
     }
 
@@ -637,10 +632,6 @@ export default function WebChatWidget() {
     setStaffTyping(false);
 
     setConfirmCancel(false);
-
-    clearTimeout(
-      typingTimer.current
-    );
 
     setWaitingForReply(false);
   }, []);
@@ -662,14 +653,11 @@ export default function WebChatWidget() {
     token.current = '';
 
     tokenRequested.current = false;
+    clearTimeout(staffExpiry.current);
 
     pollingController.current?.abort();
 
     operationController.current?.abort();
-
-    clearTimeout(
-      typingTimer.current
-    );
 
     cursor.current = 0;
 
@@ -798,8 +786,6 @@ export default function WebChatWidget() {
 
     const controller =
       new AbortController();
-
-    const currentTypingTimer = typingTimer.current;
 
     const receive = event => {
       if (
@@ -1028,8 +1014,6 @@ export default function WebChatWidget() {
       pollingController.current?.abort();
 
       operationController.current?.abort();
-
-      clearTimeout(currentTypingTimer);
 
       token.current = '';
 
@@ -1376,10 +1360,6 @@ export default function WebChatWidget() {
               item.role === 'agent'
           )
         ) {
-          clearTimeout(
-            typingTimer.current
-          );
-
           setWaitingForReply(false);
         }
 

@@ -5,3 +5,25 @@
 .bb-admin-platform-brain .bb-platform-table-scroll td { padding:8px; border-bottom:1px solid rgba(16,55,42,.15); overflow-wrap:anywhere; }
 .bb-admin-platform-brain .bb2-error { overflow-wrap:anywhere; }
 .bb-admin-platform-brain .bb2-form-grid .bb2-wide { grid-column:1/-1; }
+
+/* Match existing crawler detail cards for the published website facts disclosure. */
+.bb-admin-platform-brain .bb2-crawler-facts {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(16,55,42,.15);
+  border-radius: 11px;
+  background: #fffaf0;
+  overflow-wrap: anywhere;
+}
+.bb-admin-platform-brain .bb2-crawler-facts > summary {
+  color: #10372a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.bb-admin-platform-brain .bb2-crawler-facts > p {
+  margin: 9px 0 0;
+  color: #355848;
+  font-size: 11px;
+  line-height: 1.65;
+}
