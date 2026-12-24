@@ -109,11 +109,12 @@ export const platformConversations = {
       signal,
     }),
   send: (value, body) => call(conversation(value) + "/messages", "POST", body),
-  upload: (value, file, kind, signal) => {
+  upload: (value, file, kind, signal, { voice = false, onUploadProgress } = {}) => {
     const body = new FormData();
     body.append("file", file);
     if (kind) body.append("kind", kind);
-    return call(conversation(value) + "/attachments", "POST", body, undefined, { signal });
+    if (voice) body.append("voice", "true");
+    return call(conversation(value) + "/attachments", "POST", body, undefined, { signal, timeout: 60000, onUploadProgress });
   },
   download: (value, attachment, signal) =>
     call(conversation(value) + "/attachments/" + id(attachment) + "/download", "GET", undefined, undefined, { signal }),

@@ -48,13 +48,14 @@ export async function resolveChatWorkspace(selectedId, signal) {
 
 export function createChatsApi(workspaceId) {
   const headers = workspaceId ? workspaceHeaders(workspaceId) : undefined;
-  function request(method, id, suffix = "", body, query = {}, signal) {
+  function request(method, id, suffix = "", body, query = {}, signal, options = {}) {
     return apiRequest(buildPath(id, suffix, query), {
       method,
       body,
       signal,
       headers,
       requireSuccess: true,
+      ...options,
     });
   }
 
@@ -143,11 +144,12 @@ return {
     }),
 
   // Upload a single attachment; FormData lets the browser set the multipart boundary.
-  upload: (id, file, kind, signal) => {
+  upload: (id, file, kind, signal, { voice = false, onUploadProgress } = {}) => {
     const body = new FormData();
     body.append("file", file);
     if (kind) body.append("kind", kind);
-    return request("POST", id, "/attachments", body, {}, signal);
+    if (voice) body.append("voice", "true");
+    return request("POST", id, "/attachments", body, {}, signal, { timeout: 60000, onUploadProgress });
   },
 
   download: (id, attachmentId, signal) =>

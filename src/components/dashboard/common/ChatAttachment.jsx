@@ -3,6 +3,8 @@ import { Download, FileText, Image as ImageIcon, Loader2, Maximize2, Paperclip, 
 import { Modal } from './DashboardUI';
 import { attachmentName, formatFileSize, getMessageAttachments, isFreshSource, isPendingMedia, needsMediaPoll, signedSource } from './chatMedia';
 import './ChatAttachment.css';
+import { isVoiceFile } from './staffMedia';
+import './StaffMedia.css';
 
 function useInView() {
   const ref = useRef(null);
@@ -48,6 +50,8 @@ export default function ChatAttachment({ attachment, download, timedOut = false,
   const name = attachmentName(attachment, source?.fileName);
   const image = kind === 'image' || kind === 'sticker';
   const size = formatFileSize(attachment?.size_bytes);
+  const duration = Number.isFinite(attachment?.duration_seconds) ? Math.round(attachment.duration_seconds) + "s" : "";
+  const audioPlayable = kind !== "audio" || typeof document === "undefined" || !attachment?.mime_type || Boolean(document.createElement("audio").canPlayType(attachment.mime_type));
 
   const fetchUrl = useCallback(async (force = false) => {
     if (!stored || !attachment?.id || !download) return;
@@ -152,7 +156,11 @@ export default function ChatAttachment({ attachment, download, timedOut = false,
       ) : kind === 'video' ? (
         <video key={source.version} className="bb-chat-video" src={url} controls preload="metadata" playsInline onError={() => mediaError(url)} aria-label={name} />
       ) : kind === 'audio' ? (
-        <audio key={source.version} className="bb-chat-audio" src={url} controls preload="metadata" onError={() => mediaError(url)} aria-label={name} />
+        <div className="bb-staff-audio-preview">
+          <span>{[attachment.voice ? "Voice note" : name, duration, size].filter(Boolean).join(" · ")}</span>
+          {audioPlayable && <audio key={source.version} className="bb-chat-audio" src={url} controls preload="metadata" onError={() => mediaError(url)} aria-label={attachment.voice ? "Voice note" : name} />}
+          <a className="bb-chat-media-action" href={url} target="_blank" rel="noopener noreferrer" onClick={refreshExpiredLink}>Download audio</a>
+        </div>
       ) : (
         <a className="bb-chat-file-card" href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" onClick={refreshExpiredLink}>
           <span className="bb-chat-file-icon"><FileText size={21} /></span>
@@ -257,15 +265,23 @@ export function ChatMessageMedia({ message, download, refreshMessage }) {
   );
 }
 
-export function ChatSelectedFile({ file, disabled, busy, onRemove }) {
+export function ChatSelectedFile({ file, disabled, busy, onRemove, uploaded, progress }) {
+  const [preview, setPreview] = useState('');
+  useEffect(() => {
+    if (!file || !String(file.type).startsWith('audio/') || !URL.createObjectURL) { setPreview(''); return undefined; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   if (!file) return null;
   const isImage = String(file.type || '').startsWith('image/');
   const Icon = isImage ? ImageIcon : FileText;
   return <div className="bb-chat-selected-file">
     <span className="bb-chat-file-icon"><Icon size={19} aria-hidden="true" /></span>
     <span className="bb-chat-file-copy">
-      <strong>{file.name || 'Attachment'}</strong>
-      <small>{busy ? 'Sending attachment…' : formatFileSize(file.size)}</small>
+      <strong>{uploaded?.file_name || file.name || 'Attachment'}</strong>
+      <small>{[isVoiceFile(file) ? 'Voice note' : '', formatFileSize(uploaded?.size_bytes ?? file.size), uploaded?.mime_type, Number.isFinite(uploaded?.duration_seconds) ? Math.round(uploaded.duration_seconds) + 's' : '', busy ? (progress == null ? 'Preparing / sending…' : progress >= 100 ? 'Processing file…' : 'Uploading ' + progress + '%') : ''].filter(Boolean).join(' · ')}</small>
+      {preview && <div className="bb-staff-audio-preview"><audio src={preview} controls preload="metadata" aria-label="Preview recording or audio file" /><a href={preview} download={file.name}>Download preview</a></div>}
     </span>
     <button type="button" className="bb-chat-file-remove" aria-label="Remove attachment" title="Remove attachment" disabled={disabled} onClick={onRemove}><X size={17} /></button>
   </div>;

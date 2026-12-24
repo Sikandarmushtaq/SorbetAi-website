@@ -34,13 +34,13 @@ import {
   ChatSelectedFile,
 } from "../../components/dashboard/common/ChatAttachment";
 import {
-  fileKind,
   isMediaMessage,
   messageCaption,
   mergeMessageAttachments,
   mediaRefreshQuery,
-  validateStoredAttachment,
 } from "../../components/dashboard/common/chatMedia";
+import VoiceRecorder from "../../components/dashboard/common/VoiceRecorder";
+import { acceptFiles, canPickFile, draftRules, draftProblem, fileProblem, mediaKinds, newStaffAttempt, sendStaffDraft, staffMediaError, textSize } from "../../components/dashboard/common/staffMedia";
 import TemplateComposer from "../../components/dashboard/common/TemplateComposer";
 import {
   composerCapabilities,
@@ -79,6 +79,7 @@ const LABELS = {
 const label = (value) =>
   LABELS[value] || String(value || "Unknown").replaceAll("_", " ");
 const errorText = (error) =>
+  (error?.staffMessage || staffMediaError(error)) || (
   ["CONVERSATION_409_VERSION", "CONVERSATION_409_VERSION_CONFLICT"].includes(error?.code)
     ? "The conversation changed. Review the latest conversation and retry."
     : [
@@ -90,7 +91,7 @@ const errorText = (error) =>
           : []),
       ]
         .filter(Boolean)
-        .join(" · ") || "Request failed. Please try again.";
+        .join(" · ") || "Request failed. Please try again.");
 const rows = (response) => {
   if (!Array.isArray(response?.items))
     throw new Error("Invalid list response.");
@@ -407,6 +408,8 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
   const [more, setMore] = useState(false);
   const [text, setText] = useState("");
   const [file, setFile] = useState(null);
+  const [uploadedFile, setUploadedFile] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [pollError, setPollError] = useState("");
   const [controlNotice, setControlNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -460,6 +463,8 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
     setMore(false);
     setText("");
     setFile(null);
+    setUploadedFile(null);
+    setUploadProgress(null);
     setControlNotice("");
     attempt.current = null;
     templateRetryRef.current = null;
@@ -639,9 +644,12 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
   const human = gates.human;
   const canAccept = gates.accept;
   const canTakeover = gates.takeover;
-  const canEditDraft = file
-    ? canSendMessageType(gates, fileKind(file))
-    : gates.text;
+  const rules = draftRules(gates, file, uploadedFile?.kind);
+  const canEditDraft = rules.enabled;
+  const draftError = draftProblem(rules, text);
+  const canSubmit = file ? canPickFile(file, gates) && !draftError : gates.text && Boolean(text.trim()) && !draftError;
+  const canAttach = mediaKinds(gates).length > 0;
+
   const sendTyping = useCallback(
     (value) => {
       if (
@@ -811,76 +819,64 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
       onChanged();
     }, "Conversation refreshed.");
   const handleText = (value) => {
-    if (!latestCanSend(file ? fileKind(file) : "text")) return;
+    if (!canEditDraft && value) return;
     setText(value);
     changeTyping(value);
   };
 
+  function chooseFile(next) {
+    if (!next) return;
+    const problem = fileProblem(next, composerCapabilities(current.current.detail));
+    if (problem) { setPollError(problem); return; }
+    attempt.current = null;
+    setUploadedFile(null);
+    setUploadProgress(null);
+    setFile(next);
+    setPollError("");
+  }
   const send = async (event) => {
     event.preventDefault();
-    const caption = text.trim();
-    const type = file ? fileKind(file) : "text";
-    if (!latestCanSend(type) || (!caption && !file)) return;
+    if (!hasHumanControl() || !canSubmit || operation.current) return;
     stopTyping();
+    const value = text.trim();
+    if (!attempt.current || attempt.current.file !== file || attempt.current.text !== value)
+      attempt.current = newStaffAttempt(file, value);
     await change(async () => {
-      if (!latestCanSend(type))
-        throw new Error("This message type is currently unavailable.");
-      let saved = attempt.current;
-      if (!saved || saved.text !== caption || saved.file !== file) {
-        saved = {
-          text: caption,
-          file,
-          client_message_id: uid(),
-          attachment: null,
-        };
-        attempt.current = saved;
-      }
-      if (file && !saved.attachment) {
-        if (!file.size) throw new Error("Choose a non-empty file.");
-        const controller = new AbortController();
-        uploadController.current = controller;
-        try {
-          saved.attachment = validateStoredAttachment(
-            await chats.upload(id, file, fileKind(file), controller.signal),
-          );
-        } finally {
-          if (uploadController.current === controller)
-            uploadController.current = null;
-        }
-      }
-      if (!mounted.current) return;
-      if (!latestCanSend(saved.attachment?.kind || type))
-        throw new Error("This message type is currently unavailable.");
-      const payload = saved.attachment
-        ? {
-            client_message_id: saved.client_message_id,
-            message_type: saved.attachment.kind,
-            attachment_id: saved.attachment.id,
-            ...(caption ? { caption } : {}),
-          }
-        : {
-            client_message_id: saved.client_message_id,
-            message_type: "text",
-            text: caption,
-          };
-      let result;
+      const saved = attempt.current;
       try {
-        result = await chats.send(id, payload);
-      } catch (failure) {
-        if (failure?.code === "CONVERSATION_409_IDEMPOTENCY")
-          saved.client_message_id = uid();
-        throw failure;
+        await sendStaffDraft({
+          attempt: saved,
+          latest: () => composerCapabilities(current.current.detail),
+          alive: () => mounted.current && current.current.detail?.id === id,
+          upload: async (next, kind, voice) => {
+            const controller = new AbortController();
+            uploadController.current = controller;
+            setUploadProgress(0);
+            try {
+              return await chats.upload(id, next, kind, controller.signal, { voice, onUploadProgress: event => {
+                if (mounted.current && event.total) setUploadProgress(Math.round(event.loaded / event.total * 100));
+              } });
+            } finally { if (uploadController.current === controller) uploadController.current = null; }
+          },
+          send: payload => chats.send(id, payload),
+          onUploaded: setUploadedFile,
+          onMessage: message => { updatePage({ items: [message] }); scrollPlan.current.bottom = true; },
+          onFileSent: next => { attempt.current = next; setFile(null); setUploadedFile(null); setUploadProgress(null); },
+        });
+      } catch (error) {
+        const friendly = staffMediaError(error, composerCapabilities(current.current.detail));
+        if (friendly) error.staffMessage = friendly;
+        if (error?.code === "CONVERSATION_409_IDEMPOTENCY") {
+          if (attempt.current) { attempt.current.id = uid(); attempt.current.payload = null; }
+        }
+        throw error;
       }
       if (!mounted.current) return;
-      if (!result?.message?.id)
-        throw new Error(
-          "Message confirmation was not returned. Retry using the same draft.",
-        );
-      updatePage({ items: [result.message] });
-      scrollPlan.current.bottom = true;
       attempt.current = null;
       setText("");
       setFile(null);
+      setUploadedFile(null);
+      setUploadProgress(null);
     }, "Message accepted for delivery.");
   };
 
@@ -914,6 +910,9 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
   };
 
   const retryMessage = (messageId) => {
+    const original = current.current.messages.find(item => item.id === messageId);
+    if (original?.role !== "agent" || !["failed", "unknown"].includes(original.delivery_state)) return;
+    if (original.delivery_state === "unknown" && !window.confirm("This message may already have arrived. Resending could deliver it twice. Continue?")) return;
     const messageType = () =>
       current.current.messages.find((item) => item.id === messageId)
         ?.message_type;
@@ -1263,14 +1262,17 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                   onStopTyping={stopTyping}
                 />
               )}
+              <VoiceRecorder gates={gates} disabled={a.busy || Boolean(file)} onFile={chooseFile} />
               <form onSubmit={send}>
                 {file && (
                   <div className="pib-file-preview">
                     <ChatSelectedFile
                       file={file}
+                      uploaded={uploadedFile}
+                      progress={uploadProgress}
                       disabled={a.busy}
                       busy={a.busy}
-                      onRemove={() => setFile(null)}
+                      onRemove={() => { setFile(null); setUploadedFile(null); setUploadProgress(null); attempt.current = null; }}
                     />
                   </div>
                 )}
@@ -1279,19 +1281,15 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                     type="file"
                     ref={fileRef}
                     hidden
-                    disabled={!gates.attachments || a.busy}
-                    onChange={(event) => {
-                      const next = event.target.files?.[0];
-                      event.target.value = "";
-                      if (!next || !latestCanSend(fileKind(next))) return;
-                      if (!next.size) {
-                        setPollError("Choose a non-empty file.");
-                        return;
-                      }
-                      setFile(next);
-                    }}
+                    disabled={!canAttach || a.busy}
+                    accept={acceptFiles(gates)}
+            onChange={(event) => {
+              const next = event.target.files?.[0];
+              event.target.value = "";
+              chooseFile(next);
+            }}
                   />
-                  {gates.attachments && (
+                  {canAttach && (
                     <IconButton
                       title="Attach media"
                       icon={Paperclip}
@@ -1305,13 +1303,12 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                     placeholder={
                       canEditDraft
                         ? file
-                          ? "Add a caption (optional)…"
+                          ? (rules.caption ? "Add a caption (optional)…" : "Send text separately…")
                           : "Type a reply…"
                         : "Manual replies unavailable"
                     }
-                    maxLength={4096}
                     value={text}
-                    disabled={!canEditDraft || a.busy}
+                    disabled={(!canEditDraft && !text) || a.busy}
                     onChange={(event) => handleText(event.target.value)}
                     onBlur={stopTyping}
                   />
@@ -1320,7 +1317,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                     aria-label="Send reply"
                     className="pib-primary pib-send"
                     disabled={
-                      !canEditDraft || a.busy || (!text.trim() && !file)
+                      !canSubmit || a.busy
                     }
                   >
                     <Send size={17} />
@@ -1328,6 +1325,8 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                   </button>
                 </div>
               </form>
+              {canEditDraft && rules.max != null && <div className={"bb-staff-count" + (draftError ? " is-over" : "")}>{textSize(text, rules.unit)} / {rules.max} {rules.unit}</div>}
+              {draftError && <ErrorLine error={draftError} />}
             </footer>
           )}
         </div>

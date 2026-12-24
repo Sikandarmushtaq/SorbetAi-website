@@ -45,12 +45,10 @@ import {
   ChatSelectedFile,
 } from "../../../components/dashboard/common/ChatAttachment";
 import {
-  fileKind,
   isMediaMessage,
   messageCaption,
   mergeMessageAttachments,
   mediaRefreshQuery,
-  validateStoredAttachment,
 } from "../../../components/dashboard/common/chatMedia";
 import { useNotifications } from "../../../context/NotificationContext";
 import useConversationTyping from "../../../components/dashboard/common/useConversationTyping";
@@ -63,6 +61,8 @@ import {
   useNotice,
 } from "../../../components/dashboard/common/DashboardUI";
 
+import VoiceRecorder from "../../../components/dashboard/common/VoiceRecorder";
+import { acceptFiles, canPickFile, draftRules, draftProblem, fileProblem, mediaKinds, newStaffAttempt, sendStaffDraft, staffMediaError, textSize } from "../../../components/dashboard/common/staffMedia";
 import TemplateComposer from "../../../components/dashboard/common/TemplateComposer";
 import {
   composerCapabilities,
@@ -175,6 +175,7 @@ function isControlError(error) {
 }
 
 function apiError(error) {
+  if (error?.staffMessage || staffMediaError(error)) return error.staffMessage || staffMediaError(error);
   const reason = error?.errors?.[0]?.message;
 
   const reasons = {
@@ -633,6 +634,8 @@ function ConversationPanel({
 
   const [draft, setDraft] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
+  const [uploadedFile, setUploadedFile] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const fileInputRef = useRef(null);
   const uploadControllerRef = useRef(null);
 
@@ -727,9 +730,12 @@ function ConversationPanel({
     canReplyPermission && !accessBlocked && !controlRejected,
   );
   const canReply = gates.text || gates.attachments;
-  const canEditDraft = selectedFile
-    ? canSendMessageType(gates, fileKind(selectedFile))
-    : gates.text;
+  const rules = draftRules(gates, selectedFile, uploadedFile?.kind);
+  const canEditDraft = rules.enabled;
+  const draftError = draftProblem(rules, draft);
+  const canSubmit = selectedFile ? canPickFile(selectedFile, gates) && !draftError : gates.text && Boolean(draft.trim()) && !draftError;
+  const canAttach = mediaKinds(gates).length > 0;
+
   const composeNotice = canReplyPermission
     ? composerNotice(gates)
     : "You do not have permission to reply.";
@@ -910,6 +916,8 @@ function ConversationPanel({
 
     setDraft("");
     setSelectedFile(null);
+    setUploadedFile(null);
+    setUploadProgress(null);
     requestKey.current = null;
     templateRetryRef.current = null;
     uploadControllerRef.current?.abort();
@@ -1505,103 +1513,66 @@ function ConversationPanel({
      NO AUTOMATIC HUMAN TAKEOVER
   ======================================== */
 
+  function chooseFile(next) {
+    if (!next) return;
+    const problem = fileProblem(next, composerCapabilities(detailRef.current, canReplyPermission));
+    if (problem) { setSendError(problem); return; }
+    requestKey.current = null;
+    setUploadedFile(null);
+    setUploadProgress(null);
+    setSelectedFile(next);
+    setSendError("");
+  }
   async function send(event) {
     event.preventDefault();
-    if (!hasHumanControl()) {
-      setSendError(HUMAN_MODE_REQUIRED);
-      showNotice(HUMAN_MODE_REQUIRED, "warning");
-      return;
-    }
-
-    const text = draft.trim();
-    const file = selectedFile;
-    if ((!text && !file) || text.length > 4096 || operationLock.current) return;
-    const type = file ? fileKind(file) : "text";
-    if (!latestCanSend(type)) {
-      setSendError(
-        "This message type is currently unavailable. Refresh or remove the attachment.",
-      );
-      return;
-    }
-
+    if (!hasHumanControl() || !canSubmit || operationLock.current) return;
+    const value = draft.trim();
+    if (!requestKey.current || requestKey.current.file !== selectedFile || requestKey.current.text !== value)
+      requestKey.current = newStaffAttempt(selectedFile, value);
     setSendError("");
-    // A retry of the same file and caption reuses the same upload and idempotency key.
-    if (
-      !requestKey.current ||
-      requestKey.current.text !== text ||
-      requestKey.current.file !== file
-    ) {
-      requestKey.current = {
-        text,
-        file,
-        id: crypto.randomUUID(),
-        attachment: null,
-      };
-    }
-
     await runOperation("send", async () => {
-      const attempt = requestKey.current;
-      if (!latestCanSend(type))
-        throw new Error("This message type is currently unavailable.");
-
-      if (file && !attempt.attachment) {
-        if (!file.size) throw new Error("Choose a non-empty file.");
-        const controller = new AbortController();
-        uploadControllerRef.current = controller;
-        try {
-          const uploaded = await api.upload(
-            conversationId,
-            file,
-            fileKind(file),
-            controller.signal,
-          );
-          attempt.attachment = validateStoredAttachment(uploaded);
-        } finally {
-          if (uploadControllerRef.current === controller)
-            uploadControllerRef.current = null;
-        }
-      }
-
-      // A route change, denied permission or control change must not send after upload.
-      if (!mountedRef.current || blockedRef.current) return;
-      if (!latestCanSend(attempt.attachment?.kind || type))
-        throw new Error("This message type is currently unavailable.");
-
-      const payload = attempt.attachment
-        ? {
-            client_message_id: attempt.id,
-            message_type: attempt.attachment.kind,
-            attachment_id: attempt.attachment.id,
-            ...(text ? { caption: text } : {}),
-          }
-        : { client_message_id: attempt.id, message_type: "text", text };
-
-      let result;
       try {
-        result = await api.sendMessage(conversationId, payload);
+        await sendStaffDraft({
+          attempt: requestKey.current,
+          latest: () => composerCapabilities(detailRef.current, canReplyPermission && !blockedRef.current && !controlRejectedRef.current),
+          alive: () => mountedRef.current && !blockedRef.current && detailRef.current?.id === conversationId,
+          upload: async (file, kind, voice) => {
+            const controller = new AbortController();
+            uploadControllerRef.current = controller;
+            setUploadProgress(0);
+            try {
+              return await api.upload(conversationId, file, kind, controller.signal, { voice, onUploadProgress: event => {
+                if (mountedRef.current && event.total) setUploadProgress(Math.round(event.loaded / event.total * 100));
+              } });
+            } finally { if (uploadControllerRef.current === controller) uploadControllerRef.current = null; }
+          },
+          send: payload => api.sendMessage(conversationId, payload),
+          onUploaded: setUploadedFile,
+          onMessage: message => {
+            const merged = mergeMessages(messagesRef.current, [message]);
+            messagesRef.current = merged;
+            stickToBottom.current = true;
+            setMessages(merged);
+            onRefreshList();
+          },
+          onFileSent: next => { requestKey.current = next; setSelectedFile(null); setUploadedFile(null); setUploadProgress(null); },
+        });
       } catch (error) {
-        if (error?.code === "CONVERSATION_409_IDEMPOTENCY") {
-          // Keep the uploaded file, but replace a conflicting send key.
-          requestKey.current = { ...attempt, id: crypto.randomUUID() };
+        const friendly = staffMediaError(error, composerCapabilities(detailRef.current));
+        if (friendly) error.staffMessage = friendly;
+        if (error?.code === "CONVERSATION_409_IDEMPOTENCY" && requestKey.current) {
+          requestKey.current.id = crypto.randomUUID();
+          requestKey.current.payload = null;
         }
         throw error;
       }
-
       if (!mountedRef.current || blockedRef.current) return;
-      if (!result?.message?.id)
-        throw new Error(
-          "Message confirmation was not returned. Retry using the same draft.",
-        );
-
-      const merged = mergeMessages(messagesRef.current, [result.message]);
-      messagesRef.current = merged;
-      stickToBottom.current = true;
-      setMessages(merged);
       requestKey.current = null;
       setDraft("");
       setSelectedFile(null);
+      setUploadedFile(null);
+      setUploadProgress(null);
       showNotice("Message accepted.", "success");
-      onRefreshList();
     });
   }
 
@@ -2604,16 +2575,22 @@ function ConversationPanel({
         <div className="dp-chat-file-preview">
           <ChatSelectedFile
             file={selectedFile}
+                      uploaded={uploadedFile}
+                      progress={uploadProgress}
             disabled={Boolean(busy)}
             busy={busy === "send"}
             onRemove={() => {
               setSelectedFile(null);
+              setUploadedFile(null);
+              setUploadProgress(null);
+              requestKey.current = null;
               setSendError("");
             }}
           />
         </div>
       )}
 
+      {!accessBlocked && <VoiceRecorder gates={gates} disabled={Boolean(busy) || Boolean(selectedFile)} onFile={chooseFile} />}
       {!accessBlocked && (
         <form
           className={`dp-chat-compose ${
@@ -2625,20 +2602,15 @@ function ConversationPanel({
             type="file"
             ref={fileInputRef}
             hidden
-            disabled={!gates.attachments || Boolean(busy)}
+            disabled={!canAttach || Boolean(busy)}
+            accept={acceptFiles(gates)}
             onChange={(event) => {
               const next = event.target.files?.[0];
               event.target.value = "";
-              if (!next || !latestCanSend(fileKind(next))) return;
-              if (!next.size) {
-                setSendError("Choose a non-empty file.");
-                return;
-              }
-              setSelectedFile(next);
-              setSendError("");
+              chooseFile(next);
             }}
           />
-          {gates.attachments && (
+          {canAttach && (
             <button
               type="button"
               className="dp-chat-attach-button"
@@ -2654,17 +2626,14 @@ function ConversationPanel({
             type="text"
             placeholder={
               selectedFile && canEditDraft
-                ? "Add a caption (optional)…"
+                ? (rules.caption ? "Add a caption (optional)…" : "Send text separately…")
                 : composerPlaceholder
             }
             aria-label="Reply message"
-            maxLength={4096}
             value={draft}
-            disabled={!canEditDraft || Boolean(busy)}
+            disabled={(!canEditDraft && !draft) || Boolean(busy)}
             onChange={(event) => {
-              if (
-                !latestCanSend(selectedFile ? fileKind(selectedFile) : "text")
-              ) {
+              if (!canEditDraft && event.target.value) {
                 return;
               }
 
@@ -2686,7 +2655,7 @@ function ConversationPanel({
             className="dp-chat-send-button"
             aria-label="Send reply"
             disabled={
-              !canEditDraft || Boolean(busy) || (!draft.trim() && !selectedFile)
+              !canSubmit || Boolean(busy)
             }
           >
             {busy === "send" ? (
@@ -2699,6 +2668,8 @@ function ConversationPanel({
           </button>
         </form>
       )}
+      {!accessBlocked && canEditDraft && rules.max != null && <div className={"bb-staff-count" + (draftError ? " is-over" : "")}>{textSize(draft, rules.unit)} / {rules.max} {rules.unit}</div>}
+      {!accessBlocked && draftError && <div className="bb-staff-count is-over" role="alert">{draftError}</div>}
 
       {/* CONFIRMATION POPUP */}
 
