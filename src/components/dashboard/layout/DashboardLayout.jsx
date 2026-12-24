@@ -18,6 +18,7 @@ import { FreePlanProvider } from "../common/FreePlanContext";
 
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import { WorkspaceGate } from "../../../context/WorkspaceContext";
 import GlobalAlerts from "./GlobalAlerts";
 import MobileBottomNav from "./MobileBottomNav";
 import MobileMoreMenu from "./MobileMoreMenu";
@@ -63,6 +64,10 @@ function DashboardWelcome() {
 }
 
 export default function DashboardLayout() {
+  return <WorkspaceGate><ActiveDashboardLayout /></WorkspaceGate>;
+}
+
+function ActiveDashboardLayout() {
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   const location = useLocation();

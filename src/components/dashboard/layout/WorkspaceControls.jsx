@@ -1,0 +1,81 @@
+import { useState, useRef } from 'react';
+import { Building2, Plus, Settings2 } from 'lucide-react';
+import { useWorkspace } from '../../../context/WorkspaceContext';
+import { workspacesApi } from '../../../services/dashboard/workspaces.api';
+import { Modal } from '../common/DashboardUI';
+import './WorkspaceControls.css';
+
+export default function WorkspaceControls() {
+  const state = useWorkspace();
+  const [mode, setMode] = useState('');
+  const [name, setName] = useState('');
+  const [country, setCountry] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const key = useRef('');
+  if (!state) return null;
+  const { directory, selected, loading, switchTo, reload, notice } = state;
+  const create = directory?.can_create === true;
+  const edit = selected?.can_access === true && ['owner','admin'].includes(selected.role) && (!Array.isArray(selected.permissions) || selected.permissions.includes('workspace:update'));
+  const open = kind => {
+    setMode(kind); setError('');
+    setName(kind === 'edit' ? selected.name || '' : '');
+    setCountry(kind === 'edit' ? selected.country || '' : '');
+    key.current = crypto.randomUUID();
+  };
+  const change = setter => event => {
+    setter(event.target.value); key.current = crypto.randomUUID();
+  };
+  async function save(event) {
+    event?.preventDefault();
+    if (lock.current || name.trim().length < 2 || name.trim().length > 120 || (country && !/^[A-Za-z]{2}$/.test(country.trim()))) return;
+    lock.current = true; setBusy(true); setError('');
+    try {
+      if (mode === 'create') {
+        const body = { name: name.trim(), ...(country.trim() ? { country: country.trim().toUpperCase() } : {}) };
+        const data = await workspacesApi.create(body, key.current);
+        // The next document always reloads the authoritative list.
+        if (!data?.workspace?.id) throw new Error('Workspace creation was not confirmed.');
+        switchTo(data.workspace.id);
+      } else {
+        const body = {};
+        if (name.trim() !== selected.name) body.name = name.trim();
+        if (country.trim().toUpperCase() !== (selected.country || '')) {
+          if (!country.trim()) throw new Error('Enter a two-letter country code.');
+          body.country = country.trim().toUpperCase();
+        }
+        if (Object.keys(body).length) await workspacesApi.update(body);
+        setMode(''); await reload();
+      }
+    } catch (failure) {
+      setError(failure.message || 'Operation failed.');
+      if (['WORKSPACE_LIMIT_REACHED','WORKSPACE_503_CREATE_DISABLED','WORKSPACE_403_CREATE'].includes(failure.code)) {
+        setMode(''); await reload(failure.message);
+      }
+    } finally { lock.current = false; setBusy(false); }
+  }
+  return <div className="bb-workspace-controls">
+    <div className="bb-workspace-picker">
+      <Building2 size={17} aria-hidden="true"/>
+      <select aria-label="Select workspace" value={selected?.id || ''} disabled={loading || busy || !directory?.items?.length}
+        onChange={event => { if (event.target.value) { try { switchTo(event.target.value); } catch (failure) { setError(failure.message); } } }}>
+        <option value="" disabled>Select workspace</option>
+        {directory?.items?.map(item => <option key={item.id} value={item.id}>{item.name}{item.status !== 'active' ? ' · ' + item.status : ''}</option>)}
+      </select>
+    </div>
+    {edit && <button className="bb-workspace-icon" type="button" aria-label="Edit workspace" title="Edit workspace" onClick={() => open('edit')}><Settings2 size={16}/></button>}
+    {create && <button className="bb-workspace-icon" type="button" aria-label="Create workspace" title="Create workspace" onClick={() => open('create')}><Plus size={17}/></button>}
+    {directory && <small className="bb-workspace-quota" title="Owned workspaces">{directory.owned_count}/{directory.owned_limit} owned</small>}
+    {!mode && notice && <span role="status" className="bb-workspace-error">{notice}</span>}
+    {!mode && error && <span role="alert" className="bb-workspace-error">{error}</span>}
+    {mode && <Modal title={mode === 'create' ? 'Create workspace' : 'Edit workspace'} description={mode === 'create' ? 'Your new workspace starts with separate data and channels.' : 'Update this workspace only.'}
+      error={error} onClose={() => { if (!busy) setMode(''); }}
+      footer={<><button className="dp-secondary-button" disabled={busy} onClick={() => setMode('')}>Cancel</button><button className="dp-primary-button" disabled={busy || name.trim().length < 2 || name.trim().length > 120 || Boolean(country && !/^[A-Za-z]{2}$/.test(country.trim()))} onClick={save}>{busy ? 'Saving…' : mode === 'create' ? 'Create workspace' : 'Save changes'}</button></>}>
+      <form className="bb-workspace-form" onSubmit={save}>
+        <label>Workspace name<input required minLength={2} maxLength={120} disabled={busy} value={name} onChange={change(setName)}/></label>
+        <label>Country code<input maxLength={2} disabled={busy} placeholder="US" value={country} onChange={change(setCountry)}/></label>
+      </form>
+    </Modal>}
+  </div>;
+}

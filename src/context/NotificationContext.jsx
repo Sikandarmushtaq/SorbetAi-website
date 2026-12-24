@@ -10,7 +10,7 @@ import {
 
 import { useAuth } from "./AuthContext";
 
-import { getCurrentWorkspace } from "../services/apiClient";
+
 
 import { notificationsApi } from "../services/dashboard/notifications.api";
 
@@ -49,6 +49,8 @@ export function NotificationProvider({ children }) {
   const toast = useDashboardToast();
 
   const userId = user?.id;
+  const workspaceId = user?.current_workspace_id;
+  const selectedRole = user?.workspace_role;
 
   const [owner, setOwner] = useState(false);
   // AI Usage requires the explicit workspace membership role, not the platform role.
@@ -94,8 +96,6 @@ export function NotificationProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
-
     setOwner(false);
     setUsageRole(null);
     setUsageRoleError("");
@@ -107,44 +107,13 @@ export function NotificationProvider({ children }) {
       return undefined;
     }
 
-    getCurrentWorkspace()
-      .then((data) => {
-        if (!active) return;
-
-        const role = String(
-          data?.my_role ||
-            data?.workspace?.my_role ||
-            data?.role ||
-            data?.workspace?.role ||
-            "",
-        ).toLowerCase();
-
-        setOwner(role === "owner");
-        const membership = data?.my_role ?? data?.workspace?.my_role;
-        setUsageRole(
-          membership == null
-            ? null
-            : { userId, role: String(membership).toLowerCase() },
-        );
-        if (membership == null)
-          setUsageRoleError("Workspace membership role was not returned.");
-      })
-      .catch((e) => {
-        if (active) {
-          setError(e.message);
-          setUsageRoleError(e.message || "Unable to verify workspace role.");
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setRoleLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [userId, roleRevision]);
+    const role = String(selectedRole || "").toLowerCase();
+    setOwner(role === "owner");
+    setUsageRole(role ? { userId, role } : null);
+    if (!role) setUsageRoleError("Workspace membership role was not returned.");
+    setRoleLoading(false);
+    return () => {};
+  }, [userId, workspaceId, selectedRole, roleRevision]);
 
   const reload = useCallback(async () => {
     if (!owner) return;
@@ -220,11 +189,11 @@ export function NotificationProvider({ children }) {
       onStatus: setStatus,
       onTyping: event => typingSubscribers.current.forEach(listener => listener(event)),
 
-      onBadge: (count) => {
+      onBadge: () => {
         if (!owner) return;
         version.current++;
 
-        setUnreadCount(count);
+        refreshCount();
 
         setRevision((old) => old + 1);
 
@@ -232,7 +201,7 @@ export function NotificationProvider({ children }) {
       },
 
       onNotification: (notification) => {
-        if (!owner) return;
+        if (!owner || notification.workspace_id !== workspaceId) return;
         version.current++;
 
         setNotifications((old) =>
@@ -258,7 +227,7 @@ export function NotificationProvider({ children }) {
         setRevision((old) => old + 1);
       },
     });
-  }, [owner, userId, reload, toast, roleLoading]);
+  }, [owner, userId, workspaceId, reload, refreshCount, toast, roleLoading]);
 
   useEffect(() => {
     if (!owner || status === "connected") {
@@ -289,8 +258,9 @@ export function NotificationProvider({ children }) {
   }, [owner, status, refreshCount]);
 
   const markRead = useCallback(
-    async (id) => {
-      await notificationsApi.markRead(id);
+    async (id, scope = "workspace") => {
+      await notificationsApi.markRead(id, scope);
+      if (scope !== "workspace") return;
 
       version.current++;
 
@@ -312,8 +282,9 @@ export function NotificationProvider({ children }) {
     [refreshCount],
   );
 
-  const markAllRead = useCallback(async () => {
-    await notificationsApi.markAllRead();
+  const markAllRead = useCallback(async (scope = "workspace") => {
+    await notificationsApi.markAllRead(scope);
+    if (scope !== "workspace") return;
 
     version.current++;
 

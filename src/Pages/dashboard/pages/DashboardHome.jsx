@@ -215,16 +215,19 @@ function DashboardHomeContent({ user }) {
   const dashboard = snapshot?.data;
   const workspace = snapshot?.workspace;
   const setup = dashboard?.setup;
-  const steps = setup?.steps || [];
-  const nextStep = setup?.next_step || null;
+  const steps = (setup?.steps || []).filter(step => step.available !== false);
+  const firstAvailableIncomplete = steps.find(step => !step.fulfilled);
+  const nextStep = firstAvailableIncomplete
+    ? (setup?.next_step?.key === firstAvailableIncomplete.key ? setup.next_step : firstAvailableIncomplete)
+    : null;
   const nextStepStatus = nextStep
     ? steps.find(step => step.key === nextStep.key)
     : null;
 
   // The 2x2 grid always contains steps 2–5, not a rotating list.
-  const otherSteps = steps.slice(1);
+  const otherSteps = steps.filter(step => step.key !== nextStep?.key);
   const progressLabel = setup
-    ? `${setup.completed_count} of ${setup.total_count} complete`
+    ? `${setup.available_completed_count ?? setup.completed_count} of ${setup.available_count ?? setup.total_count} complete`
     : '';
   const estimatedMinutes = steps.reduce((total, step) => total + step.estimated_minutes, 0);
 
@@ -340,12 +343,12 @@ function DashboardHomeContent({ user }) {
 
           {!isCollapsed && (
             <div className="dp-onboarding-content">
-              {setup.all_complete ? (
+              {!nextStep ? (
                 <div className="dp-setup-finished">
                   <CheckCircle2 size={22} />
                   <div>
                     <strong>You're all set!</strong>
-                    <p>All five setup steps are complete or marked complete.</p>
+                    <p>All available setup steps are complete or marked complete.</p>
                   </div>
                 </div>
               ) : nextStep && (

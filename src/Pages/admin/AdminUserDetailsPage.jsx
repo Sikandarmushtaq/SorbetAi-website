@@ -1,3 +1,4 @@
+import AdminWorkspacePanel from "../../components/admin/AdminWorkspacePanel";
 import AdminManageStatusButton from '../../components/admin/AdminManageStatusButton';
 import AdminDirectDeleteButton from '../../components/admin/AdminDirectDeleteButton';
 import { useState } from "react";
@@ -36,6 +37,7 @@ import {
 
 const tabs = [
   "Overview",
+  "Workspaces",
   "Billing",
   "AI usage",
   "Channels",
@@ -132,10 +134,6 @@ export default function AdminUserDetailsPage() {
       details?.payment_history ||
       [],
     "invoices",
-  );
-  const businesses = normalizeRows(
-    user?.workspaces || user?.businesses || [],
-    "workspaces",
   );
   const channelRows = Array.isArray(tabData)
     ? tabData
@@ -239,6 +237,7 @@ export default function AdminUserDetailsPage() {
             ))}
           </div>
 
+          {tab === "Workspaces" && <AdminWorkspacePanel key={userId} userId={userId} />}
           {tab === "Overview" && (
             <div className="bb-admin-detail-columns">
               <div>
@@ -267,38 +266,8 @@ export default function AdminUserDetailsPage() {
                     ]}
                   />
                 </Section>
-                <Section
-                  title="Associated businesses"
-                  caption="Workspace information provided by the platform backend"
-                >
-                  <NestedRows
-                    rows={businesses}
-                    emptyText="No associated businesses were returned."
-                    labels={[
-                      {
-                        title: "Business",
-                        render: (r) =>
-                          r.id || r.workspace_id ? (
-                            <Link
-                              to={`/admin/businesses/${encodeURIComponent(r.id || r.workspace_id)}`}
-                              className="bb-admin-deep-link"
-                            >
-                              {r.name || r.business_name || "View business"}
-                            </Link>
-                          ) : (
-                            <strong>{r.name || r.business_name || "—"}</strong>
-                          ),
-                      },
-                      {
-                        title: "Role",
-                        render: (r) => valueOrDash(r.role || r.membership_role),
-                      },
-                      {
-                        title: "Status",
-                        render: (r) => <AdminStatus value={r.status} />,
-                      },
-                    ]}
-                  />
+                <Section title="Workspaces" caption="View the authoritative workspace directory and manage individual workspace status.">
+                  <button className="bb-admin-btn bb-admin-btn-light" onClick={() => setTab("Workspaces")}>View workspaces</button>
                 </Section>
               </div>
               <div>
@@ -312,7 +281,7 @@ export default function AdminUserDetailsPage() {
                           user?.plan_name,
                       ],
                       ["Subscription status", user?.subscription?.status],
-                      ["Workspaces", user.workspace_count ?? businesses.length],
+                      ["Workspaces", user.workspace_count],
                       ["Onboarded", user.is_onboarded],
                       ["Referral code", user.referral_code],
                     ]}

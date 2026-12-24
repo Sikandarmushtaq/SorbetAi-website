@@ -1,4 +1,5 @@
 import axios from "axios";
+import { bindWorkspace, workspaceFailure, resetWorkspace } from "./workspaceScope";
 
 import {
   API_BASE_URL,
@@ -168,6 +169,7 @@ export function storeSessionTokens(tokens, { rotated = false } = {}) {
     );
   }
 
+  if (!rotated) resetWorkspace();
   storage.setItem("bellbee_access_token", tokens.access_token);
 
   storage.setItem("bellbee_refresh_token", tokens.refresh_token);
@@ -184,6 +186,7 @@ export function storeSessionTokens(tokens, { rotated = false } = {}) {
 }
 
 export function clearStoredSession(reason = "") {
+  resetWorkspace();
   const storage = getStorage();
 
   if (!storage) return;
@@ -455,6 +458,7 @@ async function refreshSessionToken(rejectedAccessToken = "") {
    ========================================== */
 
 async function performRequest(path, options, tokenOverride, hasRetried) {
+  if (options.signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
   if (
     typeof path !== "string" ||
     !/^\/(?!\/)/.test(path) ||
@@ -523,6 +527,7 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
       transformResponse: [(data) => data],
     });
 
+    if (options.signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
     payload = readResponse(response);
 
     // logResponse({
@@ -610,6 +615,7 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
     !usesCustomAuthorization
   ) {
     const newAccessToken = hasRetried ? "" : await refreshSessionToken(token);
+    if (options.signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
 
     if (newAccessToken) {
       return performRequest(path, options, newAccessToken, true);
@@ -700,7 +706,15 @@ export async function apiRequest(path, options = {}) {
     );
   }
 
-  return performRequest(path, options, "", false);
+  const bound = bindWorkspace(path, options);
+  try {
+    const result = await performRequest(path, bound.options, "", false);
+    if (bound.options.signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
+    return result;
+  } catch (error) {
+    if (bound.id && !bound.options.signal?.aborted) workspaceFailure(error.code, bound.id);
+    throw error;
+  } finally { bound.release(); }
 }
 
 /* ==========================================
@@ -720,9 +734,20 @@ export async function apiRequest(path, options = {}) {
  * Progress is metadata, never partial AI content.
  */
 
-export async function apiStreamRequest(
+export async function apiStreamRequest(path, options = {}) {
+  const bound = bindWorkspace(path, options);
+  try {
+    const result = await streamRequest(path, bound.options);
+    if (bound.options.signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
+    return result;
+  } catch (error) {
+    if (bound.id && !bound.options.signal?.aborted) workspaceFailure(error.code, bound.id);
+    throw error;
+  } finally { bound.release(); }
+}
+async function streamRequest(
   path,
-  { body, onProgress, signal } = {},
+  { body, onProgress, signal, headers } = {},
 ) {
   if (!path) {
     throw new DashboardApiError(
@@ -744,6 +769,7 @@ export async function apiStreamRequest(
   const payload = JSON.stringify(body || {});
 
   const requestOnce = async (token, retried = false) => {
+    if (signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
     let offset = 0;
     let buffer = "";
     let terminal = null;
@@ -751,6 +777,7 @@ export async function apiStreamRequest(
     /* Parse individual SSE events */
 
     const processEvent = (raw) => {
+      if (signal?.aborted) return;
       let eventName = "message";
 
       const dataLines = [];
@@ -850,6 +877,7 @@ export async function apiStreamRequest(
         transformResponse: [(value) => value],
 
         headers: {
+          ...Object.fromEntries(new Headers(headers || {}).entries()),
           Accept: "text/event-stream, application/json",
 
           "Content-Type": "application/json",
@@ -886,6 +914,7 @@ export async function apiStreamRequest(
       );
     }
 
+    if (signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
     // Axios may deliver the last chunk only
     // at request completion.
 
@@ -934,6 +963,7 @@ export async function apiStreamRequest(
         }
       } else if (!retried) {
         const refreshed = await refreshSessionToken(token);
+        if (signal?.aborted) throw new DashboardApiError("Request cancelled.", "REQUEST_CANCELLED");
 
         if (refreshed) {
           return requestOnce(refreshed, true);

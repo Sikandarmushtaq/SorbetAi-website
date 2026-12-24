@@ -385,3 +385,19 @@ export function useAuth() {
 
   return context;
 }
+// The dashboard consumes the selected membership, not auth/me's first role.
+// The account identity, tokens and session actions remain owned by AuthProvider.
+export function WorkspaceAuthScope({ workspace, workspaces, children }) {
+  const auth = useAuth();
+  const user = {
+    ...auth.user,
+    workspaces,
+    selected_workspace_id: workspace.id,
+    active_workspace_id: workspace.id,
+    current_workspace_id: workspace.id,
+    current_workspace: workspace,
+    workspace_role: workspace.role,
+    role: workspace.role,
+  };
+  return <AuthContext.Provider value={{ ...auth, user }}>{children}</AuthContext.Provider>;
+}

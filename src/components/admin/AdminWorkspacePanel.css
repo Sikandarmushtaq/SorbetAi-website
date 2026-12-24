@@ -1,0 +1,48 @@
+.bb-admin-workspaces h3 {
+    font-size: 14px;
+    font-weight: 750;
+    margin: 14px 0 8px
+}
+
+.bb-ws-id {
+    display: block;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+    color: #63766c
+}
+
+.bb-ws-error {
+    color: #a63f32
+}
+
+.bb-ws-admin-detail {
+    display: grid;
+    gap: 8px;
+    color: #173e33
+}
+
+.bb-ws-admin-detail label {
+    display: grid;
+    gap: 5px;
+    font-weight: 600
+}
+
+.bb-ws-admin-detail select, .bb-ws-admin-detail textarea {
+    font: inherit;
+    border: 1px solid #d9dbd0;
+    border-radius: 8px;
+    padding: 8px;
+    background: #fffaf0;
+    color: #173e33
+}
+
+.bb-ws-history {
+    padding: 9px;
+    border: 1px solid #dcded2;
+    border-radius: 8px
+}
+
+.bb-ws-history p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere
+}

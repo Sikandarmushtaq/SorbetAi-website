@@ -51,6 +51,10 @@ function merge(previous, incoming) {
 }
 
 export default function NotificationsPage() {
+  const [scope, setScope] = useState('workspace');
+  return <NotificationList key={scope} scope={scope} setScope={setScope} />;
+}
+function NotificationList({ scope, setScope }) {
   const navigate = useNavigate();
 
   const { Notice, showNotice } = useNotice();
@@ -58,7 +62,7 @@ export default function NotificationsPage() {
   const {
     owner,
     roleLoading,
-    unreadCount,
+    unreadCount: workspaceUnreadCount,
     revision,
     status,
     markRead,
@@ -66,6 +70,8 @@ export default function NotificationsPage() {
   } = useNotifications();
 
   const [rows, setRows] = useState([]);
+  const [accountUnread, setAccountUnread] = useState(0);
+  const unreadCount = scope === "workspace" ? workspaceUnreadCount : accountUnread;
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
 
@@ -100,6 +106,7 @@ export default function NotificationsPage() {
       limit: LIMIT,
       offset: 0,
       unread_only: unreadOnly,
+      scope,
       signal: controller.signal,
     })
       .then(data => {
@@ -114,6 +121,7 @@ export default function NotificationsPage() {
         }
 
         setRows(data.notifications);
+        if (scope === "account") setAccountUnread(Number(data.unread_notifications_count) || 0);
         setTotal(data.total);
         setOffset(data.notifications.length);
       })
@@ -141,10 +149,17 @@ export default function NotificationsPage() {
     };
   }, [
     owner,
+    scope,
     unreadOnly,
     revision,
     refresh,
   ]);
+
+  useEffect(() => {
+    if (scope !== 'account' || !owner) return;
+    const timer = setInterval(() => setRefresh(n => n + 1), 30000);
+    return () => clearInterval(timer);
+  }, [scope, owner]);
 
   const loadMore = async () => {
     if (
@@ -163,6 +178,7 @@ export default function NotificationsPage() {
           limit: LIMIT,
           offset,
           unread_only: unreadOnly,
+        scope,
         });
 
       if (id !== generation.current) return;
@@ -193,7 +209,7 @@ export default function NotificationsPage() {
     setBusy(row.id);
 
     try {
-      await markRead(row.id);
+      await markRead(row.id, scope);
 
       navigate(
         resolveNotificationGoto(
@@ -213,7 +229,8 @@ export default function NotificationsPage() {
     setBusy('all');
 
     try {
-      await markAllRead();
+      await markAllRead(scope);
+      if (scope === "account") { setAccountUnread(0); setRefresh(old => old + 1); }
 
       setRows(old =>
         old.map(row => ({
@@ -288,6 +305,8 @@ export default function NotificationsPage() {
           <section className="bn-card">
             <div className="bn-toolbar">
               <div className="bn-tabs">
+                <button type="button" className={scope === 'workspace' ? 'active' : ''} onClick={() => setScope('workspace')}>Workspace</button>
+                <button type="button" className={scope === 'account' ? 'active' : ''} onClick={() => setScope('account')}>Product updates</button>
                 <button
                   className={
                     !unreadOnly ? 'active' : ''

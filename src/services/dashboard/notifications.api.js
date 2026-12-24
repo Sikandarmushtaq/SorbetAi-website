@@ -10,9 +10,10 @@ const base = () =>
 export const notificationsApi = {
   isConfigured: () => Boolean(process.env.REACT_APP_API_NOTIFICATIONS_PATH),
 
-  list: ({ limit = 20, offset = 0, unread_only = false, signal } = {}) =>
+  list: ({ limit = 20, offset = 0, unread_only = false, scope = 'workspace', signal } = {}) =>
     apiRequest(
       `${base()}?${new URLSearchParams({
+        scope,
         limit: String(limit),
         offset: String(offset),
         unread_only: String(unread_only),
@@ -24,21 +25,21 @@ export const notificationsApi = {
       },
     ),
 
-  unreadCount: () =>
-    apiRequest(`${base()}/unread-count`, {
+  unreadCount: (scope = "workspace") =>
+    apiRequest(`${base()}/unread-count?scope=${encodeURIComponent(scope)}`, {
       method: "GET",
       requireSuccess: true,
     }),
 
-  markRead: (id) =>
-    apiRequest(`${base()}/${encodeURIComponent(id)}/read`, {
+  markRead: (id, scope = "workspace") =>
+    apiRequest(`${base()}/${encodeURIComponent(id)}/read?scope=${encodeURIComponent(scope)}`, {
       method: "PATCH",
       expectedStatus: 204,
       requireSuccess: false,
     }),
 
-  markAllRead: () =>
-    apiRequest(`${base()}/read-all`, {
+  markAllRead: (scope = "workspace") =>
+    apiRequest(`${base()}/read-all?scope=${encodeURIComponent(scope)}`, {
       method: "PATCH",
       expectedStatus: 204,
       requireSuccess: false,

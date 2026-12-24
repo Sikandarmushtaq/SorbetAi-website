@@ -1,4 +1,5 @@
 import "./Header.css";
+import WorkspaceControls from "./WorkspaceControls";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -371,7 +372,7 @@ export default function Header() {
     location.pathname.replace(/\/+$/, "") === "/dashboard";
 
   return (
-    <header className={`db-header ${searchOpen ? "db-search-open" : ""}`}>
+    <header className={`db-header bb-has-workspaces ${searchOpen ? "db-search-open" : ""}`}>
       {searchOpen && (
         <button
           type="button"
@@ -734,6 +735,7 @@ export default function Header() {
           )}
         </div>
       </div>
+      <div className="bb-workspace-header-row"><WorkspaceControls /></div>
     </header>
   );
 }

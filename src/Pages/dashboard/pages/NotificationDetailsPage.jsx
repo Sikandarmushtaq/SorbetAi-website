@@ -31,7 +31,7 @@ import './NotificationSystem.css';
 
 async function findNotification(
   predicate,
-  signal
+  signal, scope = 'workspace'
 ) {
   let offset = 0;
 
@@ -40,6 +40,7 @@ async function findNotification(
       await notificationsApi.list({
         limit: 100,
         offset,
+        scope,
         signal,
       });
 
@@ -97,19 +98,15 @@ export default function NotificationDetailsPage() {
 
     async function load() {
       try {
-        if (notificationId) {
-          await markRead(notificationId);
+        const predicate = row => announcementId
+          ? row.type === 'PLATFORM_UPDATE' && row.data?.announcement_id === announcementId
+          : row.id === notificationId;
+        let scope = announcementId ? 'account' : 'workspace';
+        let found = await findNotification(predicate, controller.signal, scope);
+        if (!found && !announcementId) {
+          scope = 'account';
+          found = await findNotification(predicate, controller.signal, scope);
         }
-
-        const found =
-          await findNotification(
-            row => announcementId
-              ? row.type === 'PLATFORM_UPDATE' &&
-                row.data?.announcement_id ===
-                  announcementId
-              : row.id === notificationId,
-            controller.signal
-          );
 
         if (!active) return;
 
@@ -120,6 +117,7 @@ export default function NotificationDetailsPage() {
           return;
         }
 
+        if (!found.is_read) await markRead(found.id, scope);
         if (notificationId) {
           navigate(
             resolveNotificationGoto(
@@ -128,10 +126,6 @@ export default function NotificationDetailsPage() {
             { replace: true }
           );
           return;
-        }
-
-        if (!found.is_read) {
-          await markRead(found.id);
         }
 
         if (active) setItem(found);

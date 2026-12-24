@@ -78,20 +78,25 @@ function validateDashboard(data) {
   });
 
   const fulfilledCount = steps.filter(step => step.fulfilled).length;
-  const firstIncomplete = steps.find(step => !step.fulfilled);
+  const available = steps.filter(step => step.available !== false);
+  const availableMode = steps.some(step => typeof step.available === 'boolean') ||
+    setup.available_count !== undefined;
+  if (availableMode && (setup.available_count !== available.length ||
+      setup.available_completed_count !== available.filter(step => step.fulfilled).length)) throw invalidResponse();
+  const firstIncomplete = available.find(step => !step.fulfilled);
   const next = setup.next_step;
 
   if (
     setup.completed_count !== fulfilledCount ||
-    setup.all_complete !== (fulfilledCount === steps.length) ||
-    (firstIncomplete
+    (!availableMode && setup.all_complete !== (fulfilledCount === steps.length)) ||
+    (!availableMode && (firstIncomplete
       ? (
           next?.key !== firstIncomplete.key ||
           !isText(next.title) ||
           !isText(next.description) ||
           !isCount(next.estimated_minutes)
         )
-      : next !== null)
+      : next !== null))
   ) {
     throw invalidResponse();
   }
