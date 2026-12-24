@@ -344,3 +344,4 @@ body,
   min-height: 0;
   overflow-y: auto;
 }
+.bw-revision-deleted{color:#747973;font-style:italic;background:#e8eae5;padding:6px 8px;border-radius:7px}.bw-revision-label{display:block;font-size:10px;opacity:.75;margin-top:4px}

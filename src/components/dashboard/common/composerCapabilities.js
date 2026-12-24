@@ -12,6 +12,10 @@ export function composerCapabilities(conversation, permitted = true) {
   const mediaSupported = types.some(type => MEDIA_TYPES.includes(type));
   return {
     ready, human, types, mediaSupported,
+    editMessages: Boolean(allowed && capabilities?.can_edit_messages === true),
+    editWindowMinutes: Number.isFinite(capabilities?.edit_window_minutes) && capabilities.edit_window_minutes > 0 ? capabilities.edit_window_minutes : 0,
+    deleteForEveryone: Boolean(permitted && capabilities?.can_delete_for_everyone === true),
+    undoSeconds: Number.isFinite(capabilities?.undo_send_seconds) && capabilities.undo_send_seconds > 0 ? capabilities.undo_send_seconds : 0,
     limits: capabilities?.attachment_limits || {},
     captions: Array.isArray(capabilities?.caption_message_types) ? capabilities.caption_message_types : [],
     maxText: Number.isFinite(capabilities?.max_text_length) ? capabilities.max_text_length : null,

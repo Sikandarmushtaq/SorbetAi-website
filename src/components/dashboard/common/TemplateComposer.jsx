@@ -8,7 +8,7 @@ const approved = item => item?.status === 'APPROVED' &&
   Array.isArray(item.variables) && item.variables.length <= 20 &&
   item.variables.every(value => typeof value === 'string');
 
-export default function TemplateComposer({ endpointId, load, onSend, busy, forceOpen = false, onTypingChange, onStopTyping, retryRef }) {
+export default function TemplateComposer({ endpointId, load, onSend, busy, forceOpen = false, onTypingChange, onStopTyping, retryRef, restoredTemplate, onRestoredTemplate }) {
   const [expanded, setExpanded] = useState(false);
   const [items, setItems] = useState([]);
   const [selected, setSelected] = useState('');
@@ -40,6 +40,29 @@ export default function TemplateComposer({ endpointId, load, onSend, busy, force
     return () => { live = false; controller.abort(); };
   }, [open, endpointId, load, refresh]);
 
+  useEffect(() => {
+    if (restoredTemplate) setExpanded(true);
+  }, [restoredTemplate]);
+
+  const restoreApproved = restoredTemplate && items.find(item => item.name === restoredTemplate.template_name && item.language === restoredTemplate.template_language);
+  const restoreValues = restoredTemplate?.template_variables || [];
+  const restoreValid = Boolean(restoreApproved && restoreValues.length === restoreApproved.variables.length);
+  function restoreTemplate() {
+    if (!restoreValid || busy || loading) return;
+    if (selected && !window.confirm('Replace the current template draft with the undone template?')) return;
+    retry.current = null;
+    setSelected(keyOf(restoreApproved));
+    setValues([...restoreValues]);
+    onRestoredTemplate?.();
+  }
+  useEffect(() => {
+    if (!open || !restoredTemplate || !restoreValid || selected || busy || loading) return;
+    retry.current = null;
+    setSelected(keyOf(restoreApproved));
+    setValues([...(restoredTemplate.template_variables || [])]);
+    onRestoredTemplate?.();
+  }, [open, restoredTemplate, restoreValid, restoreApproved, selected, busy, loading, retry, onRestoredTemplate]);
+
   const template = items.find(item => keyOf(item) === selected);
   const valid = Boolean(template && values.length === template.variables.length && values.every(value => value.trim() && !/^\{\{\d+\}\}$/.test(value.trim())));
 
@@ -64,6 +87,10 @@ export default function TemplateComposer({ endpointId, load, onSend, busy, force
 
   return <section className="bb-template-composer" aria-label="Approved template composer">
     <div className="bb-template-heading"><button type="button" className="bb-template-toggle" disabled={busy || forceOpen} onClick={() => setExpanded(value => !value)} aria-expanded={open}>{open ? 'Approved templates' : 'Use approved template'}</button>{open && <button type="button" className="bb-template-toggle" disabled={busy || loading || !endpointId} onClick={() => setRefresh(value => value + 1)}>Refresh</button>}</div>
+    {restoredTemplate && open && !loading && <div className="bb-template-preview">
+      {restoreValid ? <button type="button" className="bb-template-toggle" disabled={busy} onClick={restoreTemplate}>Restore undone template</button> : <small role="status">The undone template is not currently available with the same variables. Refresh to retry.</small>}
+      <button type="button" className="bb-template-toggle" disabled={busy} onClick={() => { if (window.confirm('Discard the undone template draft?')) onRestoredTemplate?.(); }}>Discard recovered template</button>
+    </div>}
     {open && <form onSubmit={submit} className="bb-template-fields">
       {!endpointId && <small role="alert">Conversation endpoint is unavailable.</small>}
       {loading && <small role="status">Loading approved templates…</small>}

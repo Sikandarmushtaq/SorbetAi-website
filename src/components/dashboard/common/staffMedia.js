@@ -5,7 +5,7 @@ import { formatFileSize, validateStoredAttachment } from './chatMedia';
 const KINDS = ['image', 'document', 'audio', 'video'];
 const voiceFiles = new WeakSet();
 export const markVoiceFile = file => { voiceFiles.add(file); return file; };
-export const isVoiceFile = file => Boolean(file && voiceFiles.has(file));
+export const isVoiceFile = file => Boolean(file && (file.restoredAttachment?.voice || voiceFiles.has(file)));
 const aliases = { 'audio/x-m4a': 'audio/mp4', 'audio/x-wav': 'audio/wav' };
 const extensions = { 'image/jpeg': ['.jpg','.jpeg'], 'image/png': ['.png'], 'application/pdf': ['.pdf'], 'audio/mp4': ['.m4a'], 'audio/wav': ['.wav'], 'audio/mpeg': ['.mp3'], 'audio/ogg': ['.ogg','.opus'], 'audio/webm': ['.webm'], 'audio/aac': ['.aac'], 'audio/amr': ['.amr'], 'video/mp4': ['.mp4'], 'video/3gpp': ['.3gp'] };
 const mime = value => { const clean = String(value || '').toLowerCase().split(';')[0].trim(); return aliases[clean] || clean; };
@@ -17,6 +17,7 @@ export function acceptFiles(gates) {
   return [...new Set(mediaKinds(gates).flatMap(kind => gates.limits[kind].mime_types.flatMap(type => [type, ...(extensions[mime(type)] || [])])))].join(',');
 }
 export function pickKind(file, gates) {
+  if (file?.restoredAttachment) return canSendMessageType(gates, file.restoredAttachment.kind) ? file.restoredAttachment.kind : null;
   const allowed = mediaKinds(gates);
   if (isVoiceFile(file)) return allowed.includes('audio') ? 'audio' : null;
   const type = mime(file?.type);
@@ -26,6 +27,7 @@ export function pickKind(file, gates) {
   return allowed.find(kind => gates.limits[kind].mime_types.some(value => (extensions[mime(value)] || []).some(ext => name.endsWith(ext)))) || null;
 }
 export function canPickFile(file, gates) {
+  if (file?.restoredAttachment) return Boolean(pickKind(file, gates));
   return Boolean(file && (pickKind(file, gates) || ((!mime(file.type) || mime(file.type) === 'application/octet-stream') && mediaKinds(gates).length)));
 }
 export function fileProblem(file, gates) {
@@ -126,6 +128,10 @@ export async function sendStaffDraft({ attempt, latest, alive, upload, send, onU
     return sendStaffDraft({ attempt: next, latest, alive, upload, send, onUploaded, onMessage, onFileSent });
   }
 }
+export function restoredFile(attachment) {
+  const stored = validateStoredAttachment(attachment);
+  return { name: stored.file_name || 'Attachment', type: stored.mime_type || '', size: stored.size_bytes, restoredAttachment: stored };
+}
 export function newStaffAttempt(file, text) {
-  return { file, text, id: crypto.randomUUID(), textId: crypto.randomUUID(), attachment: null };
+  return { file, text, id: crypto.randomUUID(), textId: crypto.randomUUID(), attachment: file?.restoredAttachment || null };
 }

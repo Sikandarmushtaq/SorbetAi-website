@@ -39,8 +39,11 @@ import {
   mergeMessageAttachments,
   mediaRefreshQuery,
 } from "../../components/dashboard/common/chatMedia";
+import useMessageUndo, { DELETE_FOR_ME_CONFIRMATION, undoFailure } from "../../components/dashboard/common/useMessageUndo";
+import { applyChangedMessages, protectRevision, sanitizeDeleted, messageActionPermissions, revisionError, DELETED_MESSAGE_TEXT } from "../../components/dashboard/common/messageRevisions";
+import MessageActions, { RestoredDrafts } from "../../components/dashboard/common/MessageActions";
 import VoiceRecorder from "../../components/dashboard/common/VoiceRecorder";
-import { acceptFiles, canPickFile, draftRules, draftProblem, fileProblem, mediaKinds, newStaffAttempt, sendStaffDraft, staffMediaError, textSize } from "../../components/dashboard/common/staffMedia";
+import { acceptFiles, canPickFile, draftRules, draftProblem, fileProblem, mediaKinds, newStaffAttempt, restoredFile, sendStaffDraft, staffMediaError, textSize } from "../../components/dashboard/common/staffMedia";
 import TemplateComposer from "../../components/dashboard/common/TemplateComposer";
 import {
   composerCapabilities,
@@ -129,14 +132,16 @@ const listTime = (value) =>
 const uid = () => crypto.randomUUID();
 const mergeMessages = (old, next) => {
   const map = new Map(old.map((item) => [item.id, item]));
-  next.forEach((item) => {
+  next.forEach((incoming) => {
+    let item = incoming;
     if (!item?.id) return;
     const previous = map.get(item.id);
-    map.set(item.id, {
+    item = protectRevision(previous, item);
+    map.set(item.id, sanitizeDeleted({
       ...previous,
       ...item,
       ...mergeMessageAttachments(previous, item),
-    });
+    }));
   });
   return [...map.values()].sort((a, b) => a.seq - b.seq);
 };
@@ -331,9 +336,12 @@ function MessageBubble({
   downloadMedia,
   refreshMediaMessage,
   onResend,
+  onUndo,
+  onDelete,
+  undoSeconds, userId, onMutate, onRevisions,
 }) {
   const outbound = item.direction === "outbound";
-  if (item.is_notice) return <div className="pib-event">{item.text}</div>;
+  if (item.is_notice) return <div className="pib-event">{item.deleted_at ? DELETED_MESSAGE_TEXT : item.text}<MessageActions seconds={0} busy={busy} message={item} gates={gates} userId={userId} canReply canManage onDelete={() => onDelete(item)} onRevisions={signal => onRevisions(item, signal)} /></div>;
   return (
     <div
       className={`pib-message-row ${outbound ? "pib-outbound" : "pib-inbound"}`}
@@ -349,17 +357,17 @@ function MessageBubble({
         <div className="pib-bubble-author">
           {item.role === "assistant" && <Bot size={14} />} {label(item.role)}
         </div>
-        {isMediaMessage(item) && (
+        {!item.deleted_at && isMediaMessage(item) && (
           <ChatMessageMedia
             message={item}
             download={downloadMedia}
             refreshMessage={refreshMediaMessage}
           />
         )}
-        {messageCaption(item) && (
+        {item.deleted_at ? <div className="bb-message-deleted">{DELETED_MESSAGE_TEXT}</div> : messageCaption(item) && (
           <div className="pib-message-text">{messageCaption(item)}</div>
         )}
-        {!isMediaMessage(item) &&
+        {!item.deleted_at && !isMediaMessage(item) &&
           !item.text &&
           item.message_type &&
           item.message_type !== "text" && (
@@ -367,6 +375,7 @@ function MessageBubble({
           )}
         <div className="pib-bubble-meta">
           <time dateTime={item.created_at}>{timeOf(item.created_at)}</time>
+          {item.edited_at && !item.deleted_at && <span className="bb-message-revision-label">edited</span>}
           {outbound && item.delivery_state && (
             <span
               className={
@@ -378,11 +387,11 @@ function MessageBubble({
               {["sent", "delivered", "read"].includes(item.delivery_state) && (
                 <Check size={12} />
               )}{" "}
-              {label(item.delivery_state)}
+              {item.delivery_state === "queued" && item.undo_until ? "Sending" : label(item.delivery_state)}
             </span>
           )}
         </div>
-        {canSendMessageType(gates, item.message_type) &&
+        {!item.deleted_at && canSendMessageType(gates, item.message_type) &&
           item.role === "agent" &&
           outbound &&
           ["failed", "unknown"].includes(item.delivery_state) && (
@@ -395,19 +404,25 @@ function MessageBubble({
               Retry message
             </button>
           )}
+        <MessageActions seconds={undoSeconds} busy={busy} message={item} gates={gates} userId={userId} canReply canManage onUndo={() => onUndo(item)} onDelete={() => onDelete(item)} onMutate={(action, text) => onMutate(item, action, text)} onRevisions={signal => onRevisions(item, signal)} />
       </article>
     </div>
   );
 }
 
-function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, onVisitorTypingPoll }) {
+function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTyping, onVisitorTypingPoll }) {
   const a = useActions();
+  const toast = useAdminToast();
   const [detail, setDetail] = useState(null);
   const [messages, setMessages] = useState([]);
   const [events, setEvents] = useState([]);
   const [more, setMore] = useState(false);
   const [text, setText] = useState("");
   const [file, setFile] = useState(null);
+  const [recoveredDrafts, setRecoveredDrafts] = useState([]);
+  const [restoredTemplate, setRestoredTemplate] = useState(null);
+  const clearRestoredTemplate = useCallback(() => setRestoredTemplate(null), []);
+  const hiddenMessages = useRef(new Set());
   const [uploadedFile, setUploadedFile] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [pollError, setPollError] = useState("");
@@ -429,6 +444,8 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
   const fileRef = useRef(null);
   const scrollPlan = useRef({ bottom: true, prepend: null });
 
+  const mergeVisible = useCallback((previous, incoming) =>
+    mergeMessages(previous, incoming).filter(message => !hiddenMessages.current.has(message.id)), []);
   const updatePage = useCallback((page, history = false, prepend = false) => {
     if (!mounted.current) return;
     if (!prepend) onVisitorTypingPoll(id, page);
@@ -443,7 +460,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
       scrollPlan.current.bottom =
         node.scrollHeight - node.clientHeight - node.scrollTop < 100;
     const previous = current.current.messages;
-    const merged = mergeMessages(previous, incoming);
+    const merged = applyChangedMessages(mergeVisible(previous, incoming), page.changed_messages, (old, next) => mergeMessages([old], [next])[0]);
     current.current.messages = merged;
     setMessages(merged);
     setEvents((old) => mergeEvents(old, page.handover_events || []));
@@ -452,7 +469,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
       page.event_cursor || 0,
     );
     if (history) setMore(page.has_more === true);
-  }, [id, onVisitorTypingPoll]);
+  }, [id, onVisitorTypingPoll, mergeVisible]);
 
   const clearRestrictedThread = useCallback(() => {
     version.current += 1;
@@ -466,6 +483,8 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
     setUploadedFile(null);
     setUploadProgress(null);
     setControlNotice("");
+    setRecoveredDrafts([]);
+    setRestoredTemplate(null);
     attempt.current = null;
     templateRetryRef.current = null;
     uploadController.current?.abort();
@@ -494,7 +513,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
         )
           return;
         const message = rows(page).find((item) => item.id === messageId);
-        if (message) updatePage({ items: [message] });
+        updatePage({ items: message ? [message] : [], changed_messages: page.changed_messages });
       } catch (failure) {
         if (
           mounted.current &&
@@ -641,6 +660,30 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
 
   const active = detail?.status === "active";
   const gates = composerCapabilities(detail);
+  const removeMessage = useCallback(messageId => {
+    hiddenMessages.current.add(messageId);
+    const next = current.current.messages.filter(item => item.id !== messageId);
+    current.current.messages = next;
+    setMessages(next);
+  }, []);
+  const updateUndoMessage = useCallback(message => {
+    if (!mounted.current || !current.current.detail) return;
+    const next = mergeVisible(current.current.messages, [message]);
+    current.current.messages = next;
+    setMessages(next);
+  }, [mergeVisible]);
+  const checkUndoMessage = useCallback(async (after_seq, signal) => {
+    if (!mounted.current || !current.current.detail) throw new Error("Conversation unavailable");
+    const revision = version.current;
+    const page = await chats.messages(id, { after_seq, limit: 1 }, signal);
+    if (signal?.aborted || !mounted.current || !current.current.detail || revision !== version.current) throw new Error("Stale history request");
+    const next = applyChangedMessages(current.current.messages, page.changed_messages, (old, item) => mergeMessages([old], [item])[0]);
+    if (next !== current.current.messages) { current.current.messages = next; setMessages(next); }
+    return page;
+  }, [id]);
+  const undoState = useMessageUndo({ messages, seconds: gates.undoSeconds, active: gates.human,
+    userId, canReply: gates.human, busy: a.busy, fetchMessage: checkUndoMessage,
+    onRemove: removeMessage, onUpdate: updateUndoMessage });
   const human = gates.human;
   const canAccept = gates.accept;
   const canTakeover = gates.takeover;
@@ -824,6 +867,117 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
     changeTyping(value);
   };
 
+  function restoreUndoDraft(item, explicit = false) {
+    if (!item) return false;
+    if (item.message_type === "template") {
+      if (restoredTemplate && !explicit) return false;
+      if (restoredTemplate && !window.confirm("Replace the previously recovered template?")) return false;
+      setRestoredTemplate(item);
+      templateRetryRef.current = null;
+      return true;
+    }
+    if (item.attachment) {
+      if ((file || text.trim()) && !explicit) return false;
+      if ((file || text.trim()) && !window.confirm("Replace the current draft with the recovered attachment?")) return false;
+      const recovered = restoredFile(item.attachment);
+      setFile(recovered);
+      setUploadedFile(item.attachment);
+      setUploadProgress(null);
+      setText(item.caption || "");
+      attempt.current = null;
+      return true;
+    }
+    if (item.message_type !== "text") return false;
+    if (file && !explicit) return false;
+    if (file && !window.confirm("Replace the current attachment with the recovered text?")) return false;
+    if (file) {
+      setFile(null);
+      setUploadedFile(null);
+      setUploadProgress(null);
+    }
+    setText(previous => [item.text || "", previous].filter(Boolean).join("\n"));
+    attempt.current = null;
+    return true;
+  }
+  function keepUndoDraft(item) {
+    if (!item?.message_id) return;
+    try {
+      if (restoreUndoDraft(item)) return;
+    } catch {
+      // Preserve the server's recovery payload if the composer cannot accept it yet.
+    }
+    setRecoveredDrafts(previous => [...previous.filter(draft => draft.message_id !== item.message_id), item]);
+  }
+  function restoreRecovered(item) {
+    try {
+      if (restoreUndoDraft(item, true)) setRecoveredDrafts(previous => previous.filter(draft => draft.message_id !== item.message_id));
+    } catch (error) {
+      setPollError(error.message);
+    }
+  }
+  function undoMessage(message) {
+    if (!undoState.canUndoNow(message) || operation.current) return;
+    return change(async () => {
+      try {
+        const result = await chats.undo(id, message.id);
+        if (!mounted.current) return;
+        undoState.finish(message.id);
+        removeMessage(message.id);
+        keepUndoDraft(result);
+      } catch (error) {
+        const outcome = undoFailure(error);
+        if (outcome === 'gone') { undoState.finish(message.id); removeMessage(message.id); return; }
+        if (outcome === 'expired' || outcome === 'forbidden') {
+          undoState.hide(message.id);
+          toast.error(outcome === 'expired' ? 'Already sent.' : 'Only the sender can undo this message.');
+          return;
+        }
+        throw error;
+      }
+    });
+  }
+  function deleteForMe(message) {
+    if (operation.current) return;
+    confirm(DELETE_FOR_ME_CONFIRMATION, async () => {
+      try { await chats.deleteMessageForMe(id, message.id); }
+      catch (error) { if (Number(error?.status) !== 404) throw error; }
+      if (!mounted.current) return;
+      undoState.finish(message.id);
+      removeMessage(message.id);
+    }, "Message deleted for you.");
+  }
+  function loadMessageRevisions(message, signal) {
+    const latest = current.current.messages.find(item => item.id === message.id);
+    if (!mounted.current || !current.current.detail || !messageActionPermissions(latest, composerCapabilities(current.current.detail), userId, true, true).revisions)
+      return Promise.reject(new Error("Message revision history is unavailable."));
+    return chats.messageRevisions(id, message.id, signal);
+  }
+  async function mutateMessage(message, actionName, text) {
+    let failure;
+    let saved = false;
+    if (operation.current) return false;
+    await change(async () => {
+      try {
+        const latest = current.current.messages.find(item => item.id === message.id);
+        const currentGates = composerCapabilities(current.current.detail);
+        if (!messageActionPermissions(latest, currentGates, userId, true, true)[actionName])
+          throw new Error("This message action is no longer available.");
+        const result = actionName === "edit"
+          ? await chats.editMessage(id, message.id, text)
+          : await chats.deleteMessageForEveryone(id, message.id);
+        if (!mounted.current) return;
+        if (result?.id !== message.id) throw new Error("The server did not confirm the message update.");
+        updateUndoMessage(result);
+        if (result.deleted_at) undoState.finish(message.id);
+        saved = true;
+      } catch (error) {
+        if (Number(error?.status) === 401) throw error;
+        failure = error;
+      }
+    });
+    if (failure) throw new Error(revisionError(failure));
+    return saved;
+  }
   function chooseFile(next) {
     if (!next) return;
     const problem = fileProblem(next, composerCapabilities(current.current.detail));
@@ -860,7 +1014,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
           },
           send: payload => chats.send(id, payload),
           onUploaded: setUploadedFile,
-          onMessage: message => { updatePage({ items: [message] }); scrollPlan.current.bottom = true; },
+          onMessage: message => { undoState.register(message, composerCapabilities(current.current.detail).undoSeconds); updatePage({ items: [message] }); scrollPlan.current.bottom = true; },
           onFileSent: next => { attempt.current = next; setFile(null); setUploadedFile(null); setUploadProgress(null); },
         });
       } catch (error) {
@@ -904,6 +1058,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
         throw new Error(
           "Message confirmation was not returned. Retry the same template.",
         );
+      undoState.register(result.message, composerCapabilities(current.current.detail).undoSeconds);
       updatePage({ items: [result.message] });
       scrollPlan.current.bottom = true;
     }, "Template accepted for delivery.");
@@ -911,7 +1066,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
 
   const retryMessage = (messageId) => {
     const original = current.current.messages.find(item => item.id === messageId);
-    if (original?.role !== "agent" || !["failed", "unknown"].includes(original.delivery_state)) return;
+    if (original?.deleted_at || original?.role !== "agent" || !["failed", "unknown"].includes(original.delivery_state)) return;
     if (original.delivery_state === "unknown" && !window.confirm("This message may already have arrived. Resending could deliver it twice. Continue?")) return;
     const messageType = () =>
       current.current.messages.find((item) => item.id === messageId)
@@ -933,6 +1088,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
       if (!mounted.current) return;
       if (!result?.message?.id)
         throw new Error("Retry confirmation was not returned.");
+      undoState.register(result.message, composerCapabilities(current.current.detail).undoSeconds);
       updatePage({ items: [result.message] });
       resend.current.delete(messageId);
     }, "Retry accepted.");
@@ -1211,6 +1367,12 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                   downloadMedia={downloadMedia}
                   refreshMediaMessage={refreshMediaMessage}
                   onResend={retryMessage}
+                  undoSeconds={undoState.countdown(item)}
+                  onUndo={undoMessage}
+                  onDelete={deleteForMe}
+                  userId={userId}
+                  onMutate={mutateMessage}
+                  onRevisions={loadMessageRevisions}
                 />
               </div>
             ))}
@@ -1249,6 +1411,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                   {composerNotice(gates)}
                 </div>
               )}
+              <RestoredDrafts items={recoveredDrafts} busy={a.busy} onRestore={restoreRecovered} onDiscard={messageId => setRecoveredDrafts(previous => previous.filter(item => item.message_id !== messageId))} />
               {gates.templates && (
                 <TemplateComposer
                   key={detail.endpoint_id}
@@ -1258,6 +1421,8 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, on
                   busy={a.busy}
                   forceOpen={!gates.text}
                   retryRef={templateRetryRef}
+          restoredTemplate={restoredTemplate}
+          onRestoredTemplate={clearRestoredTemplate}
                   onTypingChange={changeTyping}
                   onStopTyping={stopTyping}
                 />
@@ -1706,8 +1871,9 @@ export function AdminPlatformInboxPage() {
         </aside>
         {selected ? (
           <Thread
-            key={selected}
+            key={JSON.stringify([user?.id, selected])}
             id={selected}
+            userId={user?.id}
             assignees={assignees}
             visitorTyping={typing.entries[selected] === true}
             onVisitorTypingPoll={typing.fromPoll}

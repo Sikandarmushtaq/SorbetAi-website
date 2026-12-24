@@ -8,6 +8,7 @@ import ChatbotForm from "./ChatbotForm";
 import ChatWindow from "./ChatWindow";
 import { officialChatbotApi as api } from "../service/platformChatbotService";
 import { contrastColor, validHex } from "../../utils/widgetPrechat";
+import { mergeVisitorMessages } from "../dashboard/common/messageRevisions";
 import "./Chatbot.css";
 gsap.registerPlugin(useGSAP);
 const storageKey = (key) => `bellbee:official-chatbot:${key}`;
@@ -26,10 +27,8 @@ function persist(key, value) {
     /* storage unavailable */
   }
 }
-function merge(old, next) {
-  return [...new Map([...old, ...next].map((m) => [m.id, m])).values()].sort(
-    (a, b) => a.seq - b.seq,
-  );
+function merge(old, next, changed) {
+  return mergeVisitorMessages(old, next, changed);
 }
 const friendly = (e) =>
   e?.code === "WEBCHAT_403_CHALLENGE"
@@ -244,7 +243,7 @@ export default function Chatbot() {
     const s = current.current;
     if (!Array.isArray(data?.items))
       throw new Error("Invalid message history.");
-    setMessages((old) => merge(old, data.items));
+    setMessages((old) => merge(old, data.items, data.changed_messages));
     s.after = Math.max(
       s.after,
       Number(data.next_after_seq) || 0,
@@ -473,8 +472,10 @@ export default function Chatbot() {
           : "assistant",
     text: m.text,
     createdAt: m.created_at,
-    images: m.images || [],
-    blocks: m.blocks || [],
+    editedAt: m.edited_at,
+    deletedAt: m.deleted_at,
+    images: m.deleted_at ? [] : m.images || [],
+    blocks: m.deleted_at ? [] : m.blocks || [],
     pending: m.pending === true,
   }));
   return (

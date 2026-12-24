@@ -268,7 +268,7 @@ export function ChatMessageMedia({ message, download, refreshMessage }) {
 export function ChatSelectedFile({ file, disabled, busy, onRemove, uploaded, progress }) {
   const [preview, setPreview] = useState('');
   useEffect(() => {
-    if (!file || !String(file.type).startsWith('audio/') || !URL.createObjectURL) { setPreview(''); return undefined; }
+    if (!file || file.restoredAttachment || !String(file.type).startsWith('audio/') || !URL.createObjectURL) { setPreview(''); return undefined; }
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
@@ -280,7 +280,7 @@ export function ChatSelectedFile({ file, disabled, busy, onRemove, uploaded, pro
     <span className="bb-chat-file-icon"><Icon size={19} aria-hidden="true" /></span>
     <span className="bb-chat-file-copy">
       <strong>{uploaded?.file_name || file.name || 'Attachment'}</strong>
-      <small>{[isVoiceFile(file) ? 'Voice note' : '', formatFileSize(uploaded?.size_bytes ?? file.size), uploaded?.mime_type, Number.isFinite(uploaded?.duration_seconds) ? Math.round(uploaded.duration_seconds) + 's' : '', busy ? (progress == null ? 'Preparing / sending…' : progress >= 100 ? 'Processing file…' : 'Uploading ' + progress + '%') : ''].filter(Boolean).join(' · ')}</small>
+      <small>{[isVoiceFile(file) ? 'Voice note' : '', file.restoredAttachment ? 'Restored · ready to send' : '', formatFileSize(uploaded?.size_bytes ?? file.size), uploaded?.mime_type, Number.isFinite(uploaded?.duration_seconds) ? Math.round(uploaded.duration_seconds) + 's' : '', busy ? (progress == null ? 'Preparing / sending…' : progress >= 100 ? 'Processing file…' : 'Uploading ' + progress + '%') : ''].filter(Boolean).join(' · ')}</small>
       {preview && <div className="bb-staff-audio-preview"><audio src={preview} controls preload="metadata" aria-label="Preview recording or audio file" /><a href={preview} download={file.name}>Download preview</a></div>}
     </span>
     <button type="button" className="bb-chat-file-remove" aria-label="Remove attachment" title="Remove attachment" disabled={disabled} onClick={onRemove}><X size={17} /></button>

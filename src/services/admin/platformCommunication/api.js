@@ -109,6 +109,11 @@ export const platformConversations = {
       signal,
     }),
   send: (value, body) => call(conversation(value) + "/messages", "POST", body),
+  undo: (value, message) => call(conversation(value) + "/messages/" + id(message) + "/undo", "POST"),
+  editMessage: (value, message, text) => call(conversation(value) + "/messages/" + id(message), "PATCH", { text }),
+  deleteMessageForEveryone: (value, message) => call(conversation(value) + "/messages/" + id(message), "DELETE", undefined, { scope: "everyone" }),
+  messageRevisions: (value, message, signal) => call(conversation(value) + "/messages/" + id(message) + "/revisions", "GET", undefined, undefined, { signal }),
+  deleteMessageForMe: (value, message) => call(conversation(value) + "/messages/" + id(message), "DELETE", undefined, { scope: "me" }),
   upload: (value, file, kind, signal, { voice = false, onUploadProgress } = {}) => {
     const body = new FormData();
     body.append("file", file);

@@ -40,6 +40,7 @@ import CommerceMessageBlocks
 
 import WidgetTurnstile from './WidgetTurnstile';
 
+import { mergeVisitorMessages, DELETED_MESSAGE_TEXT } from '../../components/dashboard/common/messageRevisions';
 import './WebChatWidget.css';
 import './WidgetPrechat.css';
 import './WidgetReadiness.css';
@@ -194,24 +195,8 @@ function WidgetIcon({
    MESSAGE DEDUPLICATION
    ========================================== */
 
-function mergeMessages(old, incoming) {
-  const rows = new Map();
-
-  [...old, ...incoming]
-    .forEach(message => {
-      if (message?.id) {
-        rows.set(
-          message.id,
-          message
-        );
-      }
-    });
-
-  return [...rows.values()].sort(
-    (a, b) =>
-      Number(a.seq) -
-      Number(b.seq)
-  );
+function mergeMessages(old, incoming, changed) {
+  return mergeVisitorMessages(old, incoming, changed);
 }
 
 /* ==========================================
@@ -1339,7 +1324,8 @@ export default function WebChatWidget() {
         setMessages(previous =>
           mergeMessages(
             previous,
-            items
+            items,
+            data.changed_messages
           )
         );
 
@@ -2620,7 +2606,7 @@ export default function WebChatWidget() {
                     message.role === 'visitor';
 
                   const blocks =
-                    Array.isArray(message.blocks)
+                    !message.deleted_at && Array.isArray(message.blocks)
 
                       ? message.blocks
 
@@ -2672,11 +2658,10 @@ export default function WebChatWidget() {
                           </small>
                         )}
 
-                        {message.text && (
-                          <div>
-                            {message.text}
-                          </div>
+                        {message.deleted_at ? <div className="bw-revision-deleted">{DELETED_MESSAGE_TEXT}</div> : message.text && (
+                          <div>{message.text}</div>
                         )}
+                        {message.edited_at && !message.deleted_at && <small className="bw-revision-label">{message.created_at && <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</time>} · edited</small>}
 
                         {!visitor && blocks.length > 0 && (
 
@@ -2706,7 +2691,7 @@ export default function WebChatWidget() {
 
                         {/* Legacy image compatibility */}
 
-                        {!hasProductBlocks &&
+                        {!message.deleted_at && !hasProductBlocks &&
                           Array.isArray(
                             message.images
                           ) &&

@@ -1577,7 +1577,14 @@ export default function OrdersPage() {
 
       setReceiptConfirm(false);
 
-      if (response?.replayed === true) {
+      if (response?.replayed === true && response?.message?.deleted_at) {
+        toast.update(
+          toastId,
+          'warning',
+          'Receipt was deleted',
+          'This receipt was deleted for everyone and cannot be sent again for this order.'
+        );
+      } else if (response?.replayed === true) {
         toast.update(
           toastId,
           'success',

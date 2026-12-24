@@ -1,4 +1,5 @@
 import { CheckCheck } from "lucide-react";
+import { DELETED_MESSAGE_TEXT } from "../dashboard/common/messageRevisions";
 import { API_ORIGIN } from "../../services/apiConfig";
 function safeImage(value) {
   try {
@@ -45,8 +46,9 @@ export default function ChatMessages({
                     : "Bellbee AI"}
               </span>
 
-              {message.text && <p>{message.text}</p>}
-              {(message.images || []).map((image, i) => {
+              {message.deletedAt ? <p className="chatbot-revision-deleted">{DELETED_MESSAGE_TEXT}</p> : message.text && <p>{message.text}</p>}
+              {message.editedAt && !message.deletedAt && <small className="chatbot-revision-label">{message.createdAt && <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}</time>} · edited</small>}
+              {!message.deletedAt && (message.images || []).map((image, i) => {
                 const url = safeImage(image.url);
                 return url ? (
                   <a
@@ -65,7 +67,7 @@ export default function ChatMessages({
                 ) : null;
               })}
 
-              {message.fileName && (
+              {!message.deletedAt && message.fileName && (
                 <small className="chatbot-attachment-name">
                   Attachment: {message.fileName}
                 </small>

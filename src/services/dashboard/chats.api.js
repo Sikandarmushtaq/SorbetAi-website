@@ -143,6 +143,12 @@ return {
       ...body,
     }),
 
+  undo: (id, messageId) => request("POST", id, `/messages/${encodeURIComponent(messageId)}/undo`),
+  editMessage: (id, messageId, text) => request("PATCH", id, `/messages/${encodeURIComponent(messageId)}`, { text }),
+  deleteMessageForEveryone: (id, messageId) => request("DELETE", id, `/messages/${encodeURIComponent(messageId)}`, undefined, { scope: "everyone" }),
+  messageRevisions: (id, messageId, signal) => request("GET", id, `/messages/${encodeURIComponent(messageId)}/revisions`, undefined, {}, signal),
+  deleteMessageForMe: (id, messageId) => request("DELETE", id, `/messages/${encodeURIComponent(messageId)}`, undefined, { scope: "me" }),
+
   // Upload a single attachment; FormData lets the browser set the multipart boundary.
   upload: (id, file, kind, signal, { voice = false, onUploadProgress } = {}) => {
     const body = new FormData();

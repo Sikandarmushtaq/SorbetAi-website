@@ -61,8 +61,11 @@ import {
   useNotice,
 } from "../../../components/dashboard/common/DashboardUI";
 
+import useMessageUndo, { DELETE_FOR_ME_CONFIRMATION, undoFailure } from "../../../components/dashboard/common/useMessageUndo";
+import { applyChangedMessages, protectRevision, sanitizeDeleted, messageActionPermissions, revisionError, DELETED_MESSAGE_TEXT } from "../../../components/dashboard/common/messageRevisions";
+import MessageActions, { RestoredDrafts } from "../../../components/dashboard/common/MessageActions";
 import VoiceRecorder from "../../../components/dashboard/common/VoiceRecorder";
-import { acceptFiles, canPickFile, draftRules, draftProblem, fileProblem, mediaKinds, newStaffAttempt, sendStaffDraft, staffMediaError, textSize } from "../../../components/dashboard/common/staffMedia";
+import { acceptFiles, canPickFile, draftRules, draftProblem, fileProblem, mediaKinds, newStaffAttempt, restoredFile, sendStaffDraft, staffMediaError, textSize } from "../../../components/dashboard/common/staffMedia";
 import TemplateComposer from "../../../components/dashboard/common/TemplateComposer";
 import {
   composerCapabilities,
@@ -329,10 +332,12 @@ const DELIVERY_RANK = {
 function mergeMessages(previous, incoming) {
   const map = new Map(previous.map((message) => [message.id, message]));
 
-  incoming.forEach((message) => {
+  incoming.forEach((incomingMessage) => {
+    let message = incomingMessage;
     if (!message?.id) return;
 
     const old = map.get(message.id);
+    message = protectRevision(old, message);
 
     const oldRank = DELIVERY_RANK[old?.delivery_state];
 
@@ -341,7 +346,7 @@ function mergeMessages(previous, incoming) {
     const preserveDelivery =
       oldRank !== undefined && (newRank === undefined || oldRank > newRank);
 
-    map.set(message.id, {
+    map.set(message.id, sanitizeDeleted({
       ...old,
       ...message,
 
@@ -350,7 +355,7 @@ function mergeMessages(previous, incoming) {
       delivery_state: preserveDelivery
         ? old.delivery_state
         : message.delivery_state,
-    });
+    }));
   });
 
   return [...map.values()].sort((a, b) => Number(a.seq) - Number(b.seq));
@@ -607,6 +612,7 @@ function ConversationPanel({
   conversationId,
   listRow,
   canManage,
+  canManageMessages,
   canClaim,
   userId,
   onBack,
@@ -634,6 +640,10 @@ function ConversationPanel({
 
   const [draft, setDraft] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
+  const [recoveredDrafts, setRecoveredDrafts] = useState([]);
+  const [restoredTemplate, setRestoredTemplate] = useState(null);
+  const clearRestoredTemplate = useCallback(() => setRestoredTemplate(null), []);
+  const hiddenMessages = useRef(new Set());
   const [uploadedFile, setUploadedFile] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null);
   const fileInputRef = useRef(null);
@@ -686,6 +696,8 @@ function ConversationPanel({
 
   const resendKeys = useRef(new Map());
 
+  const mergeVisible = useCallback((previous, incoming) =>
+    mergeMessages(previous, incoming).filter(message => !hiddenMessages.current.has(message.id)), []);
   const refreshRef = useRef(() => {});
 
   const blockedRef = useRef(false);
@@ -729,6 +741,30 @@ function ConversationPanel({
     selectedDetail,
     canReplyPermission && !accessBlocked && !controlRejected,
   );
+  const removeMessage = useCallback(messageId => {
+    hiddenMessages.current.add(messageId);
+    const next = messagesRef.current.filter(item => item.id !== messageId);
+    messagesRef.current = next;
+    setMessages(next);
+  }, []);
+  const updateUndoMessage = useCallback(message => {
+    if (!mountedRef.current || blockedRef.current) return;
+    const next = mergeVisible(messagesRef.current, [message]);
+    messagesRef.current = next;
+    setMessages(next);
+  }, [mergeVisible]);
+  const checkUndoMessage = useCallback(async (after_seq, signal) => {
+    if (!mountedRef.current || blockedRef.current) throw new Error("Conversation unavailable");
+    const revision = mutationVersion.current;
+    const page = await api.messages(conversationId, { after_seq, limit: 1, signal });
+    if (signal?.aborted || !mountedRef.current || blockedRef.current || revision !== mutationVersion.current) throw new Error("Stale history request");
+    const next = applyChangedMessages(messagesRef.current, page.changed_messages, (old, item) => mergeMessages([old], [item])[0]);
+    if (next !== messagesRef.current) { messagesRef.current = next; setMessages(next); }
+    return page;
+  }, [api, conversationId]);
+  const undoState = useMessageUndo({ messages, seconds: gates.undoSeconds, active: gates.human,
+    userId, canReply: canReplyPermission, busy: Boolean(busy), fetchMessage: checkUndoMessage,
+    onRemove: removeMessage, onUpdate: updateUndoMessage });
   const canReply = gates.text || gates.attachments;
   const rules = draftRules(gates, selectedFile, uploadedFile?.kind);
   const canEditDraft = rules.enabled;
@@ -918,6 +954,8 @@ function ConversationPanel({
     setSelectedFile(null);
     setUploadedFile(null);
     setUploadProgress(null);
+    setRecoveredDrafts([]);
+    setRestoredTemplate(null);
     requestKey.current = null;
     templateRetryRef.current = null;
     uploadControllerRef.current?.abort();
@@ -954,8 +992,7 @@ function ConversationPanel({
         )
           return;
         const incoming = getItems(page).find((item) => item.id === messageId);
-        if (!incoming) return;
-        const merged = mergeMessages(messagesRef.current, [incoming]);
+        const merged = applyChangedMessages(mergeVisible(messagesRef.current, incoming ? [incoming] : []), page.changed_messages, (old, next) => mergeMessages([old], [next])[0]);
         messagesRef.current = merged;
         setMessages(merged);
       } catch (error) {
@@ -965,7 +1002,7 @@ function ConversationPanel({
         }
       }
     },
-    [api, conversationId, clearRestrictedData],
+    [api, conversationId, clearRestrictedData, mergeVisible],
   );
 
   /* ========================================
@@ -1052,6 +1089,7 @@ function ConversationPanel({
         );
 
         let incoming = getItems(data);
+        let changes = Array.isArray(data.changed_messages) ? data.changed_messages : [];
 
         if (initial) {
           setOlderAvailable(data.has_more === true);
@@ -1067,7 +1105,8 @@ function ConversationPanel({
 
             if (!valid()) return;
 
-            incoming = mergeMessages(incoming, getItems(latest));
+            incoming = mergeVisible(incoming, getItems(latest));
+            changes = [...changes, ...(Array.isArray(latest.changed_messages) ? latest.changed_messages : [])];
           } catch (error) {
             if (isAccessError(error)) {
               throw error;
@@ -1077,7 +1116,7 @@ function ConversationPanel({
 
         if (!valid()) return;
 
-        const merged = mergeMessages(messagesRef.current, incoming);
+        const merged = applyChangedMessages(mergeVisible(messagesRef.current, incoming), changes, (old, next) => mergeMessages([old], [next])[0]);
 
         messagesRef.current = merged;
 
@@ -1158,7 +1197,7 @@ function ConversationPanel({
 
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [api, conversationId, applyFullDetail, clearRestrictedData, onVisitorTypingPoll]);
+  }, [api, conversationId, applyFullDetail, clearRestrictedData, onVisitorTypingPoll, mergeVisible]);
 
   /* ========================================
      THREE DOT MENU
@@ -1367,7 +1406,7 @@ function ConversationPanel({
         stickToBottom.current = false;
       }
 
-      const merged = mergeMessages(messagesRef.current, getItems(data));
+      const merged = applyChangedMessages(mergeVisible(messagesRef.current, getItems(data)), data.changed_messages, (old, next) => mergeMessages([old], [next])[0]);
 
       messagesRef.current = merged;
 
@@ -1513,6 +1552,125 @@ function ConversationPanel({
      NO AUTOMATIC HUMAN TAKEOVER
   ======================================== */
 
+  function restoreUndoDraft(item, explicit = false) {
+    if (!item) return false;
+    if (item.message_type === "template") {
+      if (restoredTemplate && !explicit) return false;
+      if (restoredTemplate && !window.confirm("Replace the previously recovered template?")) return false;
+      setRestoredTemplate(item);
+      templateRetryRef.current = null;
+      return true;
+    }
+    if (item.attachment) {
+      if ((selectedFile || draft.trim()) && !explicit) return false;
+      if ((selectedFile || draft.trim()) && !window.confirm("Replace the current draft with the recovered attachment?")) return false;
+      const recovered = restoredFile(item.attachment);
+      setSelectedFile(recovered);
+      setUploadedFile(item.attachment);
+      setUploadProgress(null);
+      setDraft(item.caption || "");
+      requestKey.current = null;
+      return true;
+    }
+    if (item.message_type !== "text") return false;
+    if (selectedFile && !explicit) return false;
+    if (selectedFile && !window.confirm("Replace the current attachment with the recovered text?")) return false;
+    if (selectedFile) {
+      setSelectedFile(null);
+      setUploadedFile(null);
+      setUploadProgress(null);
+    }
+    setDraft(previous => [item.text || "", previous].filter(Boolean).join("\n"));
+    requestKey.current = null;
+    return true;
+  }
+  function keepUndoDraft(item) {
+    if (!item?.message_id) return;
+    try {
+      if (restoreUndoDraft(item)) return;
+    } catch {
+      // Preserve the server's recovery payload if the composer cannot accept it yet.
+    }
+    setRecoveredDrafts(previous => [...previous.filter(draft => draft.message_id !== item.message_id), item]);
+  }
+  function restoreRecovered(item) {
+    try {
+      if (restoreUndoDraft(item, true)) setRecoveredDrafts(previous => previous.filter(draft => draft.message_id !== item.message_id));
+    } catch (error) {
+      setSendError(error.message);
+    }
+  }
+  function undoMessage(message) {
+    if (!undoState.canUndoNow(message) || operationLock.current) return;
+    return runOperation("undo", async () => {
+      try {
+        const result = await api.undo(conversationId, message.id);
+        if (!mountedRef.current || blockedRef.current) return;
+        undoState.finish(message.id);
+        removeMessage(message.id);
+        keepUndoDraft(result);
+        showNotice("Message undone.", "success");
+      } catch (error) {
+        const outcome = undoFailure(error);
+        if (outcome === 'gone') { undoState.finish(message.id); removeMessage(message.id); return; }
+        if (outcome === 'expired' || outcome === 'forbidden') {
+          undoState.hide(message.id);
+          showNotice(outcome === 'expired' ? "Already sent." : "Only the sender can undo this message.", "warning");
+          return;
+        }
+        throw error;
+      } finally { onRefreshList(); }
+    });
+  }
+  function deleteForMe(message) {
+    if (!message?.id) return;
+    return runOperation("delete-message", async () => {
+      try { await api.deleteMessageForMe(conversationId, message.id); }
+      catch (error) { if (Number(error?.status) !== 404) throw error; }
+      if (!mountedRef.current || blockedRef.current) return;
+      undoState.finish(message.id);
+      removeMessage(message.id);
+      showNotice("Message deleted for you.", "success");
+      onRefreshList();
+    }, { modal: true });
+  }
+  function loadMessageRevisions(message, signal) {
+    const latest = messagesRef.current.find(item => item.id === message.id);
+    if (!mountedRef.current || blockedRef.current || !messageActionPermissions(latest, composerCapabilities(detailRef.current, canReplyPermission), userId, canReplyPermission, canManageMessages).revisions)
+      return Promise.reject(new Error("Message revision history is unavailable."));
+    return api.messageRevisions(conversationId, message.id, signal);
+  }
+  async function mutateMessage(message, actionName, text) {
+    let failure;
+    let saved = false;
+    if (operationLock.current || blockedRef.current) return false;
+    await runOperation("message-revision", async () => {
+      try {
+        const latest = messagesRef.current.find(item => item.id === message.id);
+        const currentGates = composerCapabilities(detailRef.current, canReplyPermission && !controlRejectedRef.current);
+        if (!messageActionPermissions(latest, currentGates, userId, canReplyPermission, canManageMessages)[actionName])
+          throw new Error("This message action is no longer available.");
+        const result = actionName === "edit"
+          ? await api.editMessage(conversationId, message.id, text)
+          : await api.deleteMessageForEveryone(conversationId, message.id);
+        if (!mountedRef.current || blockedRef.current) return;
+        if (result?.id !== message.id) throw new Error("The server did not confirm the message update.");
+        updateUndoMessage(result);
+        if (result.deleted_at) undoState.finish(message.id);
+        saved = true;
+        onRefreshList();
+      } catch (error) {
+        if (Number(error?.status) === 401) throw error;
+        // A reassigned chat may now be outside this agent's scope. Refresh the
+        // list and let the immediate detail poll verify access before clearing
+        // the thread (a message-only 404 does not necessarily revoke the chat).
+        if ([403, 404].includes(Number(error?.status))) onRefreshList();
+        failure = error;
+      }
+    });
+    if (failure) throw new Error(revisionError(failure));
+    return saved;
+  }
   function chooseFile(next) {
     if (!next) return;
     const problem = fileProblem(next, composerCapabilities(detailRef.current, canReplyPermission));
@@ -1549,7 +1707,8 @@ function ConversationPanel({
           send: payload => api.sendMessage(conversationId, payload),
           onUploaded: setUploadedFile,
           onMessage: message => {
-            const merged = mergeMessages(messagesRef.current, [message]);
+            undoState.register(message, composerCapabilities(detailRef.current).undoSeconds);
+            const merged = mergeVisible(messagesRef.current, [message]);
             messagesRef.current = merged;
             stickToBottom.current = true;
             setMessages(merged);
@@ -1604,7 +1763,8 @@ function ConversationPanel({
         throw new Error(
           "Message confirmation was not returned. Retry the same template.",
         );
-      const merged = mergeMessages(messagesRef.current, [result.message]);
+      undoState.register(result.message, composerCapabilities(detailRef.current).undoSeconds);
+      const merged = mergeVisible(messagesRef.current, [result.message]);
       messagesRef.current = merged;
       stickToBottom.current = true;
       setMessages(merged);
@@ -1890,7 +2050,7 @@ function ConversationPanel({
   ======================================== */
 
   async function resendMessage(message) {
-    if (!latestCanSend(message?.message_type) || !message?.id) {
+    if (message?.deleted_at || !latestCanSend(message?.message_type) || !message?.id) {
       setConfirmError(HUMAN_MODE_REQUIRED);
 
       showNotice(HUMAN_MODE_REQUIRED, "warning");
@@ -1932,7 +2092,8 @@ function ConversationPanel({
         if (!mountedRef.current) return;
 
         if (result?.message?.id) {
-          const merged = mergeMessages(
+          undoState.register(result.message, composerCapabilities(detailRef.current).undoSeconds);
+          const merged = mergeVisible(
             messagesRef.current,
 
             [result.message],
@@ -2015,6 +2176,10 @@ function ConversationPanel({
         changeConversationStatus("reopen");
         break;
 
+      case "delete-message":
+        deleteForMe(confirmation.message);
+        break;
+
       case "resend":
         resendMessage(confirmation.message);
         break;
@@ -2025,6 +2190,7 @@ function ConversationPanel({
   }
 
   const confirmationContent = {
+    "delete-message": { title: "Delete for me?", description: DELETE_FOR_ME_CONFIRMATION, button: "Delete for me", warning: "This does not delete the message for anyone else." },
     delete: {
       title: "Delete conversation?",
 
@@ -2429,7 +2595,7 @@ function ConversationPanel({
                     : message.role || "Message";
 
             const canResend =
-              canSendMessageType(gates, message.message_type) &&
+              !message.deleted_at && canSendMessageType(gates, message.message_type) &&
               message.role === "agent" &&
               ["failed", "unknown"].includes(message.delivery_state) &&
               !alreadyResent.has(message.id);
@@ -2453,7 +2619,7 @@ function ConversationPanel({
                     {label}
                   </small>
 
-                  {isMediaMessage(message) && (
+                  {!message.deleted_at && isMediaMessage(message) && (
                     <ChatMessageMedia
                       message={message}
                       download={downloadMedia}
@@ -2461,7 +2627,7 @@ function ConversationPanel({
                     />
                   )}
 
-                  {messageCaption(message) ? (
+                  {message.deleted_at ? <p className="bb-message-deleted">{DELETED_MESSAGE_TEXT}</p> : messageCaption(message) ? (
                     <p>{messageCaption(message)}</p>
                   ) : !isMediaMessage(message) &&
                     message.message_type !== "text" ? (
@@ -2470,9 +2636,10 @@ function ConversationPanel({
 
                   <div className="si-message-footer">
                     <time>{dateText(message.created_at)}</time>
+                    {message.edited_at && !message.deleted_at && <span className="bb-message-revision-label">edited</span>}
 
                     {!inbound && (
-                      <DeliveryStatus state={message.delivery_state} />
+                      <DeliveryStatus state={message.delivery_state === "queued" && message.undo_until ? "sending" : message.delivery_state} />
                     )}
                   </div>
 
@@ -2487,6 +2654,7 @@ function ConversationPanel({
                       Resend
                     </button>
                   )}
+                  <MessageActions seconds={undoState.countdown(message)} busy={Boolean(busy)} message={message} gates={gates} userId={userId} canReply={canReplyPermission} canManage={canManageMessages} onUndo={() => undoMessage(message)} onDelete={() => openConfirmation("delete-message", message)} onMutate={(action, text) => mutateMessage(message, action, text)} onRevisions={signal => loadMessageRevisions(message, signal)} />
                 </article>
 
                 <HandoverMarkers events={markerGroups.get(message.id)} />
@@ -2510,6 +2678,7 @@ function ConversationPanel({
           {composeNotice}
         </div>
       )}
+      {!accessBlocked && <RestoredDrafts items={recoveredDrafts} busy={Boolean(busy)} onRestore={restoreRecovered} onDiscard={messageId => setRecoveredDrafts(previous => previous.filter(item => item.message_id !== messageId))} />}
       {gates.templates && (
         <TemplateComposer
           key={selectedDetail.endpoint_id}
@@ -2519,6 +2688,8 @@ function ConversationPanel({
           busy={Boolean(busy)}
           forceOpen={!gates.text}
           retryRef={templateRetryRef}
+          restoredTemplate={restoredTemplate}
+          onRestoredTemplate={clearRestoredTemplate}
           onTypingChange={changeTyping}
           onStopTyping={stopTyping}
         />
@@ -2842,12 +3013,13 @@ function ChatsWorkspaceGate({ user, selectedWorkspace }) {
       workspaceId={context.id}
       workspaceRole={role}
       canReplyPermission={canReplyPermission}
+      canManagePermission={Array.isArray(permissions) ? permissions.includes("conversations:manage") : ["owner", "admin"].includes(role)}
       user={user}
     />
   );
 }
 
-function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, user }) {
+function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, canManagePermission, user }) {
   const { subscribeTyping, status: socketStatus } = useNotifications();
   const typing = useConversationTyping({ workspaceId, userId: user?.id, subscribe: subscribeTyping, socketStatus });
   const [params, setParams] = useSearchParams();
@@ -3384,6 +3556,7 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, u
               visitorTyping={typing.entries[selectedId] === true}
               onVisitorTypingPoll={typing.fromPoll}
               canManage={canManage}
+              canManageMessages={canManagePermission && user?.is_superadmin !== true}
               canClaim={
                 workspaceRole === "agent" && user?.is_superadmin !== true
               }

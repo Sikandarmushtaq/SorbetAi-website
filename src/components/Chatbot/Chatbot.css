@@ -884,3 +884,5 @@
 .bellbee-chatbot .chatbot-message.user-message .chatbot-message-status {
   color: inherit;
 }
+
+.chatbot-revision-deleted{color:#747973;font-style:italic;background:#e8eae5;border-radius:7px;padding:6px 8px}.chatbot-revision-label{display:block;font-size:10px;opacity:.75;margin-top:4px}
