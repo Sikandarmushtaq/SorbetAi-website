@@ -185,3 +185,8 @@
 .pib-page .pib-outbound .bb-chat-file-card { color: var(--pib-white); }
 .pib-page .pib-compose-row input[type="file"][hidden] { display: none; }
 .pib-visitor-typing { margin: 6px 16px; color: #286b53; font-size: 12px; font-weight: 600; }
+
+.pib-channel-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.pib-channel-tabs button{display:inline-flex;gap:4px;align-items:center;background:#fffaf0;color:#10372a;border:1px solid #10372a25;border-radius:10px;padding:6px 8px;font:inherit;font-size:11px;cursor:pointer}
+.pib-channel-tabs button[aria-pressed=true]{background:#10372a;color:#fffaf0}
+.pib-channel-label{display:flex;gap:4px;align-items:center;font-size:11px;color:#52645b;margin:3px 0}

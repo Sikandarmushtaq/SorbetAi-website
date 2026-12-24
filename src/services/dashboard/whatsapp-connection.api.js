@@ -68,6 +68,9 @@ export const whatsappConnectionApi = {
     });
   },
   get: (value, signal) => call(value, "", "GET", undefined, signal),
-  retry: (value) => call(value, "/retry", "POST"),
+  retry: (value, pin) => {
+    if (pin && !/^\d{6}$/.test(pin)) throw new Error("Enter a six-digit WhatsApp PIN.");
+    return call(value, "/retry", "POST", pin ? { pin } : undefined);
+  },
   cancel: (value) => call(value, "/cancel", "POST"),
 };

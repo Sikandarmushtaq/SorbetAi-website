@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import AdminChannelOnboarding, { denialMessage } from "./AdminChannelOnboarding";
 import { useAdminToast } from "../../components/admin/AdminToastProvider";
 import { Modal } from "../../components/dashboard/common/DashboardUI";
 import {
@@ -132,6 +133,7 @@ function WidgetEditor({ record, onChanged, limitReached }) {
     record ? { ...record, settings: { ...record.settings } } : defaults(),
   );
   const [domain, setDomain] = useState("");
+  const [embed, setEmbed] = useState("");
   const [quick, setQuick] = useState(
     () => form.settings.quick_replies?.join("\n") || "",
   );
@@ -157,6 +159,8 @@ function WidgetEditor({ record, onChanged, limitReached }) {
       setFields({ quick_replies: "At most 20 quick replies." });
       return;
     }
+    if (form.settings.commerce_enabled && !record?.settings?.commerce_enabled &&
+        !window.confirm("Enable commerce? Visitors may place orders or book through AI.")) return;
     setFields({});
     await a.run(
       async () => {
@@ -170,7 +174,7 @@ function WidgetEditor({ record, onChanged, limitReached }) {
             expected_reply_time:
               form.settings.expected_reply_time?.trim() || null,
             quick_replies: q,
-            commerce_enabled: false,
+            commerce_enabled: form.settings.commerce_enabled === true,
           },
         };
         try {
@@ -192,11 +196,10 @@ function WidgetEditor({ record, onChanged, limitReached }) {
               ]),
             ),
           );
-          if (err.status === 409)
-            setFields((old) => ({
-              ...old,
-              domain: "Refresh the widget before retrying a version conflict.",
-            }));
+          if (err.status === 409 && record) {
+            // Load the authoritative settings version. Never replay an old form.
+            await onChanged(record.id).catch(() => {});
+          }
           throw err;
         }
       },
@@ -253,7 +256,7 @@ function WidgetEditor({ record, onChanged, limitReached }) {
           {record.key_rotated_at && <p className="pc-muted">Key rotated: {new Date(record.key_rotated_at).toLocaleString()}</p>}
           <p className="pc-muted">
             Send this ID to backend operations for PLATFORM_CHATBOT_WIDGET_ID.
-            No embed installation is needed.
+            The official marketing chatbot uses the configured widget ID. For other approved domains, use the embed code below.
           </p>
         </>
       )}
@@ -391,10 +394,7 @@ function WidgetEditor({ record, onChanged, limitReached }) {
                 ))}
             </div>
           </div>
-          <p className="pc-muted">
-            Commerce is disabled for the official informational chatbot. Saving
-            settings updates the existing website UI.
-          </p>
+          <label className="pc-field"><span><input type="checkbox" checked={form.settings.commerce_enabled === true} onChange={e => setting("commerce_enabled", e.target.checked)}/> Enable commerce AI tools</span><small>Off by default. Enabling allows visitors to place orders or book via AI.</small></label>
           <button className="pc-primary" type="submit">
             {isNew ? "Create widget" : "Save settings"}
           </button>
@@ -441,6 +441,17 @@ function WidgetEditor({ record, onChanged, limitReached }) {
             />
             <button disabled={a.busy}>Add domain</button>
           </form>
+          <h3>Install on another website</h3>
+          <p className="pc-muted">Add the website domain first. Paste the generated snippet before the closing body tag on that site.</p>
+          <div className="pc-inline">
+            <button disabled={a.busy} onClick={() => a.run(async () => {
+              const result = await widgets.embed(record.id);
+              if (typeof result?.snippet !== "string" || !result.snippet) throw new Error("Embed snippet was not returned.");
+              setEmbed(result.snippet);
+            })}>Get embed code</button>
+            {embed && <button disabled={a.busy} onClick={() => a.run(() => navigator.clipboard.writeText(embed), "Embed copied.")}>Copy code</button>}
+          </div>
+          {embed && <textarea aria-label="Embed snippet" readOnly value={embed}/>}
           <h3>Widget icon</h3>
           {record.icon_url && (
             <img className="pc-icon" src={record.icon_url} alt="Widget icon" />
@@ -647,19 +658,28 @@ export function AdminPlatformWidgetsPage() {
 export function AdminPlatformChannelsPage() {
   const a = useActions();
   const { run } = a;
+  const [params, setParams] = useSearchParams();
+  const returnedId = params.get("attempt_id");
+  const denial = params.get("oauth") === "denied" ? denialMessage(params.get("reason")) : "";
+  const dismissReturn = () => setParams({}, { replace: true });
   const [summary, setSummary] = useState(null),
     [data, setData] = useState(null),
     [mode, setMode] = useState("endpoints"),
     [type, setType] = useState(""),
     [status, setStatus] = useState(""),
+    [connectionFilter, setConnectionFilter] = useState(""),
     [selected, setSelected] = useState(null),
     [templates, setTemplates] = useState(null),
     [disconnectPending, setDisconnectPending] = useState(null);
+  const refreshSummary = useCallback(async () => {
+    try { const next = await channels.summary(); setSummary(next); }
+    catch (e) { setSummary(null); }
+  }, []);
   const load = useCallback(
     async (cursor, append = false) => {
       const [s, d] = await Promise.all([
         channels.summary(),
-        channels[mode]({ channel_type: type, status, cursor, limit: 25 }),
+        channels[mode]({ channel_type: type, status, cursor, limit: 25, ...(mode === "endpoints" && connectionFilter ? { connection_id: connectionFilter } : {}) }),
       ]);
       rows(d);
       setSummary(s);
@@ -667,7 +687,7 @@ export function AdminPlatformChannelsPage() {
         append ? { ...d, items: [...old.items, ...d.items] } : d,
       );
     },
-    [mode, type, status],
+    [mode, type, status, connectionFilter],
   );
   useEffect(() => {
     setSelected(null);
@@ -732,17 +752,17 @@ export function AdminPlatformChannelsPage() {
   return (
     <Frame
       title="Platform channels"
-      description="Existing platform connections and endpoint controls. New WhatsApp onboarding is not available."
+      description="Connect and manage the platform’s official communication channels."
     >
+      {denial && !returnedId && <div className="pc-error" role="alert">{denial} <button onClick={dismissReturn}>Dismiss</button></div>}
       <div className="pc-grid">
-        {summary?.channels?.map((c) => (
-          <section className="pc-card" key={c.channel_type}>
-            <h3>{label(c.channel_type)}</h3>
-            <p>
-              {c.allocated} allocated / {c.endpoint_limit} limit · {c.reserved}{" "}
-              reserved
-            </p>
-          </section>
+        {["whatsapp", "messenger", "instagram"].map(type => (
+          <AdminChannelOnboarding key={type} type={type}
+            channel={summary?.channels?.find(item => item.channel_type === type)}
+            refreshSummary={refreshSummary}
+            returnId={type === "instagram" ? returnedId : null}
+            denial={type === "instagram" && returnedId ? denial : ""}
+            onDismissReturn={dismissReturn}/>
         ))}
       </div>
       <section className="pc-card">
@@ -763,11 +783,13 @@ export function AdminPlatformChannelsPage() {
             disabled={a.busy}
             aria-label="Channel"
             value={type}
-            onChange={(e) => setType(e.target.value)}
+            onChange={(e) => { setType(e.target.value); setConnectionFilter(""); }}
           >
             <option value="">All channels</option>
             <option value="webchat">Website chat</option>
             <option value="whatsapp">WhatsApp</option>
+            <option value="messenger">Messenger</option>
+            <option value="instagram">Instagram</option>
           </select>
           <select
             disabled={a.busy}
@@ -794,6 +816,10 @@ export function AdminPlatformChannelsPage() {
               </option>
             ))}
           </select>
+          {mode === "endpoints" && <select aria-label="Connection" disabled={a.busy} value={connectionFilter} onChange={e => setConnectionFilter(e.target.value)}>
+            <option value="">All connections</option>
+            {(summary?.channels || []).flatMap(item => item.connections || []).filter(item => !type || item.channel_type === type).map(item => <option key={item.id} value={item.id}>{item.display_name || item.external_account_id || item.id}</option>)}
+          </select>}
           <button disabled={a.busy} onClick={() => a.run(() => load())}>
             Refresh
           </button>
@@ -830,6 +856,13 @@ export function AdminPlatformChannelsPage() {
             {label(selected.channel_type)} · {label(selected.status)}
           </p>
           <code>{selected.id}</code>
+          <dl className="pc-visitor-details">
+            <div><dt>Version</dt><dd>{selected.endpoint_version ?? selected.connection_version ?? "—"}</dd></div>
+            <div><dt>Status reason</dt><dd>{selected.status_reason || "—"}</dd></div>
+            {mode === "connections" && <div><dt>Webhook</dt><dd>{selected.webhook_subscribed ? "Subscribed" : "Not subscribed"}</dd></div>}
+            {mode === "endpoints" && <div><dt>Slot</dt><dd>{selected.slot_allocated ? "Allocated" : "Not allocated"}</dd></div>}
+          </dl>
+          {mode === "endpoints" && <Link to={`/admin/support-inbox?endpoint_id=${encodeURIComponent(selected.id)}`}>Open endpoint inbox</Link>}
           {mode === "endpoints" ? (
             <>
               <div className="pc-inline">
@@ -924,7 +957,7 @@ export function AdminPlatformChannelsPage() {
                   >
                     Refresh templates
                   </button>
-                  {templates && <pre>{JSON.stringify(templates, null, 2)}</pre>}
+                  {templates && <div className="pc-template-list">{templates.items?.map(item => <div className="pc-listrow" key={item.id}><div><strong>{item.name}</strong><small>{item.language} · {item.category} · {item.status}</small>{item.components?.filter(c => c.type === "BODY").map((c,i) => <p key={i}>{c.text}</p>)}</div></div>)}{!templates.items?.length && <p>No templates available.</p>}</div>}
                 </>
               )}
             </>

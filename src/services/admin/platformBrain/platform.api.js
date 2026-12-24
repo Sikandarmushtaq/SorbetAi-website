@@ -2,6 +2,7 @@ import {
   apiRequest as coreRequest,
   apiStreamRequest as coreStream,
   DashboardApiError,
+  clearStoredSession,
 } from "../../apiClient";
 // A missing deployment variable must not crash unrelated dashboard routes at import time.
 export function requiredPlatformPath(value, name) {
@@ -34,7 +35,12 @@ export async function apiRequest(path, options = {}) {
   const safe = new Headers(headers || {});
   safe.delete("X-Workspace-Id");
   safe.delete("Authorization");
-  return coreRequest(path, { ...rest, headers: safe });
+  try {
+    return await coreRequest(path, { ...rest, headers: safe });
+  } catch (error) {
+    if (error?.code === "SUPERADMIN_403") clearStoredSession("SUPERADMIN_403");
+    throw error;
+  }
 }
 export async function apiStreamRequest(path, options) {
   assertPlatform(path);

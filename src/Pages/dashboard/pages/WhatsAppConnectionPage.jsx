@@ -50,6 +50,8 @@ export default function WhatsAppConnectionPage() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [retryAttempt, setRetryAttempt] = useState(null);
+  const [retryPin, setRetryPin] = useState('');
   const [stage, setStage] = useState('');
   const [pollError, setPollError] = useState('');
   const active = useRef(false);
@@ -146,6 +148,8 @@ export default function WhatsAppConnectionPage() {
 
   const showTerminal = useCallback(result => {
     if (!active.current) return;
+    setRetryAttempt(result.status === 'failed' ? result : null);
+    setRetryPin('');
     setNotice(result.status === 'completed' ? 'WhatsApp setup completed.' : `Setup ${statusText(result.status)}${result.error_code ? ` (${result.error_code})` : ''}.`);
   }, []);
 
@@ -242,6 +246,7 @@ export default function WhatsAppConnectionPage() {
     if (!/^v\d+\.\d+$/.test(process.env.REACT_APP_META_GRAPH_API_VERSION || '')) { setError('Meta SDK version is not configured. Contact your administrator.'); return; }
     lock.current = true;
     generation.current += 1;
+    setRetryAttempt(null); setRetryPin('');
     setBusy('start'); setError(''); setNotice(''); setPollError('');
     let pending;
     try {
@@ -349,6 +354,23 @@ export default function WhatsAppConnectionPage() {
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
   }, [disconnecting, busy, stage, loading, attemptKey, refresh]);
 
+  async function retryFailed() {
+    if (!retryAttempt || !canManage || lock.current || attempts.length || (retryPin && retryPin.length !== 6)) return;
+    lock.current = true; generation.current += 1; setBusy("retry"); setError("");
+    const item = retryAttempt;
+    try {
+      const next = await whatsappConnectionApi.retry(item.id, retryPin);
+      if (!active.current) return;
+      if (next?.id !== item.id) throw new Error("Refresh setup status before retrying.");
+      setRetryAttempt(null);
+      if (terminalAttempt(next.status)) showTerminal(next);
+      else setNotice("Retry accepted. Waiting for backend provisioning.");
+    } catch (e) { if (active.current) setError(e.message); }
+    finally {
+      lock.current = false;
+      if (active.current) { setRetryPin(""); await refresh(true); setBusy(""); connectionChanged(); }
+    }
+  }
   const manualRefresh = () => {
     if (lock.current || busy || loading) return;
     setError(''); setPollError('');
@@ -363,6 +385,7 @@ export default function WhatsAppConnectionPage() {
       </header>
       {error && <div className="wac-error" role="alert">{error}</div>}
       {notice && stage !== 'popup' && <div className="wac-security-detail" role="status">{notice}</div>}
+      {retryAttempt && canManage && !attempts.length && <section className="wac-connected-panel wac-manage-panel"><h2>Retry failed WhatsApp setup</h2><p>{retryAttempt.error_code || "Setup failed."}</p><label>Two-step verification PIN (if required)<input type="password" autoComplete="off" inputMode="numeric" maxLength={6} value={retryPin} onChange={e => setRetryPin(e.target.value.replace(/\D/g, ""))}/></label><div className="wac-control-row"><button className="wac-secondary-button" disabled={Boolean(busy || loading || !recoveryOk || (retryPin && retryPin.length !== 6))} onClick={retryFailed}>Retry setup</button><button className="wac-secondary-button" disabled={Boolean(busy)} onClick={() => { setRetryAttempt(null); setRetryPin(""); }}>Dismiss</button></div></section>}
       {loading && <div className="wac-loading" role="status"><LoaderCircle size={16} className="wac-spin" /> Checking WhatsApp connection and unfinished setups…</div>}
       {(recoveryError || capacityError || pollError) && <section className="wac-connected-panel wac-manage-panel" role="alert">
         <h2>Unable to verify WhatsApp setup</h2>

@@ -49,7 +49,8 @@ import AdminRoutes from "./routes/AdminRoutes";
 
 import GuestRoute from "./components/auth/GuestRoute";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { isPlatformSuperadmin } from "./services/auth.api";
 
 import NotFoundPage from "./Pages/notfound/NotFoundPage";
 import TermsOfService from "./Pages/terms/TermsOfService";
@@ -94,12 +95,15 @@ function ScrollToHash() {
 
 function SocialOnboardingReturn() {
   const { search } = useLocation();
+  const { user, isLoading } = useAuth();
   const incoming = new URLSearchParams(search);
   const safe = new URLSearchParams();
   for (const key of ["attempt_id", "oauth", "reason"]) {
     if (incoming.has(key)) safe.set(key, incoming.get(key));
   }
-  return <Navigate to={{ pathname: "/dashboard/facebook-instagram", search: safe.toString() ? `?${safe}` : "" }} replace />;
+  const rootDenial = !incoming.get("attempt_id") && incoming.get("oauth") === "denied";
+  if (rootDenial && isLoading) return <main role="status">Checking session…</main>;
+  return <Navigate to={{ pathname: rootDenial && isPlatformSuperadmin(user) ? "/admin/channels/onboarding" : "/dashboard/facebook-instagram", search: safe.toString() ? `?${safe}` : "" }} replace />;
 }
 
 function PublicLayout({ children }) {

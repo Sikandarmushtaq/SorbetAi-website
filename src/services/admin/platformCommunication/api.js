@@ -98,6 +98,45 @@ export const platformChannels = {
       confirm: true,
     }),
 };
+// Platform onboarding is deliberately scoped to the configured admin channel base.
+export function makePlatformOnboardingApi(type) {
+  if (!["whatsapp", "messenger", "instagram"].includes(type))
+    throw new Error("Unsupported onboarding channel.");
+  const base = channels + "/" + type + "/onboarding/attempts";
+  const route = (value) => base + "/" + id(value);
+  const requireSocial = () => {
+    if (type === "whatsapp") throw new Error("Asset selection is unavailable for WhatsApp.");
+  };
+  return {
+    listActive: (cursor, signal) => call(base, "GET", undefined, { status: "active", limit: 25, cursor }, { signal }),
+    create: (target) => call(base, "POST", target ? { kind: "reauthorize", target_connection_id: id(target) } : { kind: "new" }),
+    get: (value, signal) => call(route(value), "GET", undefined, undefined, { signal }),
+    complete: (value, nonce, payload) => {
+      if (type === "instagram" || !nonce || !payload?.code) throw new Error("Invalid authorization completion.");
+      const body = { nonce, code: payload.code };
+      if (type === "whatsapp") {
+        if (payload.account_hint) body.account_hint = payload.account_hint;
+        if (payload.endpoint_hint) body.endpoint_hint = payload.endpoint_hint;
+      }
+      return call(route(value) + "/complete", "POST", body);
+    },
+    assets: (value, signal) => {
+      requireSocial();
+      return call(route(value) + "/assets", "GET", undefined, undefined, { signal });
+    },
+    select: (value, asset) => {
+      requireSocial();
+      if (!asset?.eligible || !asset.account_id || asset.account_id !== asset.endpoint_id)
+        throw new Error("Choose an eligible account.");
+      return call(route(value) + "/assets/select", "POST", { account_id: asset.account_id, endpoint_id: asset.endpoint_id });
+    },
+    retry: (value, pin) => {
+      if (pin && (type !== "whatsapp" || !/^\d{6}$/.test(pin))) throw new Error("Enter a six-digit WhatsApp PIN.");
+      return call(route(value) + "/retry", "POST", pin ? { pin } : undefined);
+    },
+    cancel: (value) => call(route(value) + "/cancel", "POST"),
+  };
+}
 export const platformConversations = {
   assignees: () => call(conversations + "/assignees"),
   list: (params, signal) =>

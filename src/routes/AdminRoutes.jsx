@@ -87,6 +87,8 @@ export default function AdminRoutes() {
           element={<AdminPlatformChannelsPage />}
         />
 
+        <Route path="channels/onboarding" element={<AdminPlatformChannelsPage />} />
+
         <Route path="website-chat" element={<AdminPlatformWidgetsPage />} />
 
         <Route path="support-inbox" element={<AdminPlatformInboxPage />} />

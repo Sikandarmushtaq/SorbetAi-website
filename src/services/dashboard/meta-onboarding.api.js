@@ -6,7 +6,7 @@ const uuid = value => {
   if (!validUuid(value)) throw new Error('Invalid resource ID.');
   return encodeURIComponent(value);
 };
-export const terminalSocialAttempt = status => ['completed', 'failed', 'cancelled', 'expired'].includes(status);
+export const terminalSocialAttempt = status => ['completed', 'failed', 'cancelled', 'expired', 'reauthorization_required'].includes(status);
 const bases = {
   messenger: [process.env.REACT_APP_API_MESSENGER_CONNECTION_PATH, 'REACT_APP_API_MESSENGER_CONNECTION_PATH'],
   instagram: [process.env.REACT_APP_API_INSTAGRAM_CONNECTION_PATH, 'REACT_APP_API_INSTAGRAM_CONNECTION_PATH'],
@@ -78,4 +78,19 @@ export function validateInstagramAuthorization(value) {
   const allowed = String(process.env.REACT_APP_META_OAUTH_ALLOWED_HOSTS || '').split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
   if (url.protocol !== 'https:' || url.username || url.password || url.port || !allowed.includes(url.hostname)) throw new Error('Invalid Meta authorization URL.');
   return value;
+}
+// Open from a real user click. An initially same-origin tab receives a copy of
+// sessionStorage (including selected workspace), then loses its opener before
+// navigating to Meta. If the browser blocks the popup, preserve scope in this tab.
+export function openInstagramAuthorization(value) {
+  const url = validateInstagramAuthorization(value);
+  const tab = window.open("about:blank", "_blank");
+  if (!tab) { window.location.assign(url); return; }
+  try {
+    tab.opener = null;
+    tab.location.replace(url);
+  } catch (error) {
+    try { tab.close(); } catch { /* already closed */ }
+    window.location.assign(url);
+  }
 }

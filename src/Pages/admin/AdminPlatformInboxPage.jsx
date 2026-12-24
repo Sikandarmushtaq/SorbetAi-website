@@ -27,6 +27,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { FiInstagram as Instagram } from "react-icons/fi";
 import { useAdminToast } from "../../components/admin/AdminToastProvider";
 import { Modal } from "../../components/dashboard/common/DashboardUI";
 import {
@@ -66,6 +67,7 @@ const EMPTY_FILTERS = {
   control_mode: "",
   assigned: "",
   unread: "",
+  channel: "",
 };
 const LABELS = {
   ai_active: "AI active",
@@ -100,7 +102,12 @@ const rows = (response) => {
     throw new Error("Invalid list response.");
   return response.items;
 };
-const nameOf = (customer) => customer?.display_name || "Visitor";
+const channelName = value => ({ webchat: "Website chat", whatsapp: "WhatsApp", messenger: "Messenger", instagram: "Instagram" }[value] || label(value));
+const ChannelIcon = ({ channel, size = 13 }) => {
+  const Icon = ({ webchat: Globe, whatsapp: Phone, messenger: MessageCircle, instagram: Instagram })[channel] || MessageCircle;
+  return <Icon size={size}/>;
+};
+const nameOf = (customer) => customer?.display_name || customer?.phone_masked || customer?.phone_e164 || "Customer";
 const initials = (name) =>
   name
     .trim()
@@ -270,7 +277,7 @@ function CustomerPanel({ detail, assignees, onClose }) {
       <div className="pib-profile">
         <Avatar name={nameOf(customer)} />
         <strong>{nameOf(customer)}</strong>
-        <span>Website visitor</span>
+        <span>{channelName(detail.channel)}</span>
       </div>
       <dl className="pib-contact-list">
         <div>
@@ -311,7 +318,7 @@ function CustomerPanel({ detail, assignees, onClose }) {
           <Globe size={17} />
           <div>
             <dt>Channel</dt>
-            <dd>Website chat</dd>
+            <dd>{channelName(detail.channel)}</dd>
           </div>
         </div>
       </dl>
@@ -569,8 +576,7 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
         requestVersion === version.current;
       const response = await chats.get(id, signal);
       const next = response?.conversation || response;
-      if (next?.channel !== "webchat")
-        throw new Error("This inbox only supports website conversations.");
+      if (next?.id !== id) throw new Error("Conversation response did not match the selected thread.");
       if (!valid()) return;
       // Ignore a stale detail snapshot after an acknowledged control mutation.
       const previous = current.current.detail;
@@ -795,10 +801,9 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
     if (
       !mounted.current ||
       latest?.id !== id ||
-      latest.channel !== "webchat" ||
       latest.status !== "active"
     ) {
-      throw new Error("Refresh and open an active website conversation.");
+      throw new Error("Refresh and open an active conversation.");
     }
     const mode = latest.control_mode;
     const allowed =
@@ -827,7 +832,7 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
       Number.isInteger(returned.control_version) &&
       returned.control_version > latest.control_version &&
       (returned.id == null || returned.id === id) &&
-      (returned.channel == null || returned.channel === "webchat")
+      (returned.channel == null || returned.channel === latest.channel)
     ) {
       const next = mergeComposerAction(latest, returned);
       current.current.detail = next;
@@ -1139,7 +1144,7 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
           <div className="pib-thread-title">
             <h2>{detail ? nameOf(detail.customer) : "Conversation"}</h2>
             <span>
-              <Globe size={13} /> Website chat
+              <ChannelIcon channel={detail?.channel}/> {channelName(detail?.channel)}
             </span>
           </div>
           {detail && (
@@ -1593,7 +1598,6 @@ export function AdminPlatformInboxPage() {
             const data = await chats.list(
               {
                 ...currentFilters,
-                channel: "webchat",
                 endpoint_id: currentEndpoint,
                 search: currentQuery,
                 limit: 25,
@@ -1659,10 +1663,10 @@ export function AdminPlatformInboxPage() {
       <header className="pib-page-heading">
         <div>
           <span className="pib-eyebrow">
-            <Globe size={15} /> PLATFORM · WEBSITE CHAT
+            <Globe size={15} /> PLATFORM · ALL CHANNELS
           </span>
           <h1>Support Inbox</h1>
-          <p>Manage official website conversations and human support.</p>
+          <p>Manage platform conversations across every connected channel.</p>
         </div>
         <button
           type="button"
@@ -1729,6 +1733,9 @@ export function AdminPlatformInboxPage() {
               >
                 Filters <ChevronDown size={14} />
               </button>
+            </div>
+            <div className="pib-channel-tabs" aria-label="Channel filter">
+              {["", "whatsapp", "messenger", "instagram", "webchat"].map(value => <button key={value} type="button" aria-pressed={filters.channel === value} onClick={() => changeFilter("channel", value)}>{value && <ChannelIcon channel={value}/>} {value ? channelName(value) : "All channels"}</button>)}
             </div>
             {filtersOpen && (
               <div className="pib-filter-panel">
@@ -1813,7 +1820,7 @@ export function AdminPlatformInboxPage() {
             )}
             {endpoint && (
               <span className="pib-endpoint-filter">
-                Widget endpoint filter active
+                Endpoint filter active
               </span>
             )}
             <ErrorLine error={error || assigneeError} />
@@ -1845,12 +1852,13 @@ export function AdminPlatformInboxPage() {
                   </div>
                   <div className="pib-list-sub">
                     <span>
-                      {item.channel === "webchat" && item.status === "active" && typing.entries[item.id] ? "Visitor is typing…" : item.customer?.phone_masked || "Website visitor"}
+                      {item.channel === "webchat" && item.status === "active" && typing.entries[item.id] ? "Visitor is typing…" : item.customer?.phone_masked || channelName(item.channel)}
                     </span>
                     {item.unread_count > 0 && (
                       <b className="pib-unread">{item.unread_count}</b>
                     )}
                   </div>
+                  <div className="pib-channel-label"><ChannelIcon channel={item.channel}/> {channelName(item.channel)}</div>
                   <Status mode={item.control_mode} status={item.status} />
                 </div>
               </button>
