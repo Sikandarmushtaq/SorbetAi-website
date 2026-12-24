@@ -10,6 +10,9 @@ export default function ChatWindow({
   onSendMessage,
   handover,
   staffTyping,
+  aiTyping,
+  onTypingChange,
+  onStopTyping,
   onCancel,
   config,
   closed,
@@ -24,7 +27,8 @@ export default function ChatWindow({
         messages={messages}
         customer={customer}
         messagesEndRef={messagesEndRef}
-        isSending={isSending || staffTyping}
+        aiTyping={!closed && aiTyping}
+        staffTyping={!closed && staffTyping}
       />
       {handover?.state === "waiting" && (
         <p className="chatbot-runtime-status">Waiting for human support…</p>
@@ -78,6 +82,8 @@ export default function ChatWindow({
         isSending={isSending}
         onSendMessage={onSendMessage}
         disabled={!available || closed}
+        onTypingChange={onTypingChange}
+        onStopTyping={onStopTyping}
       />
     </div>
   );

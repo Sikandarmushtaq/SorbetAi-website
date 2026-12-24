@@ -64,21 +64,22 @@ export const channelsApi = {
     call("/endpoints", "GET", undefined, query, signal),
   endpoint: (value, signal) =>
     call(endpoint(value), "GET", undefined, undefined, signal),
-  update: (value, expected, changes) => {
+  update: (value, expected, changes, workspaceId) => {
     const body = { expected_version: version(expected) };
     for (const key of ["receive_enabled", "send_enabled"])
       if (typeof changes[key] === "boolean") body[key] = changes[key];
     if (Object.keys(body).length === 1)
       throw new Error("Select a send or receive setting.");
-    return call(endpoint(value), "PATCH", body);
+    return call(endpoint(value), "PATCH", body, undefined, undefined, workspaceId);
   },
   templates: (value, refresh = false, signal, workspaceId) =>
     call(`${endpoint(value)}/templates`, "GET", undefined, { refresh }, signal, workspaceId),
-  ai: (value, expected, enabled) =>
+  ai: (value, expected, enabled, workspaceId) =>
     call(
       `${endpoint(value)}/ai/${enabled ? "activate" : "deactivate"}`,
       "POST",
       { expected_version: version(expected), confirm: true },
+      undefined, undefined, workspaceId,
     ),
   disconnectEndpoint: (value, expected, workspaceId) =>
     call(`${endpoint(value)}/disconnect`, "POST", {

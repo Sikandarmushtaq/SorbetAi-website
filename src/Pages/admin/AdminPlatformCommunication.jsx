@@ -243,6 +243,14 @@ function WidgetEditor({ record, onChanged, limitReached }) {
               Copy ID
             </button>
           </div>
+          {record.public_key && <div className="pc-id"><span>Public key: <code>{record.public_key}</code></span><button type="button" onClick={() => a.run(() => navigator.clipboard.writeText(record.public_key), "Public key copied.")}>Copy key</button></div>}
+          {record.install && <div className="pc-muted" role="status">
+            <strong>Installation: {label(record.install.state)}</strong>
+            {record.install.last_seen_at && <p>Last seen: {new Date(record.install.last_seen_at).toLocaleString()}</p>}
+            {record.install.verified_at && <p>Verified: {new Date(record.install.verified_at).toLocaleString()}</p>}
+            {record.install.last_refused_origin && <p>Last refused origin: {record.install.last_refused_origin}{record.install.last_refused_at ? ` · ${new Date(record.install.last_refused_at).toLocaleString()}` : ""}</p>}
+          </div>}
+          {record.key_rotated_at && <p className="pc-muted">Key rotated: {new Date(record.key_rotated_at).toLocaleString()}</p>}
           <p className="pc-muted">
             Send this ID to backend operations for PLATFORM_CHATBOT_WIDGET_ID.
             No embed installation is needed.
@@ -445,6 +453,10 @@ function WidgetEditor({ record, onChanged, limitReached }) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
+              if (f && (!["image/png", "image/jpeg", "image/webp"].includes(f.type) || f.size > 4 * 1024 * 1024)) {
+                a.run(() => { throw new Error("Choose a PNG, JPEG or WebP icon up to 4 MB."); });
+                return;
+              }
               if (f)
                 change(
                   () => widgets.uploadIcon(record.id, f),

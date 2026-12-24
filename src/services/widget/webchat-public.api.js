@@ -74,6 +74,10 @@ async function request(key, suffix, options) {
     failure.code = data?.code;
 
     failure.errors = data?.errors;
+    const retry = error.response?.headers?.["retry-after"];
+    const seconds = Number(retry);
+    failure.retryAfterMs = retry && Number.isFinite(seconds)
+      ? Math.max(1000, seconds * 1000) : 60000;
 
     failure.cancelled = axios.isCancel(error);
 
@@ -132,6 +136,19 @@ export const publicWebchatApi = {
 
       signal,
     }),
+
+  typing: (key, token, active) => request(key, "typing", {
+    method: "POST", headers: authorization(token), data: { active: active === true },
+  }),
+  stopTypingKeepalive: (key, token) => {
+    try {
+      return fetch(base + url(key, "typing"), {
+        method: "POST", keepalive: true, credentials: "omit",
+        headers: { ...authorization(token), "Content-Type": "application/json" },
+        body: JSON.stringify({ active: false }),
+      }).catch(() => {});
+    } catch { return Promise.resolve(); }
+  },
 
   /* CANCEL / END HUMAN HANDOVER */
 

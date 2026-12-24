@@ -7,7 +7,6 @@ const uuid = value => {
   return encodeURIComponent(value);
 };
 export const terminalSocialAttempt = status => ['completed', 'failed', 'cancelled', 'expired'].includes(status);
-export const isSocialInboundOnly = channel => ['messenger', 'facebook', 'instagram'].includes(String(channel || '').toLowerCase());
 const bases = {
   messenger: [process.env.REACT_APP_API_MESSENGER_CONNECTION_PATH, 'REACT_APP_API_MESSENGER_CONNECTION_PATH'],
   instagram: [process.env.REACT_APP_API_INSTAGRAM_CONNECTION_PATH, 'REACT_APP_API_INSTAGRAM_CONNECTION_PATH'],
@@ -24,6 +23,8 @@ export function socialConnected(channel) {
   return (channel?.endpoints || []).some(item => item.status === 'active' && (channel.connections || []).some(conn => conn.id === item.connection_id && conn.status === 'connected'));
 }
 export function socialError(error) {
+  if (error?.errors?.some(item => item?.message === 'shared_grant_unsupported') || error?.code === 'shared_grant_unsupported')
+    return 'This account shares a Meta authorization grant. Reauthorize with a separate grant; existing connections remain unchanged.';
   const messages = {
     CHANNEL_503_UNAVAILABLE: 'Channel onboarding is not enabled or configured yet.',
     CHANNEL_409_LIMIT_REACHED: 'No connection slot is available for this channel.',

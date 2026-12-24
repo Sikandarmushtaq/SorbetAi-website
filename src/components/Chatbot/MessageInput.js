@@ -5,11 +5,14 @@ export default function MessageInput({
   isSending,
   onSendMessage,
   disabled,
+  onTypingChange,
+  onStopTyping,
 }) {
   const [text, setText] = useState("");
   async function submit(e) {
     e.preventDefault();
     if (!text.trim() || isSending || disabled) return;
+    onStopTyping?.();
     const sent = await onSendMessage(text);
     if (sent) setText("");
   }
@@ -20,7 +23,8 @@ export default function MessageInput({
           type="text"
           ref={inputRef}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); onTypingChange?.(e.target.value); }}
+          onBlur={onStopTyping}
           maxLength={800}
           placeholder="Type a message..."
           disabled={isSending || disabled}

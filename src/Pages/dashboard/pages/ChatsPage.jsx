@@ -52,6 +52,8 @@ import {
   mediaRefreshQuery,
   validateStoredAttachment,
 } from "../../../components/dashboard/common/chatMedia";
+import { useNotifications } from "../../../context/NotificationContext";
+import useConversationTyping from "../../../components/dashboard/common/useConversationTyping";
 import useStaffTyping from "../../../components/dashboard/common/useStaffTyping";
 
 import { useAuth } from "../../../context/AuthContext";
@@ -216,7 +218,7 @@ function apiError(error) {
     invalid_text: "Enter a valid message.",
   };
 
-  if (error?.code === "CONVERSATION_409_VERSION") {
+  if (["CONVERSATION_409_VERSION", "CONVERSATION_409_VERSION_CONFLICT"].includes(error?.code)) {
     return (
       "The conversation has changed. " +
       "Please retry after refreshing its latest status."
@@ -610,6 +612,8 @@ function ConversationPanel({
   onUpdate,
   onRefreshList,
   onDeleted,
+  visitorTyping,
+  onVisitorTypingPoll,
 }) {
   const { Notice, showNotice } = useNotice();
 
@@ -766,14 +770,14 @@ function ConversationPanel({
     (active) => {
       const latest = detailRef.current;
       if (
-        !mountedRef.current ||
+        active && (!mountedRef.current ||
         latest?.id !== conversationId ||
         !composerCapabilities(
           latest,
           canReplyPermission &&
             !blockedRef.current &&
             !controlRejectedRef.current,
-        ).typing
+        ).typing)
       )
         return Promise.resolve();
       return api.typing(conversationId, active);
@@ -1034,6 +1038,7 @@ function ConversationPanel({
 
         if (!valid()) return;
 
+        onVisitorTypingPoll(conversationId, data);
         setHandoverEvents(
           Array.isArray(data.handover_events) ? data.handover_events : [],
         );
@@ -1145,7 +1150,7 @@ function ConversationPanel({
 
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [api, conversationId, applyFullDetail, clearRestrictedData]);
+  }, [api, conversationId, applyFullDetail, clearRestrictedData, onVisitorTypingPoll]);
 
   /* ========================================
      THREE DOT MENU
@@ -1469,7 +1474,7 @@ function ConversationPanel({
       }
 
       if (
-        error?.code === "CONVERSATION_409_VERSION" ||
+        ["CONVERSATION_409_VERSION", "CONVERSATION_409_VERSION_CONFLICT"].includes(error?.code) ||
         (name === "accept" && Number(error?.status) === 409)
       ) {
         setConfirmation(null);
@@ -2519,6 +2524,8 @@ function ConversationPanel({
           })}
       </section>
 
+      {!accessBlocked && selectedDetail?.channel === "webchat" && selectedDetail?.status === "active" && visitorTyping && <p className="si-visitor-typing" role="status">Visitor is typing…</p>}
+
       {/* SEND ERRORS */}
 
       {sendError && (
@@ -2861,6 +2868,7 @@ function ChatsWorkspaceGate({ user, selectedWorkspace }) {
     <WorkspaceInbox
       key={context.id}
       api={api}
+      workspaceId={context.id}
       workspaceRole={role}
       canReplyPermission={canReplyPermission}
       user={user}
@@ -2868,7 +2876,9 @@ function ChatsWorkspaceGate({ user, selectedWorkspace }) {
   );
 }
 
-function WorkspaceInbox({ api, workspaceRole, canReplyPermission, user }) {
+function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, user }) {
+  const { subscribeTyping, status: socketStatus } = useNotifications();
+  const typing = useConversationTyping({ workspaceId, userId: user?.id, subscribe: subscribeTyping, socketStatus });
   const [params, setParams] = useSearchParams();
 
   const endpoint = params.get("endpoint_id") || "";
@@ -3359,7 +3369,7 @@ function WorkspaceInbox({ api, workspaceRole, canReplyPermission, user }) {
                   )}
 
                   <small>
-                    {row.last_message?.text || channelName(row.channel)}
+                    {row.channel === "webchat" && row.status === "active" && typing.entries[row.id] ? "Visitor is typing…" : row.last_message?.text || channelName(row.channel)}
                   </small>
                 </span>
 
@@ -3400,6 +3410,8 @@ function WorkspaceInbox({ api, workspaceRole, canReplyPermission, user }) {
               canReplyPermission={canReplyPermission}
               conversationId={selectedId}
               listRow={selectedRow}
+              visitorTyping={typing.entries[selectedId] === true}
+              onVisitorTypingPoll={typing.fromPoll}
               canManage={canManage}
               canClaim={
                 workspaceRole === "agent" && user?.is_superadmin !== true

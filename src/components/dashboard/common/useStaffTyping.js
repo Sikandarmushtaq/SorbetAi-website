@@ -15,6 +15,7 @@ export default function useStaffTyping({ enabled, send, onRejected }) {
 
     let alive = true;
     let active = false;
+    let sent = false;
     let rejected = false;
     let lastInput = 0;
     let backoffUntil = 0;
@@ -35,8 +36,10 @@ export default function useStaffTyping({ enabled, send, onRejected }) {
     function submit(value) {
       queue = queue.then(async () => {
         if (value && (!alive || !active || rejected || Date.now() < backoffUntil)) return;
-        if (!value && rejected) return;
+        if (!value && (rejected || !sent)) return;
         try {
+          if (value) sent = true;
+          else sent = false;
           await send(value);
         } catch (error) {
           const status = Number(error?.status);

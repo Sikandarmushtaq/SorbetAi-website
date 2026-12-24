@@ -1,3 +1,4 @@
+import useVisitorTyping from "../../utils/useVisitorTyping";
 import {
   Fragment,
   useCallback,
@@ -525,8 +526,14 @@ export default function WebChatWidget() {
   const pollingController =
     useRef(null);
 
-  const typingTimer =
-    useRef(null);
+  const typingTimer = useRef(null);
+  const staffExpiry = useRef(null);
+  const visitorTyping = useVisitorTyping({
+    key, enabled: open && tokenReady && historyReady && !closed && !unavailable,
+    getToken: () => token.current,
+    renew: previous => refreshToken(previous),
+  });
+  useEffect(() => () => clearTimeout(staffExpiry.current), []);
 
   const input = useRef(null);
 
@@ -792,6 +799,8 @@ export default function WebChatWidget() {
     const controller =
       new AbortController();
 
+    const currentTypingTimer = typingTimer.current;
+
     const receive = event => {
       if (
         !active.current ||
@@ -1020,9 +1029,7 @@ export default function WebChatWidget() {
 
       operationController.current?.abort();
 
-      clearTimeout(
-        typingTimer.current
-      );
+      clearTimeout(currentTypingTimer);
 
       token.current = '';
 
@@ -1337,24 +1344,13 @@ export default function WebChatWidget() {
 
         applyHandover(data.handover);
 
-        const typingUntil =
-          Date.parse(
-            data.staff_typing_until || ''
-          );
-
-        setStaffTyping(
-          handoverRef.current.state === 'connected' &&
-
-          data.staff_typing === true &&
-
-          (
-            !Number.isFinite(
-              typingUntil
-            ) ||
-
-            typingUntil > Date.now()
-          )
-        );
+        clearTimeout(staffExpiry.current);
+        const typingUntil = Date.parse(data.staff_typing_until || '');
+        const staffActive = data.staff_typing === true && typingUntil > Date.now() && data.status !== 'closed';
+        setStaffTyping(staffActive);
+        if (staffActive) staffExpiry.current = setTimeout(() => setStaffTyping(false),
+          Math.min(6000, typingUntil - Date.now()));
+        setWaitingForReply(data.ai_typing === true && data.status !== 'closed' && handoverRef.current.state === 'none');
 
         setMessages(previous =>
           mergeMessages(
@@ -1576,6 +1572,7 @@ export default function WebChatWidget() {
       return;
     }
 
+    visitorTyping.stop();
     let payloadContact =
       existing?.contact;
 
@@ -1789,29 +1786,6 @@ export default function WebChatWidget() {
             : row
         )
       );
-
-      /*
-       * 202 confirms storage, not an AI reply.
-       * Do not claim that the AI is typing.
-       */
-
-      if (
-        config?.ai_available === true &&
-
-        handoverRef.current.state === 'none'
-      ) {
-        setWaitingForReply(true);
-
-        clearTimeout(
-          typingTimer.current
-        );
-
-        typingTimer.current =
-          setTimeout(
-            () => setWaitingForReply(false),
-            30000
-          );
-      }
 
     } catch (failure) {
       if (!isCurrent()) {
@@ -2844,7 +2818,7 @@ export default function WebChatWidget() {
                     HUMAN TYPING INDICATOR
                     ============================ */}
 
-                {humanActive && staffTyping && (
+                {staffTyping && !closed && (
                   <div className="bw-typing">
                     <span className="bw-typing-dots">
                       <i />
@@ -2853,16 +2827,17 @@ export default function WebChatWidget() {
                     </span>
 
                     <small>
-                      {agentName} is typing…
+                      Team is typing…
                     </small>
                   </div>
                 )}
 
                 {mode === 'none' &&
                   waitingForReply && (
-                    <small className="bw-reply-status">
-                      Waiting for the assistant's reply…
-                    </small>
+                    <div className="bw-typing" role="status" aria-label="Assistant is typing">
+                      <span className="bw-typing-dots"><i /><i /><i /></span>
+                      <small>Assistant is typing…</small>
+                    </div>
                   )}
 
                 {/* ============================
@@ -2980,11 +2955,11 @@ export default function WebChatWidget() {
                   !tokenReady
                 }
 
-                onChange={event =>
-                  setText(
-                    event.target.value
-                  )
-                }
+                onChange={event => {
+                  setText(event.target.value);
+                  visitorTyping.change(event.target.value);
+                }}
+                onBlur={visitorTyping.stop}
               />
 
               <button

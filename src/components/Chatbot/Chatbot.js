@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import useVisitorTyping from "../../utils/useVisitorTyping";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { X, MessageCircle } from "lucide-react";
@@ -62,6 +63,9 @@ export default function Chatbot() {
     [epoch, setEpoch] = useState(0),
     [connectionError, setConnectionError] = useState(""),
     [notice, setNotice] = useState(null);
+  const [aiTyping, setAiTyping] = useState(false);
+  const staffExpiry = useRef(null);
+  useEffect(() => () => clearTimeout(staffExpiry.current), []);
   const noticeTimer = useRef(null);
   const notify = useCallback((text, type) => {
     clearTimeout(noticeTimer.current);
@@ -79,6 +83,28 @@ export default function Chatbot() {
     gen: 0,
   });
   const mounted = useRef(true);
+  const renewal = useRef(null);
+  const renewVisitor = useCallback(async previous => {
+    const s = current.current, gen = s.gen, resume = stored(s.key);
+    if (s.session?.visitor_token && s.session.visitor_token !== previous) return s.session.visitor_token;
+    if (!resume || !previous) return;
+    if (renewal.current?.token === previous) return renewal.current.promise;
+    const promise = (async () => {
+      const result = await api.session(s.key, { resume_secret: resume });
+      if (!mounted.current || s.gen !== gen || s.session?.visitor_token !== previous || !result?.visitor_token) return;
+      if (result.resume_secret) persist(s.key, result.resume_secret);
+      s.session = result; setSession(result);
+      return result.visitor_token;
+    })();
+    renewal.current = { token: previous, promise };
+    try { return await promise; }
+    finally { if (renewal.current?.promise === promise) renewal.current = null; }
+  }, []);
+  const visitorTyping = useVisitorTyping({
+    key, enabled: !!session && isOpen && !closed && config?.open === true,
+    getToken: () => current.current.session?.visitor_token,
+    renew: renewVisitor,
+  });
   const reset = useCallback((clear = false) => {
     const s = current.current;
     if (clear && s.key) persist(s.key, "");
@@ -93,6 +119,8 @@ export default function Chatbot() {
     setMessages([]);
     setPendingMessage(null);
     setHandover(null);
+    clearTimeout(staffExpiry.current);
+    setAiTyping(false);
     setStaffTyping(false);
     setClosed(false);
     setSending(false);
@@ -164,6 +192,11 @@ export default function Chatbot() {
       refreshConfig.current = () => {};
     };
   }, [reset]);
+  useEffect(() => {
+    if (!isOpen || closed) {
+      setAiTyping(false); setStaffTyping(false); clearTimeout(staffExpiry.current);
+    }
+  }, [isOpen, closed]);
   const realtime = config?.realtime === true;
   useEffect(() => {
     if (!key || !realtime) return;
@@ -218,7 +251,13 @@ export default function Chatbot() {
       ...data.items.map((m) => Number(m.seq) || 0),
     );
     setHandover(data.handover || null);
-    setStaffTyping(data.staff_typing === true);
+    clearTimeout(staffExpiry.current);
+    const remaining = Date.parse(data.staff_typing_until || "") - Date.now();
+    const typing = data.staff_typing === true && remaining > 0 && data.status !== "closed";
+    setStaffTyping(typing);
+    if (typing) staffExpiry.current = setTimeout(() => setStaffTyping(false), Math.min(6000, remaining));
+    setAiTyping(data.ai_typing === true && data.status !== "closed" &&
+      !data.items.some(item => ["assistant", "agent"].includes(item.role)));
     setClosed(data.status === "closed");
   }, []);
   const start = async (contact, token) => {
@@ -260,7 +299,7 @@ export default function Chatbot() {
     if (!session || !key || !isOpen) return;
     let active = true,
       timer,
-      delay = 2000;
+      delay = 3000;
     const c = new AbortController();
     const gen = current.current.gen;
     const poll = async () => {
@@ -275,11 +314,17 @@ export default function Chatbot() {
           );
           if (active && gen === current.current.gen) {
             apply(d);
-            delay = 2000;
+            delay = 3000;
           }
         }
       } catch (e) {
         if (active && gen === current.current.gen) {
+          if (e.status === 401) {
+            try {
+              if (await renewVisitor(session.visitor_token)) return;
+            } catch { /* normal session recovery below */ }
+            if (!active || gen !== current.current.gen) return;
+          }
           setError(friendly(e));
           if ([401, 404, 410].includes(e.status)) {
             persist(key, "");
@@ -300,13 +345,14 @@ export default function Chatbot() {
       c.abort();
       clearTimeout(timer);
     };
-  }, [session, key, isOpen, apply, reset]);
+  }, [session, key, isOpen, apply, reset, renewVisitor]);
   const send = async (value) => {
     const text = value.trim(),
       s = current.current,
       gen = s.gen;
     if (!s.session || s.lock || !text || text.length > 800 || closed)
       return false;
+    visitorTyping.stop();
     s.lock = true;
     setSending(true);
     setError("");
@@ -466,6 +512,9 @@ export default function Chatbot() {
               onSendMessage={send}
               handover={handover}
               staffTyping={staffTyping}
+              aiTyping={aiTyping}
+              onTypingChange={visitorTyping.change}
+              onStopTyping={visitorTyping.stop}
               onCancel={cancel}
               config={config}
               closed={closed}

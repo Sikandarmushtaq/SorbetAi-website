@@ -12,6 +12,7 @@ export function connectNotificationSocket({
   onNotification,
   onStatus,
   onReconnect,
+  onTyping,
 }) {
   let socket = null;
   let stopped = false;
@@ -110,6 +111,8 @@ export function connectNotificationSocket({
           return;
         }
 
+        if (message?.type === "conversation.typing") { onTyping?.(message); return; }
+        if (!message || typeof message !== "object") return;
         if (message.type === "notification_badge_update") {
           refreshedAfterRejection = false;
 

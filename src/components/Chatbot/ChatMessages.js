@@ -17,7 +17,8 @@ export default function ChatMessages({
   messages = [],
   customer,
   messagesEndRef,
-  isSending,
+  aiTyping,
+  staffTyping,
 }) {
   return (
     <div className="chatbot-messages">
@@ -86,13 +87,14 @@ export default function ChatMessages({
         );
       })}
 
-      {isSending && (
+      {(aiTyping || staffTyping) && (
         <div className="chatbot-message-row assistant-row">
-          <div className="chatbot-typing">
+          <div className="chatbot-typing" role="status" aria-label={staffTyping ? "Team is typing" : "Assistant is typing"}>
             <span />
             <span />
             <span />
           </div>
+          {staffTyping && <small className="chatbot-runtime-status">Team is typing…</small>}
         </div>
       )}
 

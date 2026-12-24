@@ -48,6 +48,9 @@ import {
   composerNotice,
   mergeComposerAction,
 } from "../../components/dashboard/common/composerCapabilities";
+import { useAuth } from "../../context/AuthContext";
+import { getPlatformWorkspace } from "../../services/admin/platformBrain/platform.api";
+import useConversationTyping from "../../components/dashboard/common/useConversationTyping";
 import useStaffTyping from "../../components/dashboard/common/useStaffTyping";
 import {
   platformConversations as chats,
@@ -76,7 +79,7 @@ const LABELS = {
 const label = (value) =>
   LABELS[value] || String(value || "Unknown").replaceAll("_", " ");
 const errorText = (error) =>
-  error?.code === "CONVERSATION_409_VERSION"
+  ["CONVERSATION_409_VERSION", "CONVERSATION_409_VERSION_CONFLICT"].includes(error?.code)
     ? "The conversation changed. Review the latest conversation and retry."
     : [
         error?.message,
@@ -396,7 +399,7 @@ function MessageBubble({
   );
 }
 
-function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
+function Thread({ id, assignees, onChanged, onDeleted, onBack, visitorTyping, onVisitorTypingPoll }) {
   const a = useActions();
   const [detail, setDetail] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -425,6 +428,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
 
   const updatePage = useCallback((page, history = false, prepend = false) => {
     if (!mounted.current) return;
+    if (!prepend) onVisitorTypingPoll(id, page);
     const incoming = rows(page);
     const node = scrollRef.current;
     if (node && prepend)
@@ -445,7 +449,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
       page.event_cursor || 0,
     );
     if (history) setMore(page.has_more === true);
-  }, []);
+  }, [id, onVisitorTypingPoll]);
 
   const clearRestrictedThread = useCallback(() => {
     version.current += 1;
@@ -641,9 +645,9 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
   const sendTyping = useCallback(
     (value) => {
       if (
-        !mounted.current ||
+        value && (!mounted.current ||
         current.current.detail?.id !== id ||
-        !composerCapabilities(current.current.detail).typing
+        !composerCapabilities(current.current.detail).typing)
       )
         return Promise.resolve();
       return chats.typing(id, value);
@@ -1219,6 +1223,7 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
                 </div>
               ))}
           </div>
+          {detail?.channel === "webchat" && detail.status === "active" && visitorTyping && <p className="pib-visitor-typing" role="status">Visitor is typing…</p>}
           {detail && (
             <footer className="pib-composer">
               {controlNotice && human && (
@@ -1341,6 +1346,16 @@ function Thread({ id, assignees, onChanged, onDeleted, onBack }) {
 
 export function AdminPlatformInboxPage() {
   const toast = useAdminToast();
+  const { user } = useAuth();
+  const [platformWorkspaceId, setPlatformWorkspaceId] = useState("");
+  useEffect(() => {
+    let live = true;
+    getPlatformWorkspace().then(data => {
+      if (live) setPlatformWorkspaceId(data?.workspace?.id || data?.id || "");
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [user?.id]);
+  const typing = useConversationTyping({ workspaceId: platformWorkspaceId, userId: user?.id });
   const [params, setParams] = useSearchParams();
   const selected = params.get("conversation_id") || "";
   const endpoint = params.get("endpoint_id") || "";
@@ -1666,7 +1681,7 @@ export function AdminPlatformInboxPage() {
                   </div>
                   <div className="pib-list-sub">
                     <span>
-                      {item.customer?.phone_masked || "Website visitor"}
+                      {item.channel === "webchat" && item.status === "active" && typing.entries[item.id] ? "Visitor is typing…" : item.customer?.phone_masked || "Website visitor"}
                     </span>
                     {item.unread_count > 0 && (
                       <b className="pib-unread">{item.unread_count}</b>
@@ -1695,6 +1710,8 @@ export function AdminPlatformInboxPage() {
             key={selected}
             id={selected}
             assignees={assignees}
+            visitorTyping={typing.entries[selected] === true}
+            onVisitorTypingPoll={typing.fromPoll}
             onChanged={refreshList}
             onDeleted={() => {
               select("");

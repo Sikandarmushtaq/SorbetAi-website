@@ -74,6 +74,11 @@ export function NotificationProvider({ children }) {
 
   const [revision, setRevision] = useState(0);
 
+  const typingSubscribers = useRef(new Set());
+  const subscribeTyping = useCallback(listener => {
+    typingSubscribers.current.add(listener);
+    return () => typingSubscribers.current.delete(listener);
+  }, []);
   const version = useRef(0);
   const requestId = useRef(0);
   const mounted = useRef(false);
@@ -203,7 +208,7 @@ export function NotificationProvider({ children }) {
   }, [owner]);
 
   useEffect(() => {
-    if (!owner || !userId) {
+    if (!userId || roleLoading) {
       return undefined;
     }
 
@@ -213,8 +218,10 @@ export function NotificationProvider({ children }) {
       userId,
 
       onStatus: setStatus,
+      onTyping: event => typingSubscribers.current.forEach(listener => listener(event)),
 
       onBadge: (count) => {
+        if (!owner) return;
         version.current++;
 
         setUnreadCount(count);
@@ -225,6 +232,7 @@ export function NotificationProvider({ children }) {
       },
 
       onNotification: (notification) => {
+        if (!owner) return;
         version.current++;
 
         setNotifications((old) =>
@@ -250,7 +258,7 @@ export function NotificationProvider({ children }) {
         setRevision((old) => old + 1);
       },
     });
-  }, [owner, userId, reload, toast]);
+  }, [owner, userId, reload, toast, roleLoading]);
 
   useEffect(() => {
     if (!owner || status === "connected") {
@@ -328,6 +336,7 @@ export function NotificationProvider({ children }) {
   const value = useMemo(
     () => ({
       owner,
+      subscribeTyping,
       canViewAiUsage,
       usageRoleError,
       reloadWorkspaceRole,
@@ -343,6 +352,7 @@ export function NotificationProvider({ children }) {
       markAllRead,
     }),
     [
+      subscribeTyping,
       owner,
       canViewAiUsage,
       usageRoleError,

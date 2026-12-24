@@ -1023,3 +1023,4 @@
   .dp-chats-screen .dp-chat-attach-button { width: 34px; flex-basis: 34px; }
   .dp-chats-screen .dp-chat-file-preview { padding-inline: 10px; }
 }
+.si-visitor-typing { margin: 6px 16px; color: #286b53; font-size: 12px; font-weight: 600; }
