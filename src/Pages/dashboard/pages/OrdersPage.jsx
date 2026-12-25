@@ -1,3 +1,4 @@
+import {usePermission} from '../../../components/dashboard/campaigns/ReleaseUI';
 import {
   useCallback,
   useEffect,
@@ -615,6 +616,7 @@ function ConversationSelector({
    ========================================== */
 
 export default function OrdersPage() {
+  const canWrite=usePermission("orders:write"), canStatus=usePermission("orders:update_status"), canExport=usePermission("orders:export"), canSendReceipt=usePermission("conversations:reply");
   const [
     searchParams,
     setSearchParams,
@@ -1747,7 +1749,7 @@ export default function OrdersPage() {
               Refresh
             </button>
 
-            <button
+            {canExport && <button
               type="button"
               className="dp-secondary-button"
               disabled={
@@ -1764,16 +1766,16 @@ export default function OrdersPage() {
                 : hasFilters
                   ? 'Export filtered'
                   : 'Export all'}
-            </button>
+            </button>}
 
-            <button
+            {canWrite && <button
               type="button"
               className="dp-primary-button"
               onClick={openEditor}
             >
               <Plus size={15} />
               Create Order
-            </button>
+            </button>}
           </>
         }
       />
@@ -2091,8 +2093,8 @@ export default function OrdersPage() {
             icon={ShoppingBag}
             title="No orders yet"
             description="Orders placed in chat will appear here. You can also create one manually."
-            buttonText="Add order"
-            onAction={openEditor}
+            buttonText={canWrite?"Add order":undefined}
+            onAction={canWrite?openEditor:undefined}
           />
         )}
 
@@ -2138,7 +2140,7 @@ export default function OrdersPage() {
                 Close
               </button>
 
-              {details && (
+              {details && (canWrite || canStatus) && (
                 <button
                   type="button"
                   className="dp-primary-button"
@@ -2222,7 +2224,7 @@ export default function OrdersPage() {
                       Open chat
                     </Link>
 
-                    <button
+                    {canWrite && canSendReceipt && <button
                       type="button"
                       className="dp-primary-button"
                       disabled={detailBusy}
@@ -2233,7 +2235,7 @@ export default function OrdersPage() {
                     >
                       <Send size={15} />
                       Send Receipt
-                    </button>
+                    </button>}
                   </div>
                 </div>
               )}

@@ -35,5 +35,5 @@ if (isWidgetRequest) {
     );
 
     reportWebVitals();
-  });
+  }); 
 }

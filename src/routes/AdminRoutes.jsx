@@ -1,3 +1,4 @@
+import AdminOrganizationsPage from '../Pages/admin/AdminOrganizationsPage';
 import {
   AdminPlatformChannelsPage,
   AdminPlatformWidgetsPage,
@@ -74,6 +75,7 @@ export default function AdminRoutes() {
       >
         <Route index element={<AdminHomePage />} />
 
+        <Route path="organizations" element={<AdminOrganizationsPage/>}/>
         <Route path="users" element={<AdminUsersPage />} />
 
         <Route path="users/:userId" element={<AdminUserDetailsPage />} />

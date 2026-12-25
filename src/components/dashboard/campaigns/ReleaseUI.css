@@ -1,0 +1,241 @@
+.cr-page {
+    color: #153c2e;
+    display: grid;
+    gap: 18px;
+    max-width: 1500px;
+    margin: auto
+}
+
+.cr-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap
+}
+
+.cr-heading h1 {
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 800;
+    margin: 0 0 5px;
+    letter-spacing: -.035em
+}
+
+.cr-heading p, .cr-muted {
+    color: #68756b;
+    font-size: 13px;
+    margin: 0
+}
+
+.cr-panel {
+    background: #fffcf3e8;
+    border: 1px solid #dce0d3;
+    border-radius: 18px;
+    padding: 20px;
+    display: grid;
+    gap: 14px;
+    min-width: 0
+}
+
+.cr-panel h2, .cr-panel h3 {
+    font-weight: 750;
+    margin: 0
+}
+
+.cr-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center
+}
+
+.cr-button {
+    background: #f9f5eb;
+    border: 1px solid #d7ded0;
+    color: #153c2e;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-weight: 650;
+    font-size: 13px;
+    cursor: pointer
+}
+
+.cr-primary {
+    background: #ff7857;
+    border-color: #ff7857;
+    color: #19392b
+}
+
+.cr-button:disabled {
+    opacity: .45;
+    cursor: not-allowed
+}
+
+.cr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 12px
+}
+
+.cr-field {
+    display: grid;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 0
+}
+
+.cr-field input:not([type=checkbox]), .cr-field select, .cr-field textarea, .cr-input {
+    background: #fffdf7;
+    border: 1px solid #d6d9cb;
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    color: inherit;
+    font: inherit;
+    box-sizing: border-box
+}
+
+.cr-field textarea {
+    resize: vertical;
+    min-height: 90px
+}
+
+.cr-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px
+}
+
+.cr-table-wrap {
+    overflow: auto
+}
+
+.cr-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+    text-align: left
+}
+
+.cr-table th, .cr-table td {
+    padding: 12px 10px;
+    border-bottom: 1px solid #e7e6d9;
+    vertical-align: top
+}
+
+.cr-table th {
+    color: #68756b;
+    font-size: 12px
+}
+
+.cr-pill {
+    display: inline-block;
+    border-radius: 20px;
+    background: #ede3f9;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-transform: capitalize
+}
+
+.cr-ok {
+    background: #d8efdf;
+    color: #215a39
+}
+
+.cr-bad {
+    background: #ffe3dd;
+    color: #9b3928
+}
+
+.cr-error {
+    color: #a33a2d;
+    background: #ffebe4;
+    border-radius: 10px;
+    padding: 12px;
+    overflow-wrap: anywhere;
+    font-size: 13px
+}
+
+.cr-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid #e7e6d9;
+    padding: 10px 0
+}
+
+.cr-row:last-child {
+    border-bottom: 0
+}
+
+.cr-stat {
+    background: #f3f0e5;
+    border-radius: 12px;
+    padding: 14px;
+    display: grid;
+    gap: 4px
+}
+
+.cr-stat strong {
+    font-size: 22px
+}
+
+.cr-preview {
+    background: #e9f1e3;
+    white-space: pre-wrap;
+    border-radius: 12px;
+    padding: 16px;
+    overflow-wrap: anywhere
+}
+
+.cr-divider {
+    border: 0;
+    border-top: 1px solid #e0e1d5;
+    margin: 8px 0
+}
+
+.cr-shell {
+    min-height: 100vh;
+    padding: clamp(16px, 4vw, 50px);
+    background: #f0ecdf
+}
+
+.cr-link {
+    color: #174e3a;
+    text-decoration: underline
+}
+
+.cr-fieldset {
+    border: 1px solid #dddccc;
+    border-radius: 12px;
+    padding: 12px;
+    display: grid;
+    gap: 8px
+}
+
+.cr-fieldset legend {
+    padding: 0 8px;
+    font-weight: 700
+}
+
+.cr-scroll {
+    max-height: 320px;
+    overflow: auto
+}
+
+.cr-page h3 {
+    font-size: 16px
+}
+
+.cr-field input:focus, .cr-field select:focus, .cr-field textarea:focus, .cr-button:focus-visible {
+    outline: 2px solid #288466;
+    outline-offset: 2px
+}

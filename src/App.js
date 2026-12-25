@@ -1,3 +1,6 @@
+import OrganizationPage from './Pages/organization/OrganizationPage';
+import TeamInvitationsPage from './Pages/organization/TeamInvitationsPage';
+import TeamActivationPage from './Pages/organization/TeamActivationPage';
 import { useEffect } from "react";
 import {
   BrowserRouter,
@@ -248,6 +251,9 @@ export default function App() {
           <Route path="/verify-email" element={<VerifyEmail />} />
 
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/team-activation" element={<TeamActivationPage/>}/>
+          <Route path="/organizations" element={<ProtectedRoute><OrganizationPage/></ProtectedRoute>}/>
+          <Route path="/team-invitations" element={<ProtectedRoute><TeamInvitationsPage/></ProtectedRoute>}/>
 
           <Route
             path="/onboarding"

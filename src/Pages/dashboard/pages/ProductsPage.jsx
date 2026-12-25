@@ -1,3 +1,4 @@
+import {usePermission} from '../../../components/dashboard/campaigns/ReleaseUI';
 
 import {
   DashboardPagination,
@@ -120,6 +121,7 @@ function productStock(product) {
 }
 
 export default function ProductsPage() {
+  const canWrite=usePermission("products:write"); const canExport=usePermission("products:export");
   const [products, setProducts] =
     useState([]);
 
@@ -489,7 +491,7 @@ export default function ProductsPage() {
         description="Manage the catalog your AI assistant uses to answer product questions and take orders."
         actions={
           <>
-            <button
+            {canWrite && <button
               type="button"
               className="dp-secondary-button"
               onClick={() =>
@@ -501,7 +503,7 @@ export default function ProductsPage() {
               {isImporting
                 ? "Importing…"
                 : "Import CSV"}
-            </button>
+            </button>}
 
             <button
               type="button"
@@ -517,7 +519,7 @@ export default function ProductsPage() {
               Template CSV
             </button>
 
-            <button
+            {canExport && <button
               type="button"
               className="dp-secondary-button"
               onClick={exportProducts}
@@ -525,16 +527,16 @@ export default function ProductsPage() {
             >
               <Download size={14} />
               Export CSV
-            </button>
+            </button>}
 
-            <button
+            {canWrite && <button
               type="button"
               className="dp-primary-button"
               onClick={openProductForm}
             >
               <Plus size={15} />
               Add product
-            </button>
+            </button>}
           </>
         }
       />
@@ -544,7 +546,7 @@ export default function ProductsPage() {
         type="file"
         accept=".csv,text/csv"
         className="dp-visually-hidden"
-        onChange={importCsv}
+        onChange={canWrite ? importCsv : undefined}
       />
 
       {Notice}
@@ -601,8 +603,8 @@ export default function ProductsPage() {
                     {item.sku || ""}
                   </small>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button type="button" className="dp-text-button" onClick={() => editProduct(item)}>View / Edit</button>
-                    <button type="button" className="dp-text-button" onClick={() => { setDeleteError(""); setConfirmDelete(item); }}>Delete / Archive</button>
+                    {canWrite && <button type="button" className="dp-text-button" onClick={() => editProduct(item)}>View / Edit</button>}
+                    {canWrite && <button type="button" className="dp-text-button" onClick={() => { setDeleteError(""); setConfirmDelete(item); }}>Delete / Archive</button>}
                   </div>
                 </div>
 

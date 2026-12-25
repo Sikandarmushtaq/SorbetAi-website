@@ -1,247 +1,40 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChevronDown,
-  MessageCircle, Plus, RefreshCw, Search, Tag, Users,
-} from 'lucide-react';
-import { customersApi } from '../../../services/dashboard/customers.api.js';
-import { EmptyState, PageHeader, Panel } from '../../../components/dashboard/common/DashboardUI';
-import { useDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
-import { getDashboardFormErrors } from '../../../components/dashboard/common/dashboardFormErrors';
-import './CustomersPage.css';
-
-const EMPTY_LABELS = Object.freeze([]);
-
-function recordsFrom(response) {
-  const records = Array.isArray(response) ? response : response?.items || response?.results || response?.customers || [];
-  return Array.isArray(records) ? records : [];
+import { useEffect, useState, useRef } from 'react';
+import sample from '../../../components/dashboard/campaigns/assets/campaign_contacts_sample.csv';
+import { campaignReleaseApi as api } from '../../../services/dashboard/campaignRelease.api';
+import { Button, ErrorText, FeatureNotice, Field, Header, Panel, Pill, PageEnd, useMutation, usePage, usePermission, useReleaseConfig } from '../../../components/dashboard/campaigns/ReleaseUI';
+function Contacts({config}){
+  const [q,setQ]=useState(''),[consent,setConsent]=useState(''),[listId,setListId]=useState(''),[days,setDays]=useState(''),[picked,setPicked]=useState([]),[file,setFile]=useState(null),[listName,setListName]=useState(''),[importList,setImportList]=useState(''),[confirmed,setConfirmed]=useState(false),[job,setJob]=useState(null);
+  const [renaming,setRenaming]=useState(null),[rename,setRename]=useState('');
+  const uploadAttempt=useRef(null);
+  const mutation=useMutation(),page=usePage(api.contacts,{q,consent,list_id:listId,active_within_days:days}),lists=usePage(api.lists,{limit:100});
+  const {reload:reloadContacts}=page, {reload:reloadLists}=lists, {setError:setImportError}=mutation;
+  const jobId=job?.id, jobStatus=job?.status;
+  useEffect(()=>setPicked([]),[q,consent,listId,days]);
+  useEffect(()=>{
+    if(!jobId||jobStatus!=='processing')return;
+    const c=new AbortController();let timer;
+    const poll=async()=>{try{const result=await api.importStatus(jobId,c.signal);if(c.signal.aborted)return;setJob(result);if(result.status==='processing')timer=setTimeout(poll,2000);else{reloadContacts();reloadLists();}}catch(e){if(!c.signal.aborted){setImportError(e.message);timer=setTimeout(poll,2000);}}};
+    timer=setTimeout(poll,2000);return()=>{c.abort();clearTimeout(timer);};
+  },[jobId,jobStatus,reloadContacts,reloadLists,setImportError]);
+  const refresh=()=>{page.reload();lists.reload();setPicked([]);};
+  function optIn(ids){if(!ids.length||ids.length>500)return;if(window.confirm('Confirm every selected person has explicitly agreed to receive WhatsApp campaign messages.'))mutation.run(()=>api.optIn(ids),r=>{refresh();mutation.setError(r.opted_out_skipped? r.opted_out_skipped+' opted-out contacts were skipped. Restore individually only with new consent.':'');});}
+  async function upload(e){e.preventDefault();if(!file||!confirmed||(!importList&&!listName.trim()))return;
+    if(file.size>config.max_import_bytes){mutation.setError('CSV exceeds the permitted file size.');return;}
+    const signature=JSON.stringify([importList,listName,confirmed]);
+    if(uploadAttempt.current?.file!==file||uploadAttempt.current.signature!==signature)uploadAttempt.current={file,signature,key:crypto.randomUUID()};
+    const body=new FormData();body.append('file',file);body.append('consent_confirmed','true');body.append(importList?'list_id':'list_name',importList||listName.trim());
+    await mutation.run(()=>api.importContacts(body,uploadAttempt.current.key),r=>{setJob(r);uploadAttempt.current=null;setConfirmed(false);});
+  }
+  return <><ErrorText value={mutation.error}/><Panel><h2>Import contacts</h2><p className="cr-muted">UTF-8 CSV · up to {config.max_import_rows?.toLocaleString()} rows and {config.max_import_columns} custom columns. Existing opt-outs are preserved.</p><a href={sample} download="campaign_contacts_sample.csv" className="cr-link">Download CSV sample</a>
+    <form className="cr-page" onSubmit={upload}><div className="cr-grid"><Field label="Existing list (optional)"><select value={importList} onChange={e=>setImportList(e.target.value)}><option value="">Create a new list</option>{lists.items.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>{!importList&&<Field label="New list name"><input required maxLength={120} value={listName} onChange={e=>setListName(e.target.value)}/></Field>}<Field label="CSV file"><input type="file" required accept=".csv,text/csv" onChange={e=>setFile(e.target.files[0])}/></Field></div><label className="cr-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I confirm all contacts in this file have opted in.</label><button type="submit" className="cr-button cr-primary" disabled={!confirmed||!file||mutation.busy||job?.status==='processing'}>Import contacts</button></form>
+    {job&&<><div className="cr-row"><strong>Import result</strong><Pill value={job.status}/><Button onClick={()=>{mutation.run(()=>api.importStatus(job.id),setJob);refresh();}}>Refresh result / contacts</Button></div><div className="cr-grid">{['total_rows','imported','duplicates_merged','rejected','opted_out_kept'].map(k=><div className="cr-stat" key={k}><small>{k.replaceAll('_',' ')}</small><strong>{job[k]??'—'}</strong></div>)}</div>{job.errors?.map((e,i)=><p key={i}>Row {e.row}: {e.message||e.code}</p>)}{job.errors_truncated&&<p>Additional row errors were omitted by the server.</p>}</>}
+  </Panel><Panel><h2>Contact lists</h2>{lists.items.map(l=><div className="cr-row" key={l.id}><div><strong>{l.name}</strong><p className="cr-muted">{l.member_count} contacts · {(l.columns||[]).join(', ')}</p></div><div className="cr-actions"><Button onClick={()=>setListId(l.id)}>View contacts</Button><Button onClick={()=>{setRenaming(l.id);setRename(l.name);}}>Rename</Button><Button disabled={mutation.busy} onClick={()=>{if(window.confirm('Delete this list? Contacts and consent will be kept.'))mutation.run(()=>api.deleteList(l.id),()=>{if(listId===l.id)setListId('');refresh();});}}>Delete list</Button></div>{renaming===l.id&&<div className="cr-actions"><input className="cr-input" value={rename} maxLength={120} onChange={e=>setRename(e.target.value)}/><Button disabled={!rename.trim()||mutation.busy} onClick={()=>mutation.run(()=>api.renameList(l.id,rename.trim()),()=>{setRenaming(null);refresh();})}>Save</Button><Button onClick={()=>setRenaming(null)}>Cancel</Button></div>}</div>)}<PageEnd page={lists}/></Panel>
+  <Panel><h2>Contacts</h2><div className="cr-grid"><Field label="Search"><input value={q} onChange={e=>setQ(e.target.value)}/></Field><Field label="Consent"><select value={consent} onChange={e=>setConsent(e.target.value)}><option value="">All</option>{['unknown','opted_in','opted_out'].map(x=><option key={x}>{x}</option>)}</select></Field><Field label="Contact list"><select value={listId} onChange={e=>setListId(e.target.value)}><option value="">All lists</option>{lists.items.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></Field><Field label="Active within days"><input type="number" min="1" max="3650" value={days} onChange={e=>setDays(e.target.value)}/></Field></div><div className="cr-actions"><Button disabled={!picked.length||mutation.busy} onClick={()=>optIn(picked)}>Record opt-in ({picked.length})</Button><Button onClick={refresh}>Refresh</Button></div>
+    <div className="cr-table-wrap"><table className="cr-table"><thead><tr><th>Select</th><th>Name / phone</th><th>Consent</th><th>Source</th><th>Lists</th><th>Action</th></tr></thead><tbody>{page.items.map(c=><tr key={c.id}><td><input aria-label={'Select '+(c.name||c.phone)} type="checkbox" checked={picked.includes(c.id)} onChange={e=>setPicked(old=>e.target.checked?[...old,c.id].slice(0,500):old.filter(x=>x!==c.id))}/></td><td><strong>{c.name||'Unnamed contact'}</strong><div>{c.phone||'—'}</div></td><td><Pill value={c.consent}/></td><td>{c.consent_source||'—'}</td><td>{(c.lists||[]).map(l=>l.name).join(', ')}</td><td>{c.consent==='opted_out'?<Button disabled={mutation.busy} onClick={()=>optIn([c.id])}>Restore opt-in</Button>:<Button disabled={mutation.busy} onClick={()=>{if(window.confirm('Record opt-out for this contact?'))mutation.run(()=>api.optOut(c.id),refresh);}}>Opt out</Button>}</td></tr>)}</tbody></table></div><PageEnd page={page}/></Panel></>;
 }
-
-function getCustomerName(customer) {
-  return customer?.full_name || customer?.name || [customer?.first_name, customer?.last_name].filter(Boolean).join(' ') || 'Customer';
-}
-
-function formatDate(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
-
-function formatLastContact(value) {
-  if (!value) return 'No contact yet';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-}
-
-function RelatedRow({ title, detail, value }) {
-  return <div className="dp-customer-related-row"><strong>{title}</strong><span>{detail}</span><small>{value}</small></div>;
-}
-
-export default function CustomersPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const toast = useDashboardToast();
-
-  const query = searchParams.get('q') || '';
-  const selectedId = searchParams.get('customer') || '';
-  const sort = searchParams.get('sort') || 'lastContact';
-  const direction = searchParams.get('direction') || 'desc';
-  const labelQuery = searchParams.get('label') || '';
-  const selectedLabels = useMemo(() => labelQuery.split(',').filter(Boolean), [labelQuery]);
-
-  const [customers, setCustomers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [labelMenuOpen, setLabelMenuOpen] = useState(false);
-  const [notes, setNotes] = useState('');
-  const [labelsDraft, setLabelsDraft] = useState([]);
-  const [newLabel, setNewLabel] = useState('');
-  const [isSavingDetails, setIsSavingDetails] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState({});
-
-  const loadCustomers = useCallback(async ({ notify = false, isActive = () => true } = {}) => {
-    setIsLoading(true);
-    setLoadError('');
-    try {
-      const response = await customersApi.request({
-        query: { search: query || undefined, labels: selectedLabels.join(',') || undefined, sort, direction },
-      });
-      if (!isActive()) return;
-      setCustomers(recordsFrom(response));
-      if (notify) toast.success('Customers refreshed', 'Latest customer records were loaded.');
-    } catch (error) {
-      if (!isActive()) return;
-      const message = error?.message || 'Could not load customers.';
-      setLoadError(message);
-      if (notify) toast.error('Could not refresh customers', message);
-    } finally {
-      if (isActive()) setIsLoading(false);
-    }
-  }, [query, selectedLabels, sort, direction, toast]);
-
-  useEffect(() => {
-    let active = true;
-    loadCustomers({ isActive: () => active });
-    return () => { active = false; };
-  }, [loadCustomers]);
-
-  const labels = useMemo(() => [...new Set(customers.flatMap((customer) => Array.isArray(customer.labels) ? customer.labels : []))].filter(Boolean).sort(), [customers]);
-
-  const sortedCustomers = useMemo(() => {
-    const filtered = customers.filter((customer) => {
-      const name = getCustomerName(customer).toLowerCase();
-      const phone = String(customer.phone || customer.whatsapp_number || '').toLowerCase();
-      const matchesSearch = !query || name.includes(query.toLowerCase()) || phone.includes(query.toLowerCase());
-      const customerLabels = Array.isArray(customer.labels) ? customer.labels : [];
-      const matchesLabels = !selectedLabels.length || selectedLabels.every((label) => customerLabels.includes(label));
-      return matchesSearch && matchesLabels;
-    });
-
-    return filtered.sort((a, b) => {
-      if (sort === 'name') {
-        const compare = getCustomerName(a).toLowerCase().localeCompare(getCustomerName(b).toLowerCase());
-        return direction === 'asc' ? compare : -compare;
-      }
-      const first = sort === 'dateAdded' ? a.created_at : a.last_contact_at || a.last_contact;
-      const second = sort === 'dateAdded' ? b.created_at : b.last_contact_at || b.last_contact;
-      const firstTime = first ? new Date(first).getTime() : NaN;
-      const secondTime = second ? new Date(second).getTime() : NaN;
-      if (Number.isNaN(firstTime) && Number.isNaN(secondTime)) return 0;
-      if (Number.isNaN(firstTime)) return 1;
-      if (Number.isNaN(secondTime)) return -1;
-      const compare = firstTime - secondTime;
-      return direction === 'asc' ? compare : -compare;
-    });
-  }, [customers, query, selectedLabels, sort, direction]);
-
-  const selectedCustomer = customers.find((customer) => String(customer.id || customer.customer_id) === selectedId) || null;
-  const selectedCustomerLabels = Array.isArray(selectedCustomer?.labels) ? selectedCustomer.labels : EMPTY_LABELS;
-
-  useEffect(() => {
-    setNotes(selectedCustomer?.notes || '');
-    setLabelsDraft(selectedCustomerLabels);
-    setFieldErrors({});
-  }, [selectedId, selectedCustomer?.notes, selectedCustomerLabels]);
-
-  const setParam = (key, value) => {
-    const next = new URLSearchParams(searchParams);
-    if (value === '' || value === null || value === undefined) next.delete(key);
-    else next.set(key, value);
-    setSearchParams(next, { replace: true });
-  };
-
-  const toggleLabel = (label) => {
-    const next = selectedLabels.includes(label) ? selectedLabels.filter((item) => item !== label) : [...selectedLabels, label];
-    setParam('label', next.join(','));
-  };
-
-  const clearFiltersAndSelection = () => {
-    const next = new URLSearchParams(searchParams);
-    ['customer', 'q', 'label'].forEach((key) => next.delete(key));
-    setSearchParams(next, { replace: true });
-  };
-
-  const addCustomerLabel = () => {
-    const label = newLabel.trim();
-    if (!label) return;
-    if (labelsDraft.some((item) => item.toLowerCase() === label.toLowerCase())) {
-      toast.info('Label already added', 'Choose another label name.');
-      return;
-    }
-    setLabelsDraft((current) => [...current, label]);
-    setFieldErrors((current) => ({ ...current, labels: '' }));
-    setNewLabel('');
-  };
-
-  const saveCustomerDetails = async () => {
-    if (!selectedCustomer || isSavingDetails) return;
-    const id = selectedCustomer.id || selectedCustomer.customer_id;
-    setIsSavingDetails(true);
-    setFieldErrors({});
-    const pendingId = toast.loading('Saving customer details', 'Updating notes and labels…');
-    try {
-      await customersApi.request({ method: 'PATCH', id, body: { labels: labelsDraft, notes } });
-      setCustomers((current) => current.map((customer) => String(customer.id || customer.customer_id) === String(id) ? { ...customer, labels: labelsDraft, notes } : customer));
-      toast.update(pendingId, 'success', 'Customer details saved', 'Notes and labels have been updated.');
-    } catch (error) {
-      const parsed = getDashboardFormErrors(error);
-      setFieldErrors(parsed.fields);
-      toast.update(pendingId, 'error', 'Could not save customer details', parsed.summary);
-    } finally {
-      setIsSavingDetails(false);
-    }
-  };
-
-  return (
-    <div className="bb-customers-premium">
-      <PageHeader
-        eyebrow="YOUR CUSTOMER RELATIONSHIPS"
-        title="Customers"
-        description="Customer conversations, contact details and follow-up notes — all in one workspace."
-        actions={<button type="button" className="dp-secondary-button bb-customers-refresh" onClick={() => loadCustomers({ notify: true })} disabled={isLoading}><RefreshCw size={15} /> {isLoading ? 'Loading…' : 'Refresh customers'}</button>}
-      />
-      {loadError && <div className="dp-inline-notice dp-api-error" role="alert">{loadError}</div>}
-      <section className={`dp-customers-workspace ${selectedId ? 'has-selection' : ''}`}>
-        <div className="dp-customers-list-pane">
-          <label className="dp-customer-search"><Search size={17} /><input value={query} onChange={(event) => setParam('q', event.target.value)} placeholder="Search by name or phone…" /></label>
-          <div className="dp-customer-list-controls">
-            <div className="dp-label-filter-wrap">
-              <button type="button" className={`dp-secondary-button dp-label-filter-button ${selectedLabels.length ? 'is-selected' : ''}`} onClick={() => setLabelMenuOpen((open) => !open)}><Tag size={14} /> Filter by Label <ChevronDown size={13} /></button>
-              {labelMenuOpen && <div className="dp-label-filter-menu">
-                {labels.length ? labels.map((label) => <label key={label}><input type="checkbox" checked={selectedLabels.includes(label)} onChange={() => toggleLabel(label)} />{label}</label>) : <p>Labels will appear when customers are saved.</p>}
-                <button type="button" onClick={() => setParam('label', '')}>Clear filters</button>
-              </div>}
-            </div>
-            <div className="dp-customer-sort">
-              <span>SORT BY</span>
-              <select value={sort} onChange={(event) => setParam('sort', event.target.value)} aria-label="Sort customers"><option value="lastContact">Last Contact</option><option value="name">Name</option><option value="dateAdded">Date Added</option></select>
-              <button type="button" className="dp-icon-action" onClick={() => setParam('direction', direction === 'asc' ? 'desc' : 'asc')} aria-label={`Sort ${direction === 'asc' ? 'descending' : 'ascending'}`}>{direction === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}</button>
-            </div>
-          </div>
-          <div className="dp-customers-list-scroll">
-            {isLoading && !customers.length ? <div className="dp-customer-list-message">Loading customers…</div> : sortedCustomers.length ? sortedCustomers.map((customer) => {
-              const id = String(customer.id || customer.customer_id);
-              return (
-                <button type="button" key={id} className={`dp-customer-row ${selectedId === id ? 'active' : ''}`} onClick={() => setParam('customer', id)}>
-                  <span className="dp-customer-avatar">{getCustomerName(customer).charAt(0).toUpperCase()}</span>
-                  <span className="dp-customer-row-main"><strong>{getCustomerName(customer)}</strong><small>{customer.phone || customer.whatsapp_number || 'No phone number'}</small><span className="dp-customer-labels">{(customer.labels || []).slice(0, 2).map((label) => <i key={label}>{label}</i>)}</span></span>
-                  <time>{formatLastContact(customer.last_contact_at || customer.last_contact)}</time>
-                </button>
-              );
-            }) : loadError ? <div className="dp-customer-list-message">Couldn't load customers. Check your connection and refresh.</div> : <EmptyState icon={MessageCircle} title="No customers yet" description="People who message your business will appear here automatically." />}
-          </div>
-        </div>
-
-        <div className="dp-customer-detail-pane">
-          {!selectedCustomer ? (
-            <div className="dp-customer-detail-empty"><Users size={25} /><p>{selectedId ? 'This customer is not in the current filtered list.' : 'Select a customer to view details'}</p>{selectedId && <button type="button" className="dp-text-button" onClick={clearFiltersAndSelection}>Clear filters and selection</button>}</div>
-          ) : (
-            <div className="dp-customer-detail-content">
-              <div className="dp-customer-detail-mobile-back"><button type="button" className="dp-text-button" onClick={() => setParam('customer', '')}><ArrowLeft size={15} /> Back to customers</button></div>
-              <div className="dp-customer-detail-heading">
-                <span className="dp-customer-avatar large">{getCustomerName(selectedCustomer).charAt(0).toUpperCase()}</span>
-                <div><h2>{getCustomerName(selectedCustomer)}</h2><p>{selectedCustomer.phone || selectedCustomer.whatsapp_number || 'No phone number'}</p></div>
-                <button type="button" className="dp-primary-button" onClick={() => navigate(`/dashboard/chats?customer=${encodeURIComponent(selectedId)}`)}><MessageCircle size={15} /> Open chat</button>
-              </div>
-              <Panel className="dp-customer-detail-card">
-                <div className="dp-panel-heading"><h3>Customer labels</h3></div>
-                <div className="dp-customer-label-editor">
-                  {[...new Set([...labels, ...labelsDraft])].map((label) => <label key={label}><input type="checkbox" checked={labelsDraft.includes(label)} onChange={() => { setLabelsDraft((current) => current.includes(label) ? current.filter((item) => item !== label) : [...current, label]); setFieldErrors((current) => ({ ...current, labels: '' })); }} />{label}</label>)}
-                  {!labels.length && !labelsDraft.length && <small>No labels added yet.</small>}
-                </div>
-                <div className="dp-customer-add-label"><input value={newLabel} onChange={(event) => setNewLabel(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCustomerLabel(); } }} placeholder="Add a label" maxLength={40} /><button type="button" className="dp-secondary-button" onClick={addCustomerLabel} disabled={!newLabel.trim()}><Plus size={14} /> Add label</button></div>
-                {fieldErrors.labels && <small className="dp-field-error" role="alert">{fieldErrors.labels}</small>}
-                <label className={`dp-form-field dp-customer-notes ${fieldErrors.notes ? 'dp-form-field-invalid' : ''}`}><span>Notes</span><textarea className="dp-field-control dp-field-textarea" value={notes} onChange={(event) => { setNotes(event.target.value); setFieldErrors((current) => ({ ...current, notes: '' })); }} placeholder="Add notes about this customer…" />{fieldErrors.notes && <small className="dp-field-error" role="alert">{fieldErrors.notes}</small>}</label>
-                <button type="button" className="dp-primary-button bb-customers-save" onClick={saveCustomerDetails} disabled={isSavingDetails}>{isSavingDetails ? 'Saving…' : 'Save customer details'}</button>
-              </Panel>
-              <div className="dp-customer-related-grid">
-                <Panel className="dp-customer-detail-card"><div className="dp-panel-heading"><h3>Orders</h3></div>{(selectedCustomer.orders || []).length ? selectedCustomer.orders.map((order) => <RelatedRow key={order.id || order.order_number} title={order.order_number || order.reference || 'Order'} detail={order.status || ''} value={order.total || order.amount || ''} />) : <p className="dp-muted">No orders linked to this customer.</p>}</Panel>
-                <Panel className="dp-customer-detail-card"><div className="dp-panel-heading"><h3>Appointments</h3></div>{(selectedCustomer.appointments || []).length ? selectedCustomer.appointments.map((appointment) => <RelatedRow key={appointment.id} title={appointment.service_name || appointment.service || 'Appointment'} detail={formatDate(appointment.start_at || appointment.date)} value={appointment.status || ''} />) : <p className="dp-muted"><CalendarDays size={14} /> No appointments linked to this customer.</p>}</Panel>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-    </div>
-  );
+export default function CustomersPage(){
+  const permission=usePermission('campaigns:manage'),{config,error}=useReleaseConfig();
+  return <div className="cr-page"><Header title="Customers & Contact Lists" description="Manage WhatsApp contacts, consent and CSV audiences."/>
+    {!permission?<Panel>Contact management is not permitted for this workspace role.</Panel>:config?.enabled?<Contacts config={config}/>:<FeatureNotice config={config} error={error}/>}
+  </div>;
 }

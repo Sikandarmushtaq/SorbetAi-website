@@ -1,4 +1,6 @@
 const rules = [
+  { pattern: /^message-templates\/([\w-]+)$/, route: id => "/dashboard/templates?id="+id },
+  { pattern: /^campaigns\/([\w-]+)$/, route: id => "/dashboard/campaigns?id="+id },
   {
     pattern: /^change-requests\/([\w-]+)$/,
 

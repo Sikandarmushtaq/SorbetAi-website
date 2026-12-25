@@ -34,6 +34,7 @@ export const adminNavGroups = [
     title: "Platform management",
 
     items: [
+      item("organizations", "Organizations", Building2),
       item("businesses", "Businesses", Building2),
 
       item("users", "Users Management", Users),

@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Clock3, MessageSquareText, RefreshCw, Search } from 'lucide-react';
 import { PageHeader, Modal, useNotice } from '../../../components/dashboard/common/DashboardUI';
 import { useAuth } from '../../../context/AuthContext';
-import { getCurrentWorkspace } from '../../../services/dashboardApi';
 import { requestsApi } from '../../../services/dashboard/requests.api.js';
 
 import {
@@ -39,7 +38,6 @@ export default function RequestsInboxPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { Notice, showNotice } = useNotice();
-  const [workspaceRole, setWorkspaceRole] = useState('');
   const [memberOptions, setMemberOptions] =
     useState([]);
 
@@ -51,8 +49,9 @@ export default function RequestsInboxPage() {
 
   const [membersReload, setMembersReload] =
     useState(0);
-  const role = String(workspaceRole || user?.workspace_role || user?.role || '').toLowerCase();
-  const isManager = ['owner', 'admin'].includes(role);
+  const permissionKeys=user?.current_workspace?.access_manifest?.permissions||[];
+  const isManager=permissionKeys.includes('requests:manage');
+  const canUpdate=permissionKeys.includes('requests:update');
   const [status, setStatus] = useState('new');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -76,36 +75,10 @@ export default function RequestsInboxPage() {
   const [transitionReason, setTransitionReason] = useState('');
   const [transitionError, setTransitionError] = useState('');
 
-  useEffect(() => {
-    let active = true;
 
-    getCurrentWorkspace()
-
-      .then(ws => {
-        if (active) {
-
-          setWorkspaceRole(
-            ws?.my_role ||
-            ws?.workspace?.my_role ||
-            ws?.role ||
-            ''
-          );
-        }
-      })
-
-      .catch(() => {
-        if (active) {
-          setWorkspaceRole('');
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-
-  }, [user?.id]);
 
   useEffect(() => {
+    if (!isManager) {setMemberOptions([]);setMembersError('');setMembersLoading(false);return;}
     let active = true;
 
     setMembersLoading(true);
@@ -141,6 +114,7 @@ export default function RequestsInboxPage() {
   }, [
     user?.id,
     membersReload,
+    isManager,
   ]);
   useEffect(() => { const id = setTimeout(() => setQuery(q.trim()), 300); return () => clearTimeout(id); }, [q]);
 
@@ -501,10 +475,10 @@ export default function RequestsInboxPage() {
               {hasFieldError(fieldErrors, 'summary') && <small className="kr-error" role="alert">{hasFieldError(fieldErrors, 'summary')}</small>}
               <button type="button" className="kr-primary" onClick={saveDetails} disabled={busy}>{busy ? 'Saving…' : 'Save request updates'}</button>
             </>}
-            {!!transitions.length && <><h3>Allowed next actions</h3><div className="kr-tools">{transitions.map((next) => <button type="button" key={next} className="kr-secondary" disabled={busy} onClick={() => changeStatus(next)}>{statusLabel(next)}</button>)}</div></>}
+            {canUpdate && !!transitions.length && <><h3>Allowed next actions</h3><div className="kr-tools">{transitions.map((next) => <button type="button" key={next} className="kr-secondary" disabled={busy} onClick={() => changeStatus(next)}>{statusLabel(next)}</button>)}</div></>}
             <h3>Private team notes</h3>
-            <textarea rows={3} value={note} maxLength={2000} placeholder="Only your team can see these notes" onChange={(e) => setNote(e.target.value)} />
-            <button type="button" className="kr-secondary" disabled={busy || !note.trim()} onClick={addNote}>Add internal note</button>
+            {canUpdate && <><textarea rows={3} value={note} maxLength={2000} placeholder="Only your team can see these notes" onChange={(e) => setNote(e.target.value)} />
+            <button type="button" className="kr-secondary" disabled={busy || !note.trim()} onClick={addNote}>Add internal note</button></>}
             {Array.isArray(detail.source_excerpt) && detail.source_excerpt.length > 0 && <details><summary>Customer conversation excerpt</summary>{detail.source_excerpt.map((entry, index) => <p key={index}><strong>{entry.role}:</strong> {entry.text}</p>)}</details>}
             <h3><Clock3 size={15}/> Activity timeline</h3>
             <div className="kr-timeline">{events.map((entry) => <article key={entry.id}><strong>{(entry.action || 'Event').replaceAll('_', ' ')}</strong><small>{dateTime(entry.created_at)}</small>{entry.payload?.text && <p>{entry.payload.text}</p>}{entry.payload?.reason && <p>{entry.payload.reason}</p>}</article>)}{!events.length && <p className="kr-muted">No activity yet.</p>}</div>

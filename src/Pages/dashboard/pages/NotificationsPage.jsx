@@ -61,6 +61,7 @@ function NotificationList({ scope, setScope }) {
 
   const {
     owner,
+    canMarkRead,
     roleLoading,
     unreadCount: workspaceUnreadCount,
     revision,
@@ -209,7 +210,7 @@ function NotificationList({ scope, setScope }) {
     setBusy(row.id);
 
     try {
-      await markRead(row.id, scope);
+      if ((scope === "account" || canMarkRead) && !row.is_read) await markRead(row.id, scope);
 
       navigate(
         resolveNotificationGoto(
@@ -224,7 +225,7 @@ function NotificationList({ scope, setScope }) {
   };
 
   const readAll = async () => {
-    if (busy) return;
+    if (busy || (scope === "workspace" && !canMarkRead)) return;
 
     setBusy('all');
 
@@ -279,7 +280,7 @@ function NotificationList({ scope, setScope }) {
       ) : !owner ? (
         <div className="bn-card">
           Notifications are available to
-          workspace owners only.
+          members with notification access.
         </div>
       ) : (
         <>
@@ -344,7 +345,7 @@ function NotificationList({ scope, setScope }) {
               <button
                 className="bn-secondary"
                 disabled={
-                  Boolean(busy) ||
+                  Boolean(busy) || (scope === "workspace" && !canMarkRead) ||
                   unreadCount === 0
                 }
                 onClick={readAll}

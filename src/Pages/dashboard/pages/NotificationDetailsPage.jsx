@@ -75,6 +75,7 @@ export default function NotificationDetailsPage() {
 
   const {
     owner,
+    canMarkRead,
     roleLoading,
     markRead,
   } = useNotifications();
@@ -117,7 +118,7 @@ export default function NotificationDetailsPage() {
           return;
         }
 
-        if (!found.is_read) await markRead(found.id, scope);
+        if (!found.is_read && (scope === "account" || canMarkRead)) await markRead(found.id, scope);
         if (notificationId) {
           navigate(
             resolveNotificationGoto(
@@ -152,6 +153,7 @@ export default function NotificationDetailsPage() {
     owner,
     notificationId,
     announcementId,
+    canMarkRead,
     markRead,
     navigate,
   ]);
@@ -178,7 +180,7 @@ export default function NotificationDetailsPage() {
         ) : !owner ? (
           <p>
             This page is available to
-            workspace owners only.
+            members with notification access.
           </p>
         ) : loading ? (
           <p>Opening notification…</p>

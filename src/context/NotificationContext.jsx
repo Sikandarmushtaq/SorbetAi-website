@@ -51,6 +51,9 @@ export function NotificationProvider({ children }) {
   const userId = user?.id;
   const workspaceId = user?.current_workspace_id;
   const selectedRole = user?.workspace_role;
+  const access = user?.current_workspace?.access_manifest;
+  const canReadNotifications = access?.permissions?.includes("notifications:read") === true;
+  const canMarkRead = access?.permissions?.includes("notifications:mark_read") === true;
 
   const [owner, setOwner] = useState(false);
   // AI Usage requires the explicit workspace membership role, not the platform role.
@@ -108,12 +111,12 @@ export function NotificationProvider({ children }) {
     }
 
     const role = String(selectedRole || "").toLowerCase();
-    setOwner(role === "owner");
+    setOwner(canReadNotifications);
     setUsageRole(role ? { userId, role } : null);
     if (!role) setUsageRoleError("Workspace membership role was not returned.");
     setRoleLoading(false);
     return () => {};
-  }, [userId, workspaceId, selectedRole, roleRevision]);
+  }, [userId, workspaceId, selectedRole, roleRevision, canReadNotifications]);
 
   const reload = useCallback(async () => {
     if (!owner) return;
@@ -259,6 +262,7 @@ export function NotificationProvider({ children }) {
 
   const markRead = useCallback(
     async (id, scope = "workspace") => {
+      if (scope === "workspace" && !canMarkRead) throw new Error("Marking workspace notifications read is not permitted.");
       await notificationsApi.markRead(id, scope);
       if (scope !== "workspace") return;
 
@@ -279,10 +283,11 @@ export function NotificationProvider({ children }) {
 
       await refreshCount();
     },
-    [refreshCount],
+    [refreshCount, canMarkRead],
   );
 
   const markAllRead = useCallback(async (scope = "workspace") => {
+    if (scope === "workspace" && !canMarkRead) throw new Error("Marking workspace notifications read is not permitted.");
     await notificationsApi.markAllRead(scope);
     if (scope !== "workspace") return;
 
@@ -300,13 +305,14 @@ export function NotificationProvider({ children }) {
     setRevision((old) => old + 1);
 
     await refreshCount();
-  }, [refreshCount]);
+  }, [refreshCount, canMarkRead]);
 
   const canViewAiUsage =
-    usageRole?.userId === userId && usageRole?.role === "owner" && !roleLoading;
+    usageRole?.userId === userId && access?.permissions?.includes("ai_usage:read") === true && !roleLoading;
   const value = useMemo(
     () => ({
       owner,
+      canMarkRead,
       subscribeTyping,
       canViewAiUsage,
       usageRoleError,
@@ -325,6 +331,7 @@ export function NotificationProvider({ children }) {
     [
       subscribeTyping,
       owner,
+      canMarkRead,
       canViewAiUsage,
       usageRoleError,
       reloadWorkspaceRole,

@@ -1,3 +1,4 @@
+import {setTeamChallenge} from '../../../services/teamActivation';
 import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Mail, Eye, EyeOff, Pencil } from 'lucide-react';
@@ -58,6 +59,7 @@ export default function SignIn() {
       if (!confirmedUser) throw new Error('Unable to verify your session. Please try again.');
       navigate(dashboardDestination(location.state, confirmedUser, result.goto), { replace: true });
     } catch (error) {
+      if (error.code === 'AUTH_403_TEAM_ACTIVATION_REQUIRED' && error.data?.activation_token) { setTeamChallenge(error.data); setPassword(''); navigate('/team-activation', {replace:true}); return; }
       if (['AUTH_403_EMAIL_NOT_VERIFIED', 'AUTH_403_UNVERIFIED'].includes(error.code)) {
         window.localStorage.setItem('bellbee_pending_verification_email', address);
         navigate('/verify-email', {

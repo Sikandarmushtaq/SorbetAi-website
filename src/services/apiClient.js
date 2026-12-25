@@ -97,6 +97,7 @@ export class DashboardApiError extends Error {
     status = 0,
     endpoint = "",
     errors = null,
+    data = null,
   ) {
     super(message);
 
@@ -105,6 +106,7 @@ export class DashboardApiError extends Error {
     this.status = status;
     this.endpoint = endpoint;
     this.errors = errors;
+    this.data = data;
   }
 }
 
@@ -333,6 +335,7 @@ function unwrapResponse(payload, status, endpoint) {
       status,
       endpoint,
       payload?.errors,
+      payload?.data,
     );
   }
 
@@ -637,6 +640,7 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
       response.status,
       endpoint,
       payload?.errors,
+      payload?.data,
     );
   }
 

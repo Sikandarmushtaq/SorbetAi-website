@@ -1520,17 +1520,7 @@ export default function BrainPage() {
 
   const { Notice, showNotice } = useNotice();
   const { user } = useAuth();
-  const [workspaceRole, setWorkspaceRole] = useState(null);
-  const role = String(workspaceRole || user?.workspace_role || user?.current_workspace?.role || user?.role || user?.workspaces?.[0]?.role || '').toLowerCase();
-  const readOnly = role === 'agent';
-  useEffect(() => {
-    let active = true;
-    getCurrentWorkspace().then((data) => {
-      if (active) setWorkspaceRole(data?.my_role || data?.role || null);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
-
+  const readOnly = !user?.current_workspace?.access_manifest?.permissions?.includes('ai_brain:update');
 
   const [overview, setOverview] = useState(null);
   const [overviewSource, setOverviewSource] = useState('knowledge');

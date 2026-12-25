@@ -1,3 +1,4 @@
+import {useAccessNavigation,dashboardSection} from './accessNavigation';
 import "./DashboardLayout.css";
 import "../styles/DashboardShared.css";
 import "../styles/DashboardPremium.css";
@@ -72,6 +73,7 @@ function ActiveDashboardLayout() {
 
   const location = useLocation();
 
+  const allowed = useAccessNavigation();
   const isHome = location.pathname.replace(/\/+$/, "") === "/dashboard";
 
   useEffect(() => {
@@ -88,7 +90,7 @@ function ActiveDashboardLayout() {
             <div className="db-main">
               <Header />
 
-              <GlobalAlerts />
+              {allowed("channels") && <GlobalAlerts />}
 
               {mobileMoreOpen ? (
                 <MobileMoreMenu onNavigate={() => setMobileMoreOpen(false)} />
@@ -104,9 +106,9 @@ function ActiveDashboardLayout() {
                   </div>
 
                   <div className="bb-user-stage-inner">
-                    {isHome && <DashboardWelcome />}
+                    {isHome && allowed("") && <DashboardWelcome />}
 
-                    <Outlet />
+                    {allowed(dashboardSection(location.pathname)) ? <Outlet /> : <section className="cr-panel"><h2>Section unavailable</h2><p>Your current workspace does not grant access to this section.</p><a href="/organizations">Organization & team</a></section>}
                   </div>
                 </main>
               )}

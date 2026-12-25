@@ -335,7 +335,7 @@ export function AuthProvider({ children }) {
   const { user, isLoading, error } = session;
 
   const needsOnboarding =
-    !isPlatformSuperadmin(user) &&
+    !isPlatformSuperadmin(user) && user?.account_state !== "team" &&
     (user?.is_onboarded === false ||
       (user?.is_onboarded == null &&
         user?.phone === null &&

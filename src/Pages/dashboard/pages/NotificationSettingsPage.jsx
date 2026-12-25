@@ -1,3 +1,4 @@
+import {useAuth} from '../../../context/AuthContext';
 import {
   useCallback,
   useEffect,
@@ -29,10 +30,10 @@ import {
 import './NotificationSystem.css';
 
 export default function NotificationSettingsPage() {
+  const {isAuthenticated: owner}=useAuth();
   const { Notice, showNotice } = useNotice();
 
   const {
-    owner,
     roleLoading,
   } = useNotifications();
 
@@ -259,7 +260,7 @@ export default function NotificationSettingsPage() {
       ) : !owner ? (
         <div className="bn-card">
           Notification preferences are available
-          to workspace owners only.
+          to signed-in accounts.
         </div>
       ) : (
         <>

@@ -1,3 +1,4 @@
+import {useAccessNavigation} from './accessNavigation';
 import "./Header.css";
 import WorkspaceControls from "./WorkspaceControls";
 
@@ -95,9 +96,10 @@ export default function Header() {
 
   const toast = useOptionalDashboardToast();
 
+  const allowed=useAccessNavigation();
   const {
     owner,
-    canViewAiUsage,
+    canMarkRead,
     notifications,
     unreadCount,
     loading: notificationsLoading,
@@ -137,9 +139,9 @@ export default function Header() {
           route: allDashboardItems.find((item) => item.id === link.id),
         }))
         .filter(
-          (link) => link.route && (!link.route.ownerOnly || canViewAiUsage),
+          (link) => link.route && allowed(link.route.id),
         ),
-    [canViewAiUsage],
+    [allowed],
   );
 
   const filteredQuickLinks = useMemo(() => {
@@ -315,7 +317,7 @@ export default function Header() {
     setNotificationBusy(true);
 
     try {
-      await markRead(row.id);
+      if (canMarkRead && !row.is_read) await markRead(row.id);
 
       setNotificationsOpen(false);
 
@@ -330,7 +332,7 @@ export default function Header() {
   };
 
   const readAll = async () => {
-    if (notificationLock.current) return;
+    if (notificationLock.current || !canMarkRead) return;
 
     notificationLock.current = true;
     setNotificationBusy(true);
@@ -555,7 +557,7 @@ export default function Header() {
             >
               <Bell size={18} />
 
-              {unreadCount > 0 && (
+              {unreadCount > 0 && canMarkRead && (
                 <span className="db-notification-count">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
@@ -629,7 +631,7 @@ export default function Header() {
                   </div>
                 ) : null}
 
-                {unreadCount > 0 && (
+                {unreadCount > 0 && canMarkRead && (
                   <button
                     type="button"
                     className="db-notification-dropdown-footer"

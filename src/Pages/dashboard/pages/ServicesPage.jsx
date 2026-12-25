@@ -1,3 +1,4 @@
+import {usePermission} from '../../../components/dashboard/campaigns/ReleaseUI';
 import { DashboardPagination, ConfirmAction, ImportResult } from "../../../components/dashboard/common/DashboardControls";
 import { downloadServerCsv, unwrapCommerceRecord, versionOf } from "../../../services/dashboard/commerceHelpers";
 
@@ -156,6 +157,7 @@ function validateService(form, pricingOptions) {
 }
 
 export default function ServicesPage() {
+  const canWrite=usePermission("services:write"); const canExport=usePermission("services:export");
   const toast = useDashboardToast();
 
   const [services, setServices] =
@@ -662,7 +664,7 @@ export default function ServicesPage() {
                 : "Refresh"}
             </button>
 
-            <button
+            {canWrite && <button
               type="button"
               className="dp-secondary-button"
               onClick={() =>
@@ -675,9 +677,9 @@ export default function ServicesPage() {
               {isImporting
                 ? "Importing…"
                 : "Import CSV"}
-            </button>
+            </button>}
 
-            <button
+            {canExport && <button
               type="button"
               className="dp-secondary-button"
               onClick={exportServices}
@@ -686,9 +688,9 @@ export default function ServicesPage() {
               <Download size={15} />
 
               Export CSV
-            </button>
+            </button>}
 
-            <button
+            {canWrite && <button
               type="button"
               className="dp-primary-button"
               onClick={openForm}
@@ -696,7 +698,7 @@ export default function ServicesPage() {
               <Plus size={15} />
 
               Add service
-            </button>
+            </button>}
           </>
         }
       />
@@ -706,7 +708,7 @@ export default function ServicesPage() {
         type="file"
         accept=".csv,text/csv"
         className="dp-visually-hidden"
-        onChange={importCsv}
+        onChange={canWrite ? importCsv : undefined}
       />
 
       {loadError && (
@@ -817,7 +819,7 @@ export default function ServicesPage() {
                         {item.description ||
                           "No description added"}
                       </small>
-                      <div style={{display:"flex", gap:8, flexWrap:"wrap"}}><button type="button" className="dp-text-button" onClick={() => editService(item)}>View / Edit</button><button type="button" className="dp-text-button" onClick={() => {setDeleteError("");setConfirmDelete(item);}}>Delete / Archive</button></div>
+                      <div style={{display:"flex", gap:8, flexWrap:"wrap"}}>{canWrite && <button type="button" className="dp-text-button" onClick={() => editService(item)}>View / Edit</button>}{canWrite && <button type="button" className="dp-text-button" onClick={() => {setDeleteError("");setConfirmDelete(item);}}>Delete / Archive</button>}</div>
                     </div>
 
                     <span>

@@ -1,4 +1,4 @@
-import { useNotifications } from "../../../context/NotificationContext";
+import {useAccessNavigation} from './accessNavigation';
 import "./MobileMoreMenu.css";
 import { ChevronRight } from "lucide-react";
 import { NavLink } from "react-router-dom";
@@ -7,7 +7,7 @@ import { navigationGroups, utilityItems } from "./navigation";
 const routeFor = (id) => `/dashboard/${id}`;
 
 export default function MobileMoreMenu({ onNavigate }) {
-  const { canViewAiUsage } = useNotifications();
+  const allowed = useAccessNavigation();
   return (
     <nav className="db-mobile-more-menu" aria-label="All dashboard sections">
       {navigationGroups.map((group) => (
@@ -15,7 +15,7 @@ export default function MobileMoreMenu({ onNavigate }) {
           <p>{group.title}</p>
           <div className="db-mobile-more-list">
             {group.items
-              .filter((item) => !item.ownerOnly || canViewAiUsage)
+              .filter((item) => allowed(item.id))
               .map(({ id, label, icon: Icon }) => (
                 <NavLink
                   key={id}
@@ -34,9 +34,9 @@ export default function MobileMoreMenu({ onNavigate }) {
         </section>
       ))}
       <section className="db-mobile-more-group">
-        <p>Account</p>
+        <p>Account</p><a className="db-mobile-more-link" href="/organizations">Organization & Team</a>
         <div className="db-mobile-more-list">
-          {utilityItems.map(({ id, label, icon: Icon }) => (
+          {utilityItems.filter(item=>allowed(item.id)).map(({ id, label, icon: Icon }) => (
             <NavLink
               key={id}
               to={routeFor(id)}

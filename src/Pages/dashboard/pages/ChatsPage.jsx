@@ -1,3 +1,4 @@
+import {campaignReleaseApi} from '../../../services/dashboard/campaignRelease.api';
 import {
   Fragment,
   useCallback,
@@ -205,8 +206,6 @@ function apiError(error) {
     window_closed:
       "The WhatsApp 24-hour messaging window is closed. An approved template is required.",
 
-    consent_required: "This customer has opted out of messages.",
-
     handover_not_waiting:
       "This request is no longer waiting. Refresh the conversation.",
 
@@ -218,6 +217,8 @@ function apiError(error) {
     template_not_found:
       "The template is no longer available for this endpoint.",
     template_not_approved: "This template is not approved.",
+    consent_required: "This contact opted out of marketing messages.",
+    template_header_file_missing: "The template requires an uploaded header file.",
     invalid_template_variables: "Check the template variable values and count.",
     invalid_text: "Enter a valid message.",
   };
@@ -609,6 +610,7 @@ function InboxFilters({ filters, onChange, onReset }) {
 function ConversationPanel({
   api,
   canReplyPermission,
+  permissions = [],
   conversationId,
   listRow,
   canManage,
@@ -738,7 +740,7 @@ function ConversationPanel({
    */
 
   const gates = composerCapabilities(
-    selectedDetail,
+    selectedDetail ? { ...selectedDetail, capabilities: selectedDetail.capabilities ? {...selectedDetail.capabilities, can_send_attachments:selectedDetail.capabilities.can_send_attachments && permissions.includes("attachments:send"), can_send_templates:selectedDetail.capabilities.can_send_templates && permissions.includes("templates:send"), can_send_typing:selectedDetail.capabilities.can_send_typing && permissions.includes("conversations:typing")} : null } : null,
     canReplyPermission && !accessBlocked && !controlRejected,
   );
   const removeMessage = useCallback(messageId => {
@@ -775,8 +777,8 @@ function ConversationPanel({
   const composeNotice = canReplyPermission
     ? composerNotice(gates)
     : "You do not have permission to reply.";
-  const canTakeover = gates.takeover;
-  const canAccept = gates.accept;
+  const canTakeover = gates.takeover && permissions.includes("conversations:takeover");
+  const canAccept = gates.accept && permissions.includes("conversations:takeover");
 
   const fullPhone = selectedDetail?.customer?.phone_e164;
 
@@ -1237,6 +1239,7 @@ function ConversationPanel({
 
   const markVisibleRead = useCallback(async () => {
     if (
+      !permissions.includes("conversations:read_receipt") ||
       !messages.length ||
       blockedRef.current ||
       operationLock.current ||
@@ -1318,7 +1321,7 @@ function ConversationPanel({
     } finally {
       readingRef.current = false;
     }
-  }, [api, conversationId, messages, onUpdate, clearRestrictedData]);
+  }, [api, conversationId, messages, onUpdate, clearRestrictedData, permissions]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -1741,6 +1744,7 @@ function ConversationPanel({
   );
   async function sendTemplate(payload, resetKey, endpointId) {
     if (
+      !permissions.includes("templates:send") ||
       !latestCanSend("template") ||
       detailRef.current?.endpoint_id !== endpointId
     )
@@ -2377,6 +2381,7 @@ function ConversationPanel({
                   disabled={
                     Boolean(busy) ||
                     isClosed ||
+                    !permissions.includes("conversations:return_to_ai") ||
                     !["human_active", "awaiting_human"].includes(mode) ||
                     !Number.isInteger(selectedDetail.control_version)
                   }
@@ -2445,15 +2450,15 @@ function ConversationPanel({
 
               {menuOpen && (
                 <div className="si-dropdown" aria-label="Conversation actions">
-                  <button type="button" onClick={downloadChat}>
+                  {permissions.includes("conversations:export") && <button type="button" onClick={downloadChat}>
                     <Download size={16} />
 
                     <span>Download Chat</span>
 
                     <small>PDF</small>
-                  </button>
+                  </button>}
 
-                  <button
+                  {permissions.includes(isClosed ? "conversations:reopen" : "conversations:close") && <button
                     type="button"
                     onClick={() =>
                       openConfirmation(isClosed ? "reopen" : "close")
@@ -2462,8 +2467,9 @@ function ConversationPanel({
                     {isClosed ? <RotateCcw size={16} /> : <Archive size={16} />}
 
                     <span>{isClosed ? "Reopen Chat" : "Close Chat"}</span>
-                  </button>
+                  </button>}
 
+                  {selectedDetail?.channel === "whatsapp" && canReplyPermission && selectedDetail?.customer?.consent !== "opted_out" && <button type="button" onClick={()=>{if(window.confirm("Record marketing opt-out for this customer?"))runOperation("opt-out",async()=>{await campaignReleaseApi.conversationOptOut(conversationId);showNotice("Opt-out recorded.","success");refreshRef.current();});}}>Record marketing opt-out</button>}
                   {canManage && (
                     <>
                       <div className="si-dropdown-divider" />
@@ -2588,14 +2594,14 @@ function ConversationPanel({
             const label =
               message.role === "assistant"
                 ? "AI Assistant"
-                : message.role === "agent"
+                : message.role === "campaign" ? "Campaign" : message.role === "agent"
                   ? "Human"
                   : inbound
                     ? customerName(current)
                     : message.role || "Message";
 
             const canResend =
-              !message.deleted_at && canSendMessageType(gates, message.message_type) &&
+              permissions.includes("conversations:resend") && !message.deleted_at && canSendMessageType(gates, message.message_type) &&
               message.role === "agent" &&
               ["failed", "unknown"].includes(message.delivery_state) &&
               !alreadyResent.has(message.id);
@@ -2654,7 +2660,7 @@ function ConversationPanel({
                       Resend
                     </button>
                   )}
-                  <MessageActions seconds={undoState.countdown(message)} busy={Boolean(busy)} message={message} gates={gates} userId={userId} canReply={canReplyPermission} canManage={canManageMessages} onUndo={() => undoMessage(message)} onDelete={() => openConfirmation("delete-message", message)} onMutate={(action, text) => mutateMessage(message, action, text)} onRevisions={signal => loadMessageRevisions(message, signal)} />
+                  {canReplyPermission && <MessageActions seconds={undoState.countdown(message)} busy={Boolean(busy)} message={message} gates={gates} userId={userId} canReply={canReplyPermission} canManage={canManageMessages} onUndo={() => undoMessage(message)} onDelete={() => openConfirmation("delete-message", message)} onMutate={(action, text) => mutateMessage(message, action, text)} onRevisions={signal => loadMessageRevisions(message, signal)} />}
                 </article>
 
                 <HandoverMarkers events={markerGroups.get(message.id)} />
@@ -2688,6 +2694,7 @@ function ConversationPanel({
           busy={Boolean(busy)}
           forceOpen={!gates.text}
           retryRef={templateRetryRef}
+          optedOut={selectedDetail?.customer?.consent === "opted_out"}
           restoredTemplate={restoredTemplate}
           onRestoredTemplate={clearRestoredTemplate}
           onTypingChange={changeTyping}
@@ -2988,7 +2995,7 @@ function ChatsWorkspaceGate({ user, selectedWorkspace }) {
       )
     : null;
   const role = String(
-    info?.my_role ||
+    user?.current_workspace?.access_manifest?.role || info?.my_role ||
       workspace?.my_role ||
       info?.membership?.role ||
       membership?.role ||
@@ -3001,7 +3008,7 @@ function ChatsWorkspaceGate({ user, selectedWorkspace }) {
       "",
   ).toLowerCase();
   const permissions =
-    info?.permissions ?? workspace?.permissions ?? membership?.permissions;
+    user?.current_workspace?.access_manifest?.permissions || [];
   const canReplyPermission = Array.isArray(permissions)
     ? permissions.includes("conversations:reply")
     : ["owner", "admin", "agent"].includes(role);
@@ -3013,13 +3020,14 @@ function ChatsWorkspaceGate({ user, selectedWorkspace }) {
       workspaceId={context.id}
       workspaceRole={role}
       canReplyPermission={canReplyPermission}
+      permissions={permissions}
       canManagePermission={Array.isArray(permissions) ? permissions.includes("conversations:manage") : ["owner", "admin"].includes(role)}
       user={user}
     />
   );
 }
 
-function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, canManagePermission, user }) {
+function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, canManagePermission, permissions, user }) {
   const { subscribeTyping, status: socketStatus } = useNotifications();
   const typing = useConversationTyping({ workspaceId, userId: user?.id, subscribe: subscribeTyping, socketStatus });
   const [params, setParams] = useSearchParams();
@@ -3067,7 +3075,7 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, c
   const listWake = useRef(() => {});
 
   const canManage =
-    ["owner", "admin"].includes(workspaceRole) && user?.is_superadmin !== true;
+    canManagePermission && user?.is_superadmin !== true;
 
   /* ========================================
      SELECT CONVERSATION
@@ -3551,6 +3559,7 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, c
               key={`${user?.id || ""}:${selectedId}`}
               api={api}
               canReplyPermission={canReplyPermission}
+              permissions={permissions}
               conversationId={selectedId}
               listRow={selectedRow}
               visitorTyping={typing.entries[selectedId] === true}
@@ -3558,7 +3567,7 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, c
               canManage={canManage}
               canManageMessages={canManagePermission && user?.is_superadmin !== true}
               canClaim={
-                workspaceRole === "agent" && user?.is_superadmin !== true
+                ["agent","support_agent"].includes(workspaceRole) && user?.is_superadmin !== true
               }
               userId={user?.id}
               onBack={() => selectConversation("")}

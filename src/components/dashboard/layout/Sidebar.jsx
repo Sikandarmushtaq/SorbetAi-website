@@ -1,4 +1,4 @@
-import { useNotifications } from "../../../context/NotificationContext";
+import {useAccessNavigation} from './accessNavigation';
 import "./Sidebar.css";
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
@@ -7,7 +7,7 @@ import { navigationGroups } from "./navigation";
 
 // Renders route navigation and supports hover-expand, pinning, and mobile full-screen navigation.
 export default function Sidebar({ mobileOpen, onClose }) {
-  const { canViewAiUsage } = useNotifications();
+  const allowed = useAccessNavigation();
   const [isPinned, setIsPinned] = useState(() => {
     try {
       return window.localStorage.getItem("bellbee_sidebar_pinned") !== "false";
@@ -117,7 +117,7 @@ export default function Sidebar({ mobileOpen, onClose }) {
           <div className="db-nav-group" key={group.title}>
             <p className="db-nav-group-title">{group.title}</p>
             {group.items
-              .filter((item) => !item.ownerOnly || canViewAiUsage)
+              .filter((item) => allowed(item.id))
               .map(({ id, label, icon: Icon }) => (
                 <NavLink
                   key={id}
@@ -138,8 +138,8 @@ export default function Sidebar({ mobileOpen, onClose }) {
         ))}
       </nav>
 
-      <div className="db-sidebar-bottom">
-        <NavLink
+      <div className="db-sidebar-bottom"><a className="db-nav-item" href="/organizations" title="Organization & team"><span className="db-nav-label">Organization & Team</span></a>
+        {allowed("suggestions") && <NavLink
           to="/dashboard/suggestions"
           onClick={handleNavigate}
           title={!expanded ? "Suggestion Box" : undefined}
@@ -151,7 +151,7 @@ export default function Sidebar({ mobileOpen, onClose }) {
             <span className="db-lightbulb-mark">✦</span>
           </span>
           <span className="db-nav-label">Suggestion Box</span>
-        </NavLink>
+        </NavLink>}
       </div>
     </aside>
   );

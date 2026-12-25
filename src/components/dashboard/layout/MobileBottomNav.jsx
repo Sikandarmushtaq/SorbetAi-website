@@ -1,3 +1,4 @@
+import {useAccessNavigation,dashboardSection} from './accessNavigation';
 import "./MobileBottomNav.css";
 import {
   Brain,
@@ -17,6 +18,7 @@ const items = [
 
 export default function MobileBottomNav({ moreOpen, onMoreClick }) {
   const location = useLocation();
+  const allowed=useAccessNavigation();
   const isMoreActive =
     moreOpen || !items.some((item) => item.to === location.pathname);
 
@@ -25,7 +27,7 @@ export default function MobileBottomNav({ moreOpen, onMoreClick }) {
       className="db-mobile-bottom-nav"
       aria-label="Mobile dashboard navigation"
     >
-      {items.map(({ label, to, icon: Icon, end }) => (
+      {items.filter(item=>allowed(dashboardSection(item.to))).map(({ label, to, icon: Icon, end }) => (
         <NavLink
           key={to}
           to={to}

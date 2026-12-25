@@ -1,3 +1,4 @@
+import {usePermission} from '../../../components/dashboard/campaigns/ReleaseUI';
 import './AppointmentsPage.css';
 import './AppointmentsReadiness.css';
 
@@ -559,6 +560,7 @@ function ChangeRequestLink({ request }) {
    ========================================== */
 
 export default function AppointmentsPage() {
+  const canWrite=usePermission("appointments:write");
   const {
     showNotice,
     Notice,
@@ -2379,14 +2381,14 @@ export default function AppointmentsPage() {
             Refresh
           </button>
 
-          <button
+          {canWrite && <button
             type="button"
             className="ap-primary"
             onClick={openNew}
           >
             <Plus size={16} />
             New Booking
-          </button>
+          </button>}
 
         </div>
       </header>
@@ -3207,7 +3209,7 @@ export default function AppointmentsPage() {
                 Close
               </button>
 
-              {currentDetail &&
+              {canWrite && currentDetail &&
                 !terminalStatus && (
                   <button
                     type="button"
@@ -3219,7 +3221,7 @@ export default function AppointmentsPage() {
                   </button>
                 )}
 
-              {currentDetail && (
+              {canWrite && currentDetail && (
                 <button
                   type="button"
                   className="dp-primary-button"

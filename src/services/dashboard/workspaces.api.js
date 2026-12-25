@@ -7,6 +7,7 @@ export const workspacesApi = {
   create: (body, key) => apiRequest(WORKSPACE_DIRECTORY_PATH, {
     method: 'POST', body, headers: { 'Idempotency-Key': key }, requireSuccess: true,
   }),
+  access: signal => apiRequest(CURRENT_WORKSPACE_PATH + "/access", { signal, requireSuccess: true }),
   current: signal => apiRequest(CURRENT_WORKSPACE_PATH, { signal, requireSuccess: true }),
   update: body => apiRequest(CURRENT_WORKSPACE_PATH, { method: 'PATCH', body, requireSuccess: true }),
 };

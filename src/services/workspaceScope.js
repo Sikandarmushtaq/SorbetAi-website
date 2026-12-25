@@ -11,6 +11,8 @@ const storageKey = userId => 'bellbee:workspace:' + userId;
 let activeId = '';
 let controller = new AbortController();
 let closed = false;
+let livePermissions = null;
+export function updateWorkspacePermissions(permissions){livePermissions = Array.isArray(permissions)?new Set(permissions):null;}
 
 export function savedWorkspace(userId) {
   try { return sessionStorage.getItem(storageKey(userId)) || ''; } catch { return ''; }
@@ -27,7 +29,7 @@ export function activateWorkspace(id) {
   controller.abort();
   controller = new AbortController();
   activeId = id;
-  closed = false;
+  closed = false; livePermissions = null;
 }
 export function stopWorkspace() {
   closed = true;
@@ -35,7 +37,7 @@ export function stopWorkspace() {
 }
 export function resetWorkspace() {
   stopWorkspace();
-  activeId = '';
+  activeId = ''; livePermissions=null;
 }
 export const currentWorkspaceId = () => activeId;
 
@@ -52,21 +54,52 @@ export function workspaceFailure(code, id) {
   window.dispatchEvent(new CustomEvent('bellbee:workspace-error', { detail: { code, id } }));
 }
 
+// Client-side defence in depth. The backend remains authoritative.
+function checkAction(path, options) {
+  if (!livePermissions) return;
+  const method = String(options.method || 'GET').toUpperCase();
+  if (['GET','HEAD','OPTIONS'].includes(method)) return;
+  const route=path.split('?')[0];
+  const suffix=route.startsWith(CURRENT_WORKSPACE_PATH)?route.slice(CURRENT_WORKSPACE_PATH.length):'';
+  let key;
+  if (suffix==='') { if (route===CURRENT_WORKSPACE_PATH) key='workspace:update'; }
+  else if (/^\/products(?:\/|$)/.test(suffix))key='products:write';
+  else if (/^\/services(?:\/|$)/.test(suffix))key='services:write';
+  else if (/^\/channels(?:\/|$)/.test(suffix))key='channels:manage';
+  else if (/^\/appointments(?:\/|$)/.test(suffix))key='appointments:write';
+  else if (/^\/orders(?:\/|$)/.test(suffix))key=options.body?.status?'orders:update_status':'orders:write';
+  else if (/^\/requests(?:\/|$)/.test(suffix))key='requests:update';
+  else if (/^\/message-templates(?:\/|$)/.test(suffix))key='templates:manage';
+  else if (/^\/(?:campaigns|contacts|contact-lists)(?:\/|$)/.test(suffix))key='campaigns:manage';
+  else if (/^\/conversations\/[^/]+/.test(suffix)) {
+    const last=suffix.split('/').pop();
+    const actions={read:'conversations:read_receipt',typing:'conversations:typing',takeover:'conversations:takeover',accept:'conversations:takeover','return-to-ai':'conversations:return_to_ai',close:'conversations:close',reopen:'conversations:reopen',attachments:'attachments:send',resend:'conversations:resend','opt-out':'conversations:reply'};
+    key=actions[last]||(last==='messages'&&options.body?.message_type==='template'?'templates:send':last==='assign'?null:method==='DELETE'&&suffix.split('/').length===3?'conversations:manage':'conversations:reply');
+    if(last==='messages'&&options.body?.message_type&&['image','document','video','audio'].includes(options.body.message_type)&&!livePermissions.has('attachments:send'))throw new Error('Attachment sending is not permitted.');
+  }
+  if(key&&!livePermissions.has(key))throw new Error('This action is not permitted in your current workspace.');
+}
+
 // Snapshot headers once, before token refresh, for both REST and streaming.
 // Never silently replace an explicitly stale ID with the current ID.
 export function bindWorkspace(path, options = {}) {
   if (!workspaceRequest(path)) {
     const headers = new Headers(options.headers || {});
     headers.delete('X-Workspace-Id');
+    const orgBase = process.env.REACT_APP_API_ORGANIZATIONS_PATH?.trim().replace(/\/+$/, '') + '/current';
+    if (!under(path.split('?')[0], orgBase)) headers.delete('X-Organization-Id');
+    else if (!isWorkspaceId(headers.get('X-Organization-Id'))) throw new Error('Select an organization first.');
     return { options: { ...options, headers }, release() {} };
   }
   const headers = new Headers(options.headers || {});
+  headers.delete('X-Organization-Id');
   const explicit = headers.get('X-Workspace-Id');
   if (closed || !activeId || (explicit && explicit.toLowerCase() !== activeId.toLowerCase())) {
     const error = new Error('Select an accessible workspace before continuing.');
     error.code = 'WORKSPACE_SCOPE_UNAVAILABLE';
     throw error;
   }
+  checkAction(path, options);
   const id = activeId;
   const scopeSignal = controller.signal;
   const callerSignal = options.signal;
