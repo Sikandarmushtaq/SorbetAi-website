@@ -686,7 +686,9 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
      BACKEND SUCCESS CONFIRMATION
      ========================================== */
 
-  if (options.requireSuccess && payload?.success !== true) {
+  // Explicit failure envelopes are handled by unwrapResponse below so their
+  // original backend message, code and field errors are preserved.
+  if (options.requireSuccess && payload?.success !== true && payload?.success !== false) {
     throw new DashboardApiError(
       "The server did not confirm success.",
       "SUCCESS_NOT_CONFIRMED",
