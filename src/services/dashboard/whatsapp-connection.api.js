@@ -73,4 +73,4 @@ export const whatsappConnectionApi = {
     return call(value, "/retry", "POST", pin ? { pin } : undefined);
   },
   cancel: (value) => call(value, "/cancel", "POST"),
-};
+};  
