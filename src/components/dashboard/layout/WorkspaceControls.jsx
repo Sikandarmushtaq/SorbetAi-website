@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { Building2, Plus, Settings2 } from 'lucide-react';
+import { useAuth } from '../../../context/AuthContext';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { workspacesApi } from '../../../services/dashboard/workspaces.api';
 import { Modal } from '../common/DashboardUI';
@@ -7,6 +8,7 @@ import './WorkspaceControls.css';
 
 export default function WorkspaceControls() {
   const state = useWorkspace();
+  const { user } = useAuth();
   const [mode, setMode] = useState('');
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
@@ -65,6 +67,7 @@ export default function WorkspaceControls() {
     } finally { lock.current = false; setBusy(false); }
   }
   return <div className="bb-workspace-controls">
+    {user?.organization_name && <strong className="bb-workspace-organization">{user.organization_name}</strong>}
     <div className="bb-workspace-picker">
       <Building2 size={17} aria-hidden="true"/>
       <select aria-label="Select workspace" value={selected?.id || ''} disabled={loading || busy || switching || !directory?.items?.length}

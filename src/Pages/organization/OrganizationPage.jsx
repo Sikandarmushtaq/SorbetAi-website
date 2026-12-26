@@ -7,7 +7,11 @@ import {Button,ErrorText,Field,Header,Panel,Pill,PageEnd,useMutation,usePage} fr
 
 const defaultGrant=(workspace_id,role,catalog)=>({workspace_id,role,permissions:(catalog.roles.find(r=>r.role===role)?.permissions||[]).filter(p=>p.default_enabled).map(p=>p.key)});
 function GrantEditor({workspaces,catalog,value,onChange}){
-  function switchRole(id,role){onChange([...value.filter(g=>g.workspace_id!==id),...(role?[defaultGrant(id,role,catalog)]:[])]);}
+  function switchRole(id,role){
+    const existing=value.find(g=>g.workspace_id===id);
+    const next=role?{...defaultGrant(id,role,catalog),...(existing?.status?{status:existing.status}:{})}:null;
+    onChange([...value.filter(g=>g.workspace_id!==id),...(next?[next]:[])]);
+  }
   function toggle(grant,key,checked){
     const rules=catalog.roles.find(r=>r.role===grant.role)?.permissions||[];
     const keys=new Set(grant.permissions);
@@ -16,37 +20,154 @@ function GrantEditor({workspaces,catalog,value,onChange}){
     onChange(value.map(g=>g.workspace_id===grant.workspace_id?{...g,permissions:[...keys]}:g));
   }
   if(!catalog)return <p>Loading permission catalog…</p>;
-  return <div className="cr-page">{workspaces.map(w=>{const grant=value.find(g=>g.workspace_id===w.id);return <fieldset className="cr-fieldset" key={w.id}><legend>{w.name} · {w.status}</legend><Field label="Workspace access"><select value={grant?.role||''} onChange={e=>switchRole(w.id,e.target.value)}><option value="">No access</option><option value="viewer">Viewer</option><option value="support_agent">Support Agent</option></select></Field>{grant&&<div className="cr-grid">{(catalog.roles.find(r=>r.role===grant.role)?.permissions||[]).map(p=><label key={p.key} className="cr-check"><input type="checkbox" checked={grant.permissions.includes(p.key)} onChange={e=>toggle(grant,p.key,e.target.checked)}/>{p.label}</label>)}</div>}</fieldset>;})}{value.some(g=>!workspaces.some(w=>w.id===g.workspace_id))&&<p role="alert">Some existing grants reference workspaces outside this list. They are preserved unless the member is promoted to Admin.</p>}</div>;
+  return <div className="cr-page">{workspaces.map(w=>{const grant=value.find(g=>g.workspace_id===w.id);return <fieldset className="cr-fieldset" key={w.id}><legend>{w.name} · {w.status}{grant?.status&&<> · Member access: <Pill value={grant.status}/></>}</legend><Field label="Workspace access"><select value={grant?.role||''} onChange={e=>switchRole(w.id,e.target.value)}><option value="">No access</option><option value="viewer">Viewer</option><option value="support_agent">Support Agent</option></select></Field>{grant&&<div className="cr-grid">{(catalog.roles.find(r=>r.role===grant.role)?.permissions||[]).map(p=><label key={p.key} className="cr-check"><input type="checkbox" checked={grant.permissions.includes(p.key)} onChange={e=>toggle(grant,p.key,e.target.checked)}/>{p.label}</label>)}</div>}</fieldset>;})}{value.some(g=>!workspaces.some(w=>w.id===g.workspace_id))&&<p role="alert">Some existing grants reference workspaces outside this list. They are preserved unless the member is promoted to Admin.</p>}</div>;
 }
-function MemberEditor({org,member,workspaces,catalog,close,changed}){
-  const [name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[role,setRole]=useState(member?.role||'member'),[grants,setGrants]=useState(member?.workspace_grants||[]);
+function MemberEditor({org,member,reinvite,workspaces,catalog,close,changed,onConflict}){
+  const [name,setName]=useState(reinvite?.full_name||''),[email,setEmail]=useState(reinvite?.email||''),[password,setPassword]=useState(''),[role,setRole]=useState(member?.role||'member'),[grants,setGrants]=useState(member?.workspace_grants||[]);
   const mut=useMutation(),createKey=useRef(crypto.randomUUID());
   const canPromote=org.can_manage_admins===true;
+  const needsPassword=!member&&(!reinvite||reinvite.temporary_password_required!==false);
+  const requiresWorkspace=role==='member'&&(!member||member.temporary_password_required===true||(member.temporary_password_required===undefined&&member.status==='pending'));
+  const missingWorkspace=requiresWorkspace&&!grants.length;
   function change(set){return e=>{set(e.target.value);createKey.current=crypto.randomUUID();};}
+  async function changeAccess(request){
+    try{return await request();}catch(e){
+      if(e.code==='ORGANIZATION_VERSION_CONFLICT')onConflict(e.message);
+      throw e;
+    }
+  }
   function save(e){e.preventDefault();
     const workspace_grants=role==='admin'?[]:grants;
-    if(!member){const body={full_name:name.trim(),email:email.trim(),temporary_password:password,role,workspace_grants};mut.run(()=>api.create(org.id,body,createKey.current),r=>{setPassword('');changed(r.member);});}
-    else if(role!==member.role){mut.run(()=>api.role(org.id,member.id,{role,expected_version:member.version,workspace_grants}),r=>changed(r.member));}
-    else if(role==='member'){mut.run(()=>api.grants(org.id,member.id,{expected_version:member.version,workspace_grants}),r=>changed(r.member));}
+    if(missingWorkspace){mut.setError('Select at least one workspace');return;}
+    if(!member){const body={full_name:name.trim(),email:email.trim(),...(needsPassword?{temporary_password:password}:{}),role,workspace_grants};mut.run(()=>api.create(org.id,body,createKey.current),r=>{setPassword('');changed(r.member);});}
+    else if(role!==member.role){mut.run(()=>changeAccess(()=>api.role(org.id,member.id,{role,expected_version:member.version,workspace_grants})),r=>changed(r.member));}
+    else if(role==='member'){mut.run(()=>changeAccess(()=>api.grants(org.id,member.id,{expected_version:member.version,workspace_grants})),r=>changed(r.member));}
   }
-  return <Panel><h2>{member?'Edit '+member.full_name:'Invite team member'}</h2><ErrorText value={mut.error}/><form className="cr-page" onSubmit={save}>
-    {!member&&<div className="cr-grid"><Field label="Full name"><input required maxLength={100} value={name} onChange={change(setName)}/></Field><Field label="Email"><input required type="email" value={email} onChange={change(setEmail)}/></Field><Field label="Temporary password"><input required type="password" autoComplete="new-password" value={password} onChange={change(setPassword)}/></Field></div>}
+  return <Panel><h2>{member?'Edit '+member.full_name:reinvite?'Re-invite '+reinvite.full_name:'Invite team member'}</h2><ErrorText value={mut.error}/><form className="cr-page" onSubmit={save}>
+    {!member&&<div className="cr-grid"><Field label="Full name"><input required maxLength={100} value={name} onChange={change(setName)}/></Field><Field label="Email"><input required type="email" readOnly={Boolean(reinvite)} value={email} onChange={change(setEmail)}/></Field>{needsPassword&&<Field label="Temporary password"><input required type="password" autoComplete="new-password" value={password} onChange={change(setPassword)}/></Field>}</div>}
     <Field label="Organization role"><select value={role} disabled={!canPromote} onChange={change(setRole)}><option value="member">Team member (workspace grants)</option>{canPromote||role==='admin'?<option value="admin">Organization Admin</option>:null}</select></Field>
     {role==='admin'?<p>Admins have access to all organization workspaces. They cannot manage owners or other admins.</p>:<GrantEditor value={grants} onChange={g=>{setGrants(g);createKey.current=crypto.randomUUID();}} workspaces={workspaces} catalog={catalog}/>}
-    <div className="cr-actions"><button className="cr-button cr-primary" disabled={mut.busy||!catalog||(member?.role==='admin'&&role==='admin')} type="submit">{member?'Save access':'Invite member'}</button><Button disabled={mut.busy} onClick={close}>Cancel</Button></div>
+    {missingWorkspace&&<ErrorText value="Select at least one workspace"/>}
+    <div className="cr-actions"><button className="cr-button cr-primary" disabled={mut.busy||!catalog||missingWorkspace||(member?.role==='admin'&&role==='admin')} type="submit">{member?'Save access':reinvite?'Re-invite member':'Invite member'}</button><Button disabled={mut.busy} onClick={close}>Cancel</Button></div>
   </form></Panel>;
 }
+// The grant status is independent of organization membership status.
+function grantAction(member,grant,manageable){
+  if(!manageable||member.role!=='member'||member.status!=='active'||member.temporary_password_required!==false)return null;
+  if(grant.status==='active')return 'disable';
+  if(grant.status==='disabled')return 'enable';
+  return null;
+}
+function requiresGrantBeforeAction(member,action){
+  return member.role==='member'&&!member.workspace_grants?.length&&
+    ((action==='resend-invitation'&&member.status==='pending')||
+      (action==='enable'&&member.temporary_password_required===true));
+}
+function memberActionBody(member,action,workspaceId,reason){
+  if(action==='password-reset')return undefined;
+  return {
+    expected_version:member.version,
+    ...(['disable','remove'].includes(action)?{reason:reason.trim()}:{}),
+    ...(workspaceId?{workspace_id:workspaceId}:{}),
+  };
+}
 function Team({org,workspaces}){
-  const [status,setStatus]=useState(''),[catalog,setCatalog]=useState(null),[error,setError]=useState(''),[editor,setEditor]=useState(null),[creating,setCreating]=useState(false),[reason,setReason]=useState(''),[target,setTarget]=useState(null);
-  const mut=useMutation();const load=useCallback((query,signal)=>api.members(org.id,query,signal),[org.id]);const page=usePage(load,{status});
-  useEffect(()=>{const c=new AbortController();api.catalog(org.id,c.signal).then(v=>{if(!c.signal.aborted)setCatalog(v);}).catch(e=>{if(!c.signal.aborted)setError(e.message);});return()=>c.abort();},[org.id]);
-  const update=()=>{setEditor(null);setCreating(false);setTarget(null);page.reload();};
-  const manageable=m=>m.role!=='owner'&&m.status!=='removed'&&(m.role!=='admin'||org.can_manage_admins);
-  const action=(m,a)=>{if(['disable','remove'].includes(a)){setTarget({m,a});setReason('');return;}if(window.confirm(a.replaceAll('-',' ')+' for '+m.full_name+'?'))mut.run(()=>api.action(org.id,m.id,a,a==='password-reset'?undefined:{expected_version:m.version}),update);};
-  return <><Panel><div className="cr-row"><h2>Team members</h2><Button primary disabled={!catalog||mut.busy} onClick={()=>{setCreating(true);setEditor(null);}}>Invite team member</Button></div><ErrorText value={error||mut.error}/><Field label="Member status"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Current members</option>{['active','pending','disabled','removed'].map(s=><option key={s}>{s}</option>)}</select></Field>
-    <div className="cr-table-wrap"><table className="cr-table"><thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Workspace grants</th><th>Actions</th></tr></thead><tbody>{page.items.map(m=><tr key={m.id}><td><strong>{m.full_name}</strong><div>{m.email}</div></td><td>{m.role}</td><td><Pill value={m.status}/></td><td>{m.role==='member'?m.workspace_grants?.length:'All workspaces'}</td><td><div className="cr-actions">{manageable(m)&&<><Button disabled={mut.busy} onClick={()=>mut.run(()=>api.member(org.id,m.id),r=>{setEditor(r.member);setCreating(false);})}>Manage access</Button>{m.status==='pending'&&<Button disabled={mut.busy} onClick={()=>action(m,'resend-invitation')}>Resend invite</Button>}{m.status==='active'&&<><Button disabled={mut.busy} onClick={()=>action(m,'password-reset')}>Password reset</Button><Button disabled={mut.busy} onClick={()=>action(m,'disable')}>Disable</Button></>}{m.status==='disabled'&&<Button disabled={mut.busy} onClick={()=>action(m,'enable')}>Enable</Button>}<Button disabled={mut.busy} onClick={()=>action(m,'remove')}>Remove</Button></>}</div></td></tr>)}</tbody></table></div><PageEnd page={page}/></Panel>
-    {target&&<Panel><h3>{target.a} {target.m.full_name}</h3><Field label="Reason"><textarea maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field><div className="cr-actions"><Button primary disabled={!reason.trim()||mut.busy} onClick={()=>mut.run(()=>api.action(org.id,target.m.id,target.a,{expected_version:target.m.version,reason:reason.trim()}),update)}>Confirm</Button><Button onClick={()=>setTarget(null)}>Cancel</Button></div></Panel>}
-    {(creating||editor)&&<MemberEditor key={editor?.id||'create'} org={org} member={editor} catalog={catalog} workspaces={workspaces} close={()=>{setEditor(null);setCreating(false);}} changed={update}/>}
+  const [status,setStatus]=useState('');
+  const [catalog,setCatalog]=useState(null),[error,setError]=useState('');
+  const [editor,setEditor]=useState(null),[creating,setCreating]=useState(false),[reinvite,setReinvite]=useState(null);
+  const [editorRevision,bumpEditor]=useState(0),[reason,setReason]=useState(''),[target,setTarget]=useState(null);
+  const mut=useMutation();
+  const load=useCallback((query,signal)=>api.members(org.id,query,signal),[org.id]);
+  const page=usePage(load,{status});
+  useEffect(()=>{
+    const c=new AbortController();
+    api.catalog(org.id,c.signal).then(v=>{if(!c.signal.aborted)setCatalog(v);}).catch(e=>{if(!c.signal.aborted)setError(e.message);});
+    return()=>c.abort();
+  },[org.id]);
+
+  const closeEditor=()=>{setEditor(null);setCreating(false);setReinvite(null);};
+  const update=()=>{closeEditor();setTarget(null);setError('');page.reload();};
+  const conflict=message=>{closeEditor();setTarget(null);setError(message||'Member access changed. Review the updated member and try again.');page.reload();};
+  const openReinvite=m=>{bumpEditor(n=>n+1);setEditor(null);setCreating(true);setReinvite(m);};
+  const manageable=m=>m.role!=='owner'&&m.status!=='removed'&&(m.role!=='admin'||org.can_manage_admins===true);
+  const workspaceName=id=>workspaces.find(w=>w.id===id)?.name||id;
+  const openEditor=m=>mut.run(()=>api.member(org.id,m.id),r=>{bumpEditor(n=>n+1);setEditor(r.member);setCreating(false);setReinvite(null);});
+  const editing=creating||Boolean(editor);
+  const locked=mut.busy||editing||Boolean(target)||page.loading;
+
+  const execute=(m,a,workspaceId,why='')=>mut.run(async()=>{
+    try{
+      return await api.action(org.id,m.id,a,memberActionBody(m,a,workspaceId,why));
+    }catch(e){
+      if(e.code==='ORGANIZATION_VERSION_CONFLICT'){
+        conflict(e.message);
+      }else if(a==='resend-invitation'&&e.code==='INVITATION_400'){
+        openReinvite(m);
+        return null;
+      }
+      throw e;
+    }
+  },r=>{if(r!==null)update();});
+
+  function action(m,a,workspaceId){
+    setError('');mut.setError('');
+    if(!workspaceId&&requiresGrantBeforeAction(m,a)){
+      setError('Select at least one workspace. Save the workspace grants before trying again.');
+      openEditor(m);
+      return;
+    }
+    if(a==='disable'||a==='remove'){
+      setTarget({m,a,workspaceId});setReason('');
+      return;
+    }
+    const scope=workspaceId?' in '+workspaceName(workspaceId):'';
+    if(window.confirm(a.replaceAll('-',' ')+' for '+m.full_name+scope+'?'))execute(m,a,workspaceId);
+  }
+
+  return <>
+    <Panel>
+      <div className="cr-row"><h2>Team members</h2><Button primary disabled={!catalog||locked} onClick={()=>{setError('');mut.setError('');bumpEditor(n=>n+1);setCreating(true);setEditor(null);setReinvite(null);}}>Invite team member</Button></div>
+      <ErrorText value={error||mut.error}/>
+      <Field label="Member status"><select value={status} disabled={mut.busy||editing||Boolean(target)} onChange={e=>{setStatus(e.target.value);setError('');mut.setError('');}}><option value="">Current members</option>{['active','pending','disabled','removed'].map(s=><option key={s}>{s}</option>)}</select></Field>
+      <div className="cr-table-wrap"><table className="cr-table">
+        <thead><tr><th>Member</th><th>Role</th><th>Status</th><th>Workspace grants</th><th>Actions</th></tr></thead>
+        <tbody>{page.items.map(m=><tr key={m.id}>
+          <td><strong>{m.full_name}</strong><div>{m.email}</div></td>
+          <td>{m.role}</td><td><Pill value={m.status}/></td>
+          <td>{m.role==='member'?(
+            m.workspace_grants?.length?<div className="cr-page">{m.workspace_grants.map(g=>{
+              const a=grantAction(m,g,manageable(m));
+              return <div className="cr-row" key={g.workspace_id}>
+                <div><strong>{workspaceName(g.workspace_id)}</strong><div>{g.role==='support_agent'?'Support Agent':g.role==='viewer'?'Viewer':g.role}</div></div>
+                {g.status&&<Pill value={g.status}/>}
+                {a&&<Button disabled={locked} onClick={()=>action(m,a,g.workspace_id)}>{a==='disable'?'Disable':'Enable'} workspace</Button>}
+              </div>;
+            })}</div>:'No workspace grants'
+          ):'All workspaces'}</td>
+          <td><div className="cr-actions">
+            {m.status==='removed'&&m.role!=='owner'&&(m.role!=='admin'||org.can_manage_admins===true)&&<Button disabled={!catalog||locked} onClick={()=>openReinvite(m)}>Re-invite</Button>}
+            {manageable(m)&&<>
+              <Button disabled={locked} onClick={()=>{setError('');openEditor(m);}}>Manage access</Button>
+              {m.status==='pending'&&<Button disabled={locked} onClick={()=>action(m,'resend-invitation')}>Resend invite</Button>}
+              {m.status==='active'&&<>
+                <Button disabled={locked} onClick={()=>action(m,'password-reset')}>Password reset</Button>
+                <Button disabled={locked} onClick={()=>action(m,'disable')}>Disable member</Button>
+              </>}
+              {m.status==='disabled'&&<Button disabled={locked} onClick={()=>action(m,'enable')}>Enable member</Button>}
+              <Button disabled={locked} onClick={()=>action(m,'remove')}>Remove</Button>
+            </>}
+          </div></td>
+        </tr>)}</tbody>
+      </table></div><PageEnd page={page}/>
+    </Panel>
+    {target&&<Panel>
+      <h3>{target.a==='disable'?'Disable':'Remove'} {target.m.full_name}{target.workspaceId?' — '+workspaceName(target.workspaceId):''}</h3>
+      {target.workspaceId&&<p>Only this workspace access will be disabled.</p>}
+      <ErrorText value={mut.error}/>
+      <Field label="Reason"><textarea required maxLength={500} disabled={mut.busy} value={reason} onChange={e=>setReason(e.target.value)}/></Field>
+      <div className="cr-actions"><Button primary disabled={!reason.trim()||mut.busy} onClick={()=>execute(target.m,target.a,target.workspaceId,reason)}>Confirm</Button><Button disabled={mut.busy} onClick={()=>setTarget(null)}>Cancel</Button></div>
+    </Panel>}
+    {editing&&<MemberEditor key={(editor?.id||reinvite?.id||'create')+':'+editorRevision} org={org} member={editor} reinvite={reinvite} catalog={catalog} workspaces={workspaces} close={closeEditor} changed={()=>{if(creating)setStatus('pending');update();}} onConflict={conflict}/>}
   </>;
 }
 function OrganizationDetail({id,workspaces}){

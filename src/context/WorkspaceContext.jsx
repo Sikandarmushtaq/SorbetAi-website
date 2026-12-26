@@ -22,7 +22,7 @@ export function WorkspaceGate({ children }) {
   return <WorkspaceSession key={user?.id}>{children}</WorkspaceSession>;
 }
 function WorkspaceSession({ children }) {
-  const { signOut, user } = useAuth();
+  const { signOut, user, syncUser } = useAuth();
   const userId = user?.id;
   const [directory, setDirectory] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -152,7 +152,7 @@ function WorkspaceSession({ children }) {
     if (!userId) return;
     const versions = accessVersions.current;
     versions.clear();
-    const actions = new Set(['enabled', 'disabled', 'removed', 'role_changed', 'permissions_changed']);
+    const actions = new Set(['enabled', 'disabled', 'removed', 'role_changed', 'permissions_changed', 'accepted']);
     const synchronize = (reconnect = false) => reload('', { preserve: true, targeted: true, reconnect });
     return connectNotificationSocket({
       userId,
@@ -161,7 +161,7 @@ function WorkspaceSession({ children }) {
       onNotification: notification => emitSocket('notification', notification),
       onTyping: message => emitSocket('typing', message),
       onReconnect: reconnected => {
-        if (reconnected) synchronize(true);
+        if (reconnected) { synchronize(true); syncUser().catch(() => {}); }
       },
       onMembershipAccessChanged: event => {
         if (event.user_id !== userId || !actions.has(event.action) ||
@@ -179,6 +179,11 @@ function WorkspaceSession({ children }) {
         const key = event.organization_id + ':' + event.member_id;
         if ((versions.get(key) ?? -1) >= event.version) return;
         versions.set(key, event.version);
+        if (event.action === 'accepted') {
+          syncUser().catch(() => {});
+          synchronize();
+          return;
+        }
         // A change to a different organization must not interrupt the open one.
         // Refresh the directory so new/removed grants appear in the selector.
         const current = selection.current?.selected;
@@ -207,7 +212,7 @@ function WorkspaceSession({ children }) {
         synchronize();
       },
     });
-  }, [userId, reload, emitSocket]);
+  }, [userId, reload, emitSocket, syncUser]);
 
   // While active, check the directory first before making any scoped request. Verify status
   // periodically even if the open module has no polling.

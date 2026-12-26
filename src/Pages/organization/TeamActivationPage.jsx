@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { authApi } from "../../services/auth.api";
+import { authApi, authErrorMessage } from "../../services/auth.api";
 import {
   setTeamChallenge,
   getTeamChallenge,
@@ -62,6 +62,9 @@ export default function TeamActivationPage() {
           if (e.status === 410 || e.code === "ACTIVATION_EXPIRED") {
             clearTeamChallenge();
             setToken(null);
+          }
+          if (e.code === "ORGANIZATION_MEMBER_ELSEWHERE") {
+            throw new Error(authErrorMessage(e));
           }
           throw e;
         }

@@ -14,3 +14,4 @@
 .db-header.bb-has-workspaces .db-header-actions{min-width:0;margin-left:0}
 .bb-workspace-header-row{grid-column:1/-1;min-width:0}
 @media(max-width:760px){.db-header.bb-has-workspaces .db-header-left{position:static}.db-header.bb-has-workspaces{gap:5px}.bb-workspace-header-row .bb-workspace-picker select{max-width:220px}.bb-workspace-header-row .bb-workspace-quota{display:block}}
+.bb-workspace-organization{flex-basis:100%;font-size:12px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}

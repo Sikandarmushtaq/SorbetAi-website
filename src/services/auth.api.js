@@ -89,6 +89,7 @@ export function authErrorMessage(error) {
     REFRESH_TOKEN_INVALID:
       "Your session is no longer valid. Please sign in again.",
   };
+  if (error?.code === "ORGANIZATION_MEMBER_ELSEWHERE") return error.message || "You already belong to another organization.";
   if (messages[error?.code]) return messages[error.code];
   if (Array.isArray(error?.errors) && error.errors.length) {
     return error.errors
@@ -115,6 +116,7 @@ export function dashboardDestination(state, user = null, goto = "") {
     return /^\/admin(?:\/|$)/.test(from?.pathname || "") ? from : "/admin";
   }
   const target = state?.from;
+  if (target?.pathname === "/team-invitations") return { pathname: target.pathname, search: target.search || "", hash: target.hash || "" };
   return /^\/dashboard(?:\/|$)/.test(target?.pathname || "")
     ? target
     : "/dashboard";
