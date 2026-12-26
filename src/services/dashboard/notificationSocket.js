@@ -13,6 +13,7 @@ export function connectNotificationSocket({
   onStatus,
   onReconnect,
   onTyping,
+  onMembershipAccessChanged,
 }) {
   let socket = null;
   let stopped = false;
@@ -20,6 +21,8 @@ export function connectNotificationSocket({
   let pingTimer = null;
   let attempts = 0;
   let refreshedAfterRejection = false;
+  let hasConnected = false;
+  let terminal = false;
 
   const clearTimers = () => {
     clearTimeout(reconnectTimer);
@@ -27,7 +30,7 @@ export function connectNotificationSocket({
   };
 
   const schedule = (minimum = 1000) => {
-    if (stopped) return;
+    if (stopped || terminal) return;
 
     clearTimeout(reconnectTimer);
 
@@ -39,7 +42,7 @@ export function connectNotificationSocket({
   };
 
   async function connect() {
-    if (stopped) return;
+    if (stopped || terminal) return;
 
     if (!navigator.onLine) {
       onStatus("offline");
@@ -58,7 +61,7 @@ export function connectNotificationSocket({
       }
     }
 
-    if (stopped) return;
+    if (stopped || terminal) return;
 
     if (!token) {
       onStatus("unauthenticated");
@@ -89,7 +92,8 @@ export function connectNotificationSocket({
         attempts = 0;
 
         onStatus("connected");
-        onReconnect();
+        onReconnect?.(hasConnected);
+        hasConnected = true;
 
         clearInterval(pingTimer);
 
@@ -111,6 +115,10 @@ export function connectNotificationSocket({
           return;
         }
 
+        if (message?.type === "membership_access_changed") {
+          onMembershipAccessChanged?.(message);
+          return;
+        }
         if (message?.type === "conversation.typing") { onTyping?.(message); return; }
         if (!message || typeof message !== "object") return;
         if (message.type === "notification_badge_update") {
@@ -145,11 +153,13 @@ export function connectNotificationSocket({
         onStatus("disconnected");
 
         if (event.code === 4403) {
+          terminal = true;
           onStatus("forbidden");
           return;
         }
 
         if (event.code === 4408) {
+          terminal = true;
           onStatus("tab-limit");
           return;
         }
@@ -161,6 +171,7 @@ export function connectNotificationSocket({
           }
 
           if (refreshedAfterRejection) {
+            terminal = true;
             onStatus("auth-rejected");
             return;
           }
@@ -170,9 +181,10 @@ export function connectNotificationSocket({
 
             const refreshed = await refreshAccessToken();
 
-            if (stopped) return;
+            if (stopped || terminal) return;
 
             if (!refreshed) {
+              terminal = true;
               clearStoredSession();
               onStatus("unauthenticated");
               return;
@@ -195,7 +207,7 @@ export function connectNotificationSocket({
   }
 
   const handleOnline = () => {
-    if (!stopped && !socket) {
+    if (!stopped && !terminal && !socket) {
       attempts = 0;
       schedule();
     }

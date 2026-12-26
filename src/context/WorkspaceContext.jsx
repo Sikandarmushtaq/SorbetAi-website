@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useAuth, WorkspaceAuthScope } from './AuthContext';
 import { workspacesApi } from '../services/dashboard/workspaces.api';
 import { activateWorkspace, updateWorkspacePermissions, resetWorkspace, stopWorkspace, isWorkspaceId } from '../services/workspaceScope';
+import { connectNotificationSocket } from '../services/dashboard/notificationSocket';
 import WorkspaceControls from '../components/dashboard/layout/WorkspaceControls';
 
 const WorkspaceContext = createContext(null);
@@ -21,7 +22,8 @@ export function WorkspaceGate({ children }) {
   return <WorkspaceSession key={user?.id}>{children}</WorkspaceSession>;
 }
 function WorkspaceSession({ children }) {
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
+  const userId = user?.id;
   const [directory, setDirectory] = useState(null);
   const [selected, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -34,23 +36,47 @@ function WorkspaceSession({ children }) {
   const switchRequest = useRef(null);
   const generation = useRef(0);
   const read = useRef(null);
-  const reload = useCallback(async (message = '') => {
+  const selection = useRef(null);
+  selection.current = { selected, detail };
+  const subscribers = useRef(new Set());
+  const [socketStatus, setSocketStatus] = useState('disconnected');
+  const [recoveryRevision, setRecoveryRevision] = useState(0);
+  const [accessRevision, setAccessRevision] = useState(0);
+  const subscribeSocket = useCallback(listener => {
+    const listeners = subscribers.current;
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }, []);
+  const emitSocket = useCallback((type, data) => {
+    subscribers.current.forEach(listener => listener(type, data));
+  }, []);
+  const accessVersions = useRef(new Map());
+  const reload = useCallback(async (message = '', options = {}) => {
     setNotice(typeof message === 'string' ? message : '');
     const version = ++generation.current;
     read.current?.abort();
     const abort = new AbortController(); read.current = abort;
     const valid = () => version === generation.current && !abort.signal.aborted;
+    const previous = selection.current;
+    const preserve = options.preserve === true;
+    // Keep the selected workspace, including a blocked default, during access sync.
+    const previousId = preserve ? previous?.selected?.id : null;
     resetWorkspace(); setLoading(true); setDetail(null); setError('');
     try {
       const data = validDirectory(await workspacesApi.list(abort.signal));
       if (!valid()) return;
       setDirectory(data);
-      const item = defaultWorkspace(data.items);
+      const item = previousId ? data.items.find(row => row.id === previousId) || null : defaultWorkspace(data.items);
       setSelected(item);
       // A disabled member or non-active workspace must never bootstrap scoped APIs.
       if (!item || blocked(item)) return;
       activateWorkspace(item.id);
-      const response = await workspacesApi.current(abort.signal);
+      // The directory is authoritative for accessibility. A currently verified
+      // workspace only needs its fresh access manifest; a newly accessible one
+      // must bootstrap its current workspace detail as usual.
+      const cached = options.targeted && previous?.detail?.id === item.id
+        ? { ...previous.detail, ...item } : null;
+      const response = cached || await workspacesApi.current(abort.signal);
       if (!valid()) return;
       const record = response?.workspace || response;
       if (record?.id !== item.id) throw new Error('Selected workspace could not be verified.');
@@ -65,13 +91,19 @@ function WorkspaceSession({ children }) {
       if (!valid()) return;
       if (manifest?.workspace_id !== item.id || !Array.isArray(manifest.permissions) || !Array.isArray(manifest.modules)) throw new Error('Invalid workspace access manifest.');
       const verified = { ...item, ...record, role: manifest.role || item.role, can_access: manifest.can_access === true && record.can_access === true, permissions: manifest.permissions, access_manifest: manifest };
-      updateWorkspacePermissions(manifest.permissions);
+      if (blocked(verified)) stopWorkspace();
+      else updateWorkspacePermissions(manifest.permissions);
       setSelected(verified); setDetail(record);
       setDirectory(old => ({ ...old, items: old.items.map(row => row.id === verified.id ? verified : row) }));
-      if (blocked(verified)) stopWorkspace();
     } catch (failure) {
       if (valid()) { stopWorkspace(); setError(failure.message || 'Unable to load workspaces.'); }
-    } finally { if (valid()) setLoading(false); }
+    } finally {
+      if (valid()) {
+        setLoading(false);
+        if (options.targeted) setAccessRevision(value => value + 1);
+        if (options.reconnect) setRecoveryRevision(value => value + 1);
+      }
+    }
   }, []);
   useEffect(() => {
     reload();
@@ -113,6 +145,65 @@ function WorkspaceSession({ children }) {
     return () => window.removeEventListener('bellbee:workspace-error', handler);
   }, []);
 
+
+  // The account's socket must survive the active dashboard unmount, including
+  // when a member is disabled and has no accessible workspace.
+  useEffect(() => {
+    if (!userId) return;
+    const versions = accessVersions.current;
+    versions.clear();
+    const actions = new Set(['enabled', 'disabled', 'removed', 'role_changed', 'permissions_changed']);
+    const synchronize = (reconnect = false) => reload('', { preserve: true, targeted: true, reconnect });
+    return connectNotificationSocket({
+      userId,
+      onStatus: setSocketStatus,
+      onBadge: count => emitSocket('badge', count),
+      onNotification: notification => emitSocket('notification', notification),
+      onTyping: message => emitSocket('typing', message),
+      onReconnect: reconnected => {
+        if (reconnected) synchronize(true);
+      },
+      onMembershipAccessChanged: event => {
+        if (event.user_id !== userId || !actions.has(event.action) ||
+            !isWorkspaceId(event.organization_id) || !isWorkspaceId(event.member_id) ||
+            !Number.isInteger(event.version) ||
+            !['active', 'disabled', 'removed'].includes(event.status) ||
+            !['owner', 'admin', 'member'].includes(event.role) ||
+            !Array.isArray(event.workspace_ids) ||
+            !event.workspace_ids.every(isWorkspaceId)) return;
+        const key = event.organization_id + ':' + event.member_id;
+        if ((versions.get(key) ?? -1) >= event.version) return;
+        versions.set(key, event.version);
+        // A change to a different organization must not interrupt the open one.
+        // Refresh the directory so new/removed grants appear in the selector.
+        const current = selection.current?.selected;
+        const otherOrganization = current?.organization_id &&
+          current.organization_id !== event.organization_id;
+        const otherGrant = event.action === 'permissions_changed' &&
+          event.workspace_ids.length > 0 && current &&
+          !event.workspace_ids.includes(current.id);
+        if (selection.current?.detail && (otherOrganization || otherGrant)) {
+          const version = generation.current;
+          workspacesApi.list().then(data => {
+            if (version !== generation.current) return;
+            const fresh = validDirectory(data);
+            const row = fresh.items.find(item => item.id === current.id);
+            if (!row || blocked(row) || row.role !== current.role) {
+              synchronize();
+              return;
+            }
+            setDirectory({ ...fresh, items: fresh.items.map(item =>
+              item.id === current.id ? { ...current, ...item } : item) });
+          }).catch(() => {});
+          return;
+        }
+        // Fail closed immediately while verifying the new effective permissions.
+        // The payload does not include the manifest or all accessible workspaces.
+        synchronize();
+      },
+    });
+  }, [userId, reload, emitSocket]);
+
   // While active, check the directory first before making any scoped request. Verify status
   // periodically even if the open module has no polling.
   const activeId = !loading && !error && detail && !blocked(selected) ? selected.id : '';
@@ -122,9 +213,11 @@ function WorkspaceSession({ children }) {
     const check = async () => {
       if (running || abort.signal.aborted) return;
       running = true;
+      const version = generation.current;
+      const stale = () => abort.signal.aborted || version !== generation.current;
       try {
         const fresh = validDirectory(await workspacesApi.list(abort.signal));
-        if (abort.signal.aborted) return;
+        if (stale()) return;
         const row = fresh.items.find(item => item.id === activeId);
         if (!row || blocked(row)) {
           stopWorkspace();
@@ -135,7 +228,7 @@ function WorkspaceSession({ children }) {
           return;
         }
         const response = await workspacesApi.current(abort.signal);
-        if (abort.signal.aborted) return;
+        if (stale()) return;
         const record = response?.workspace || response;
         if (record?.id !== activeId) {
           stopWorkspace(); setDetail(null);
@@ -149,7 +242,7 @@ function WorkspaceSession({ children }) {
           return;
         }
         const manifest = await workspacesApi.access(abort.signal);
-        if (abort.signal.aborted) return;
+        if (stale()) return;
         if (record?.id !== activeId || manifest?.workspace_id !== activeId || !Array.isArray(manifest.permissions) || !Array.isArray(manifest.modules)) {
           stopWorkspace();
           setDetail(null);
@@ -195,10 +288,10 @@ function WorkspaceSession({ children }) {
       if (!controller.signal.aborted) setSwitching(false);
     }
   }
-  const value = { directory, selected, loading, switching, error, notice, reload, switchTo };
+  const value = { directory, selected, loading, switching, error, notice, reload, switchTo, subscribeSocket, socketStatus, recoveryRevision, accessRevision };
   const ready = !loading && !error && detail && !blocked(selected);
   return <WorkspaceContext.Provider value={value}>
-    {ready ? <WorkspaceAuthScope key={JSON.stringify([selected.id,selected.access_manifest?.membership_version,selected.access_manifest?.permissions])} workspace={selected} workspaces={directory.items}>
+    {ready ? <WorkspaceAuthScope key={JSON.stringify([selected.id,selected.role,selected.access_manifest?.membership_version,selected.access_manifest?.permissions,selected.access_manifest?.modules])} workspace={selected} workspaces={directory.items}>
       {children}
     </WorkspaceAuthScope> : <main className="bb-workspace-gate">
       <section className="bb-workspace-gate-card">

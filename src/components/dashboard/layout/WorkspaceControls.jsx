@@ -17,7 +17,11 @@ export default function WorkspaceControls() {
   if (!state) return null;
   const { directory, selected, loading, switching, switchTo, reload, notice } = state;
   const create = directory?.can_create === true;
-  const edit = selected?.status === 'active' && selected?.can_access === true && ['owner','admin'].includes(selected.role) && (!Array.isArray(selected.permissions) || selected.permissions.includes('workspace:update'));
+  // Quota counts ownership only; joined workspaces are not part of it.
+  const showOwnedQuota = directory?.has_primary_organization === true || directory?.owned_count > 0;
+  const assigned = directory?.items?.filter(item => item.is_owner === false) || [];
+  const accessibleAssigned = assigned.filter(item => item.can_access === true && item.status === 'active').length;
+  const edit = selected?.status === 'active' && selected?.can_access === true && ['owner','admin'].includes(selected.role) && selected.access_manifest?.can_access === true && selected.access_manifest.permissions?.includes('workspace:update') === true;
   const open = kind => {
     setMode(kind); setError('');
     setName(kind === 'edit' ? selected.name || '' : '');
@@ -71,7 +75,8 @@ export default function WorkspaceControls() {
     </div>
     {edit && <button className="bb-workspace-icon" type="button" disabled={switching||busy} aria-label="Edit workspace" title="Edit workspace" onClick={() => open('edit')}><Settings2 size={16}/></button>}
     {create && <button className="bb-workspace-icon" type="button" disabled={switching||busy} aria-label="Create workspace" title="Create workspace" onClick={() => open('create')}><Plus size={17}/></button>}
-    {directory && <small className="bb-workspace-quota" title="Owned workspaces">{directory.owned_count}/{directory.owned_limit} owned</small>}
+    {directory && showOwnedQuota && <small className="bb-workspace-quota" title="Owned workspaces">{directory.owned_count}/{directory.owned_limit} owned</small>}
+    {directory && (!showOwnedQuota || assigned.length > 0) && <small className="bb-workspace-quota" title={`${accessibleAssigned} accessible of ${assigned.length} assigned workspaces`}>{assigned.length} assigned{accessibleAssigned !== assigned.length ? ` · ${accessibleAssigned} accessible` : ''}</small>}
     {!mode && notice && <span role="status" className="bb-workspace-error">{notice}</span>}
     {!mode && error && <span role="alert" className="bb-workspace-error">{error}</span>}
     {mode && <Modal title={mode === 'create' ? 'Create workspace' : 'Edit workspace'} description={mode === 'create' ? 'Your new workspace starts with separate data and channels.' : 'Update this workspace only.'}

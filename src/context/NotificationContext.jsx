@@ -14,7 +14,7 @@ import { useAuth } from "./AuthContext";
 
 import { notificationsApi } from "../services/dashboard/notifications.api";
 
-import { connectNotificationSocket } from "../services/dashboard/notificationSocket";
+import { useWorkspace } from "./WorkspaceContext";
 
 import { useDashboardToast } from "../components/dashboard/common/DashboardToastProvider";
 
@@ -71,7 +71,7 @@ export function NotificationProvider({ children }) {
 
   const [unreadCount, setUnreadCount] = useState(0);
 
-  const [status, setStatus] = useState("disconnected");
+  const { subscribeSocket, socketStatus: status, recoveryRevision } = useWorkspace();
 
   const [loading, setLoading] = useState(false);
 
@@ -180,57 +180,32 @@ export function NotificationProvider({ children }) {
   }, [owner]);
 
   useEffect(() => {
-    if (!userId || roleLoading) {
-      return undefined;
-    }
-
+    if (!userId || roleLoading) return;
     reload();
-
-    return connectNotificationSocket({
-      userId,
-
-      onStatus: setStatus,
-      onTyping: event => typingSubscribers.current.forEach(listener => listener(event)),
-
-      onBadge: () => {
-        if (!owner) return;
+    return subscribeSocket((type, value) => {
+      if (type === "typing") {
+        typingSubscribers.current.forEach(listener => listener(value));
+        return;
+      }
+      if (!owner) return;
+      if (type === "badge") {
+        // WS unread_count is account-wide; the existing workspace bell must
+        // use the scoped unread-count endpoint (Notifications guide §5).
         version.current++;
-
         refreshCount();
-
-        setRevision((old) => old + 1);
-
-        reload();
-      },
-
-      onNotification: (notification) => {
-        if (!owner || notification.workspace_id !== workspaceId) return;
+        return;
+      }
+      if (type === "notification" && value.workspace_id === workspaceId) {
         version.current++;
-
-        setNotifications((old) =>
-          mergeRows(old, [
-            {
-              ...notification,
-              updated_at: notification.updated_at || new Date().toISOString(),
-            },
-          ]).slice(0, 20),
-        );
-
-        setRevision((old) => old + 1);
-
-        toast.info(
-          notification.title || "New notification",
-          notification.message || "",
-        );
-      },
-
-      onReconnect: () => {
-        reload();
-
-        setRevision((old) => old + 1);
-      },
+        setNotifications(old => mergeRows(old, [{
+          ...value,
+          updated_at: value.updated_at || new Date().toISOString(),
+        }]).slice(0, 20));
+        setRevision(old => old + 1);
+        toast.info(value.title || "New notification", value.message || "");
+      }
     });
-  }, [owner, userId, workspaceId, reload, refreshCount, toast, roleLoading]);
+  }, [owner, userId, workspaceId, reload, refreshCount, toast, roleLoading, subscribeSocket, recoveryRevision]);
 
   useEffect(() => {
     if (!owner || status === "connected") {
