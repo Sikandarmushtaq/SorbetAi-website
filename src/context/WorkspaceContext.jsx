@@ -169,8 +169,13 @@ function WorkspaceSession({ children }) {
             !Number.isInteger(event.version) ||
             !['active', 'disabled', 'removed'].includes(event.status) ||
             !['owner', 'admin', 'member'].includes(event.role) ||
-            !Array.isArray(event.workspace_ids) ||
-            !event.workspace_ids.every(isWorkspaceId)) return;
+            (event.workspace_ids !== undefined &&
+              (!Array.isArray(event.workspace_ids) ||
+                !event.workspace_ids.every(isWorkspaceId)))) return;
+        // The live membership-level event (including enabled/disabled) can
+        // omit workspace_ids. Without IDs, reconcile the authoritative
+        // directory and selected workspace access instead of skipping it.
+        const workspaceIds = event.workspace_ids ?? [];
         const key = event.organization_id + ':' + event.member_id;
         if ((versions.get(key) ?? -1) >= event.version) return;
         versions.set(key, event.version);
@@ -180,8 +185,8 @@ function WorkspaceSession({ children }) {
         const otherOrganization = current?.organization_id &&
           current.organization_id !== event.organization_id;
         const otherGrant = event.action === 'permissions_changed' &&
-          event.workspace_ids.length > 0 && current &&
-          !event.workspace_ids.includes(current.id);
+          workspaceIds.length > 0 && current &&
+          !workspaceIds.includes(current.id);
         if (selection.current?.detail && (otherOrganization || otherGrant)) {
           const version = generation.current;
           workspacesApi.list().then(data => {
