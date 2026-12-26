@@ -4,6 +4,10 @@ import { WORKSPACE_DIRECTORY_PATH } from '../workspaceScope';
 
 export const workspacesApi = {
   list: signal => apiRequest(WORKSPACE_DIRECTORY_PATH, { signal, requireSuccess: true }),
+  saveLastSelected: (workspaceId, signal) => apiRequest(WORKSPACE_DIRECTORY_PATH + '/last-selected', {
+    method: 'POST', body: { workspace_id: workspaceId }, signal,
+    expectedStatus: 200, requireSuccess: true,
+  }),
   create: (body, key) => apiRequest(WORKSPACE_DIRECTORY_PATH, {
     method: 'POST', body, headers: { 'Idempotency-Key': key }, requireSuccess: true,
   }),

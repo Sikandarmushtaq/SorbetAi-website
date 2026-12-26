@@ -15,9 +15,9 @@ export default function WorkspaceControls() {
   const lock = useRef(false);
   const key = useRef('');
   if (!state) return null;
-  const { directory, selected, loading, switchTo, reload, notice } = state;
+  const { directory, selected, loading, switching, switchTo, reload, notice } = state;
   const create = directory?.can_create === true;
-  const edit = selected?.can_access === true && ['owner','admin'].includes(selected.role) && (!Array.isArray(selected.permissions) || selected.permissions.includes('workspace:update'));
+  const edit = selected?.status === 'active' && selected?.can_access === true && ['owner','admin'].includes(selected.role) && (!Array.isArray(selected.permissions) || selected.permissions.includes('workspace:update'));
   const open = kind => {
     setMode(kind); setError('');
     setName(kind === 'edit' ? selected.name || '' : '');
@@ -37,7 +37,12 @@ export default function WorkspaceControls() {
         const data = await workspacesApi.create(body, key.current);
         // The next document always reloads the authoritative list.
         if (!data?.workspace?.id) throw new Error('Workspace creation was not confirmed.');
-        switchTo(data.workspace.id);
+        setMode('');
+        try { await switchTo(data.workspace.id); }
+        catch (failure) {
+          await reload('Workspace created, but the last selection could not be saved. Select it again.');
+          throw failure;
+        }
       } else {
         const body = {};
         if (name.trim() !== selected.name) body.name = name.trim();
@@ -58,14 +63,14 @@ export default function WorkspaceControls() {
   return <div className="bb-workspace-controls">
     <div className="bb-workspace-picker">
       <Building2 size={17} aria-hidden="true"/>
-      <select aria-label="Select workspace" value={selected?.id || ''} disabled={loading || busy || !directory?.items?.length}
-        onChange={event => { if (event.target.value) { try { switchTo(event.target.value); } catch (failure) { setError(failure.message); } } }}>
+      <select aria-label="Select workspace" value={selected?.id || ''} disabled={loading || busy || switching || !directory?.items?.length}
+        onChange={async event => { const id=event.target.value; if (id) { setError(''); try { await switchTo(id); } catch (failure) { setError(failure.message || 'Unable to save selected workspace.'); } } }}>
         <option value="" disabled>Select workspace</option>
-        {directory?.items?.map(item => <option key={item.id} value={item.id}>{item.name}{item.status !== 'active' ? ' · ' + item.status : ''}</option>)}
+        {directory?.items?.map(item => <option key={item.id} value={item.id}>{item.name}{item.status !== 'active' ? ' · ' + item.status : item.can_access !== true ? ' · Blocked' : ''}</option>)}
       </select>
     </div>
-    {edit && <button className="bb-workspace-icon" type="button" aria-label="Edit workspace" title="Edit workspace" onClick={() => open('edit')}><Settings2 size={16}/></button>}
-    {create && <button className="bb-workspace-icon" type="button" aria-label="Create workspace" title="Create workspace" onClick={() => open('create')}><Plus size={17}/></button>}
+    {edit && <button className="bb-workspace-icon" type="button" disabled={switching||busy} aria-label="Edit workspace" title="Edit workspace" onClick={() => open('edit')}><Settings2 size={16}/></button>}
+    {create && <button className="bb-workspace-icon" type="button" disabled={switching||busy} aria-label="Create workspace" title="Create workspace" onClick={() => open('create')}><Plus size={17}/></button>}
     {directory && <small className="bb-workspace-quota" title="Owned workspaces">{directory.owned_count}/{directory.owned_limit} owned</small>}
     {!mode && notice && <span role="status" className="bb-workspace-error">{notice}</span>}
     {!mode && error && <span role="alert" className="bb-workspace-error">{error}</span>}
