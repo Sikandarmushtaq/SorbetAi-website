@@ -54,6 +54,8 @@ import {
 import { useNotifications } from "../../../context/NotificationContext";
 import useConversationTyping from "../../../components/dashboard/common/useConversationTyping";
 import useStaffTyping from "../../../components/dashboard/common/useStaffTyping";
+import useInboxReadReceipt from "../../../components/dashboard/common/useInboxReadReceipt";
+import { inboxPreview, inboxPreviewTime } from "../../../components/dashboard/common/inboxReadReceipt";
 
 import { useAuth } from "../../../context/AuthContext";
 
@@ -683,10 +685,6 @@ function ConversationPanel({
 
   const mutationVersion = useRef(0);
 
-  const lastReadRef = useRef(0);
-
-  const readingRef = useRef(false);
-
   const olderLock = useRef(false);
 
   const stickToBottom = useRef(true);
@@ -877,12 +875,6 @@ function ConversationPanel({
       detailRef.current = next;
 
       setDetail(next);
-
-      lastReadRef.current = Math.max(
-        lastReadRef.current,
-
-        Number(next.last_read_seq) || 0,
-      );
 
       if (!staleControl) {
         controlRejectedRef.current = false;
@@ -1237,91 +1229,55 @@ function ConversationPanel({
      READ STATUS
   ======================================== */
 
-  const markVisibleRead = useCallback(async () => {
-    if (
-      !permissions.includes("conversations:read_receipt") ||
-      !messages.length ||
-      blockedRef.current ||
-      operationLock.current ||
-      readingRef.current ||
-      !stickToBottom.current ||
-      document.visibilityState !== "visible"
-    ) {
-      return;
-    }
-
-    const element = scrollRef.current;
-
-    if (
-      !element ||
-      element.scrollHeight - element.scrollTop - element.clientHeight > 60
-    ) {
-      return;
-    }
-
-    const maxSeq = Math.max(
-      ...messages.map((message) => Number(message.seq) || 0),
-    );
-
-    if (maxSeq <= lastReadRef.current) {
-      return;
-    }
-
-    readingRef.current = true;
-
-    const version = mutationVersion.current;
-
-    try {
-      const result = await api.markRead(conversationId, maxSeq);
-
-      if (
-        !mountedRef.current ||
-        blockedRef.current ||
-        version !== mutationVersion.current
-      ) {
-        return;
+  const { markVisibleRead, readDenied } = useInboxReadReceipt({
+    messages,
+    enabled: permissions.includes("conversations:read_receipt") && selectedDetail?.id === conversationId && !loading && !accessBlocked,
+    scrollRef,
+    canRead: () => mountedRef.current && !blockedRef.current && !operationLock.current,
+    sendRead: async throughSeq => {
+      const version = mutationVersion.current;
+      const result = await api.markRead(conversationId, throughSeq);
+      return mountedRef.current && !blockedRef.current && version === mutationVersion.current && result?.conversation?.id === conversationId
+        ? result : null;
+    },
+    onRead: result => {
+      const updated = result.conversation;
+      onUpdate(updated);
+      if (detailRef.current?.id === conversationId) {
+        const previous = detailRef.current;
+        const next = Number(updated.control_version) >= Number(previous.control_version)
+          ? mergeComposerAction(previous, { ...updated, customer: previous.customer })
+          : { ...previous, unread_count: updated.unread_count, last_read_seq: updated.last_read_seq };
+        detailRef.current = next;
+        setDetail(next);
       }
-
-      const updated = result?.conversation;
-
-      if (updated?.id === conversationId) {
-        lastReadRef.current = Math.max(
-          lastReadRef.current,
-
-          Number(updated.last_read_seq) || 0,
-        );
-
-        onUpdate(updated);
-
-        if (detailRef.current?.id === conversationId) {
-          const previous = detailRef.current;
-          const next =
-            Number(updated.control_version) >= Number(previous.control_version)
-              ? mergeComposerAction(previous, {
-                  ...updated,
-                  customer: previous.customer,
-                })
-              : {
-                  ...previous,
-                  unread_count: updated.unread_count,
-                  last_read_seq: updated.last_read_seq,
-                };
-
-          detailRef.current = next;
-
-          setDetail(next);
-        }
+    },
+    reloadHistory: async () => {
+      if (!mountedRef.current || blockedRef.current || operationLock.current) return false;
+      operationLock.current = true;
+      const version = ++mutationVersion.current;
+      try {
+        const page = await api.messages(conversationId, { limit: MESSAGE_LIMIT });
+        if (!mountedRef.current || blockedRef.current || version !== mutationVersion.current) return false;
+        const fresh = applyChangedMessages(mergeVisible([], getItems(page)), page.changed_messages, (old, next) => mergeMessages([old], [next])[0]);
+        stickToBottom.current = true;
+        messagesRef.current = fresh;
+        setMessages(fresh);
+        setOlderAvailable(page.has_more === true);
+        setHandoverEvents(Array.isArray(page.handover_events) ? page.handover_events : []);
+        onVisitorTypingPoll(conversationId, page);
+        return true;
+      } finally {
+        operationLock.current = false;
       }
-    } catch (error) {
-      if (mountedRef.current && isAccessError(error)) {
+    },
+    onAccessError: (error, historyReload = false) => {
+      if (mountedRef.current && (historyReload ? [401, 403, 404] : [401, 404]).includes(Number(error?.status))) {
         clearRestrictedData();
-
         setDetailError(apiError(error));
       }
-    } finally {
-      readingRef.current = false;
-    }
-  }, [api, conversationId, messages, onUpdate, clearRestrictedData, permissions]);
+    },
+  });
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -1338,26 +1294,6 @@ function ConversationPanel({
       element.scrollTop = element.scrollHeight;
     }
   }, [messages]);
-
-  useEffect(() => {
-    markVisibleRead();
-  }, [markVisibleRead]);
-
-  useEffect(() => {
-    function onVisible() {
-      markVisibleRead();
-    }
-
-    window.addEventListener("focus", onVisible);
-
-    document.addEventListener("visibilitychange", onVisible);
-
-    return () => {
-      window.removeEventListener("focus", onVisible);
-
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [markVisibleRead]);
 
   /* ========================================
      LOAD OLDER MESSAGES
@@ -2524,6 +2460,7 @@ function ConversationPanel({
       )}
 
       {/* MESSAGE HISTORY */}
+      {readDenied && <p role="status" className="si-masked-phone">Read receipts are unavailable for your access.</p>}
 
       <section
         className="dp-chat-message-list"
@@ -3495,7 +3432,9 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, c
               </div>
             )}
 
-            {visible.map((row) => (
+            {visible.map((row) => {
+              const preview = inboxPreview(row, user?.id);
+              return (
               <button
                 type="button"
                 key={row.id}
@@ -3520,11 +3459,12 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, c
                   )}
 
                   <small>
-                    {row.channel === "webchat" && row.status === "active" && typing.entries[row.id] ? "Visitor is typing…" : row.last_message?.text || channelName(row.channel)}
+                    {row.channel === "webchat" && row.status === "active" && typing.entries[row.id] ? "Visitor is typing…" : preview.text}
                   </small>
                 </span>
 
                 <span className="dp-chat-row-meta">
+                  {preview.createdAt && <small><time dateTime={preview.createdAt}>{inboxPreviewTime(preview.createdAt)}</time></small>}
                   <small>{row.status}</small>
 
                   {row.control_mode === "awaiting_human" && (
@@ -3536,7 +3476,8 @@ function WorkspaceInbox({ api, workspaceId, workspaceRole, canReplyPermission, c
                   )}
                 </span>
               </button>
-            ))}
+              );
+            })}
 
             {!listPending && nextCursor && (
               <button

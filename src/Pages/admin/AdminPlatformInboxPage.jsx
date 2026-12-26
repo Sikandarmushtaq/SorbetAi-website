@@ -56,6 +56,8 @@ import { useAuth } from "../../context/AuthContext";
 import { getPlatformWorkspace } from "../../services/admin/platformBrain/platform.api";
 import useConversationTyping from "../../components/dashboard/common/useConversationTyping";
 import useStaffTyping from "../../components/dashboard/common/useStaffTyping";
+import useInboxReadReceipt from "../../components/dashboard/common/useInboxReadReceipt";
+import { inboxPreview, inboxPreviewTime } from "../../components/dashboard/common/inboxReadReceipt";
 import {
   platformConversations as chats,
   platformChannels,
@@ -134,8 +136,6 @@ const dayOf = (value) =>
     month: "short",
     year: "numeric",
   }) || "";
-const listTime = (value) =>
-  dayOf(value) === dayOf(Date.now()) ? timeOf(value) : dayOf(value);
 const uid = () => crypto.randomUUID();
 const mergeMessages = (old, next) => {
   const map = new Map(old.map((item) => [item.id, item]));
@@ -445,7 +445,6 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
   const operation = useRef(false);
   const mounted = useRef(false);
   const version = useRef(0);
-  const readSeq = useRef(0);
   const resend = useRef(new Map());
   const scrollRef = useRef(null);
   const fileRef = useRef(null);
@@ -611,22 +610,9 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
         if (!valid()) return;
         updatePage(recent);
       }
-      const through = current.current.messages.at(-1)?.seq;
-      if (
-        through != null &&
-        through > readSeq.current &&
-        next.unread_count > 0 &&
-        !document.hidden
-      ) {
-        const read = await chats.read(id, through);
-        if (valid()) {
-          readSeq.current = through;
-          applyConversationAction(read?.conversation);
-        }
-      }
       if (valid()) setPollError("");
     },
-    [id, updatePage, applyConversationAction],
+    [id, updatePage],
   );
 
   useEffect(() => {
@@ -663,6 +649,51 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
       clearTimeout(timer);
     };
   }, [id, refresh, clearRestrictedThread]);
+
+  const { markVisibleRead, readDenied } = useInboxReadReceipt({
+    messages,
+    enabled: detail?.id === id && !loading,
+    scrollRef,
+    canRead: () => mounted.current && !operation.current && current.current.detail?.id === id,
+    sendRead: async throughSeq => {
+      const result = await chats.read(id, throughSeq);
+      return mounted.current && current.current.detail?.id === id && result?.conversation?.id === id ? result : null;
+    },
+    onRead: result => {
+      const updated = result.conversation;
+      if (Number(updated.control_version) >= Number(current.current.detail?.control_version)) {
+        applyConversationAction(updated);
+      } else if (current.current.detail?.id === id) {
+        const next = { ...current.current.detail, unread_count: updated.unread_count, last_read_seq: updated.last_read_seq };
+        current.current.detail = next;
+        setDetail(next);
+      }
+      onChanged();
+    },
+    reloadHistory: async () => {
+      if (!mounted.current || operation.current || current.current.detail?.id !== id) return false;
+      operation.current = true;
+      const requestVersion = ++version.current;
+      try {
+        const page = await chats.messages(id, { limit: 50 });
+        if (!mounted.current || requestVersion !== version.current || current.current.detail?.id !== id) return false;
+        current.current.messages = [];
+        scrollPlan.current.bottom = true;
+        updatePage(page, true);
+        // updatePage checks the previous scroll geometry; the reloaded newest history should be visible.
+        scrollPlan.current.bottom = true;
+        return true;
+      } finally {
+        operation.current = false;
+      }
+    },
+    onAccessError: (error, historyReload = false) => {
+      if (mounted.current && (historyReload ? [401, 403, 404] : [401, 404]).includes(Number(error?.status))) {
+        clearRestrictedThread();
+        setPollError(errorText(error));
+      }
+    },
+  });
 
   const active = detail?.status === "active";
   const gates = composerCapabilities(detail);
@@ -1312,9 +1343,11 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
       <div className="pib-thread-body">
         <div className="pib-chat-column">
           <ErrorLine error={pollError || a.error} />
+          {readDenied && <p role="status" className="pib-empty-text">Read receipts are unavailable for your access.</p>}
           <div
             className="pib-message-scroll"
             ref={scrollRef}
+            onScroll={markVisibleRead}
             role="log"
             aria-label="Messages"
           >
@@ -1834,7 +1867,9 @@ export function AdminPlatformInboxPage() {
                 <span>Try a different search or filter.</span>
               </div>
             )}
-            {items.map((item) => (
+            {items.map((item) => {
+              const preview = inboxPreview(item, user?.id);
+              return (
               <button
                 key={item.id}
                 type="button"
@@ -1846,23 +1881,23 @@ export function AdminPlatformInboxPage() {
                 <div className="pib-list-copy">
                   <div className="pib-list-name">
                     <strong>{nameOf(item.customer)}</strong>
-                    <time dateTime={item.last_message_at || undefined}>
-                      {listTime(item.last_message_at)}
-                    </time>
+                    {preview.createdAt && <time dateTime={preview.createdAt}>{inboxPreviewTime(preview.createdAt)}</time>}
                   </div>
                   <div className="pib-list-sub">
                     <span>
-                      {item.channel === "webchat" && item.status === "active" && typing.entries[item.id] ? "Visitor is typing…" : item.customer?.phone_masked || channelName(item.channel)}
+                      {item.channel === "webchat" && item.status === "active" && typing.entries[item.id] ? "Visitor is typing…" : preview.text}
                     </span>
                     {item.unread_count > 0 && (
                       <b className="pib-unread">{item.unread_count}</b>
                     )}
                   </div>
+                  {item.customer?.phone_masked && <div className="pib-channel-label">{item.customer.phone_masked}</div>}
                   <div className="pib-channel-label"><ChannelIcon channel={item.channel}/> {channelName(item.channel)}</div>
                   <Status mode={item.control_mode} status={item.status} />
                 </div>
               </button>
-            ))}
+              );
+            })}
             {cursor && (
               <div className="pib-list-more">
                 <button
