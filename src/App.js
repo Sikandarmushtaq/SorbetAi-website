@@ -53,6 +53,7 @@ import AdminRoutes from "./routes/AdminRoutes";
 
 import GuestRoute from "./components/auth/GuestRoute";
 import ProtectedRoute from "./components/auth/ProtectedRoute";
+import { DashboardToastProvider } from "./components/dashboard/common/DashboardToastProvider";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { isPlatformSuperadmin } from "./services/auth.api";
 
@@ -194,6 +195,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <DashboardToastProvider>
         <ScrollToHash />
 
         <Routes>
@@ -331,6 +333,7 @@ export default function App() {
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </DashboardToastProvider>
       </AuthProvider>
     </BrowserRouter>
   );

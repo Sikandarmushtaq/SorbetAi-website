@@ -1,38 +1,35 @@
-import { useState, useRef } from 'react';
-import { adminWorkspacesApi } from '../../services/admin/adminWorkspaces.api';
+import { useState } from 'react';
+import { AlertCircle, CheckCircle2, Megaphone } from 'lucide-react';
 import { formatDate } from './AdminUI';
 
-export default function AdminAdvertisingSettings({ workspaceId, value, onReload, disabled = false }) {
+const settingLabel = key => key === 'advertising.enabled' ? 'Advertising access' : key === 'advertising.accounts.max' ? 'Account limit' : key;
+const display = value => typeof value === 'boolean' ? (value?'Enabled':'Disabled') : String(value ?? '—');
+export default function AdminAdvertisingSettings({ value, onSave, disabled = false }) {
   const [enabled, setEnabled] = useState(value.enabled === true);
   const [limit, setLimit] = useState(String(value.accounts_max ?? ''));
   const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const valid = /^\d+$/.test(limit) && Number(limit) <= 50 && reason.trim().length >= 1 && reason.trim().length <= 200 && typeof value.revision === 'string';
-  async function save(e) {
-    e.preventDefault();
-    if (!valid || lock.current) return;
-    if (!window.confirm('Save this workspace advertising access and account limit? Existing connections and Meta ads are not removed.')) return;
-    lock.current = true; setBusy(true); setError('');
-    try { await adminWorkspacesApi.advertising(workspaceId, { enabled, accounts_max: Number(limit), reason: reason.trim(), expected_revision: value.revision }); await onReload(); }
-    catch (e) {
-      if (e.code === 'WORKSPACE_VERSION_CONFLICT') { window.alert('Advertising settings changed. Review the latest values before saving.'); await onReload(); }
-      else setError(e.message);
-    } finally { lock.current = false; setBusy(false); }
-  }
-  return <section className="bb-ws-admin-detail"><h3>Ad Manager</h3>
-    <p>Server: {value.available_on_server ? 'Available' : 'Off'} · Onboarding: {value.onboarding_available_on_server ? 'Available' : 'Off'}</p>
-    <p>Connected accounts: {value.accounts_connected ?? '—'}</p>
-    <p>Manage, insights and AI are not released.</p>
-    {error && <p role="alert">{error}</p>}
-    <form onSubmit={save}>
-      <label><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} disabled={busy || disabled}/> Enable Ad Manager</label>
-      <label>Account limit<input type="number" min="0" max="50" step="1" value={limit} onChange={e => setLimit(e.target.value)} disabled={busy || disabled}/></label>
-      <label>Reason<textarea value={reason} maxLength={200} onChange={e => setReason(e.target.value)} disabled={busy || disabled}/></label>
-      <button type="submit" className="bb-admin-btn bb-admin-btn-light" disabled={busy || disabled || !valid}>Save advertising settings</button>
-    </form>
-    <h4>Advertising history</h4>
-    {(value.history || []).map((row,i) => <article key={i} className="bb-ws-history"><strong>{row.key}: {String(row.previous)} → {String(row.value)}</strong><p>{row.reason}</p><small>{row.actor_name || row.actor_type} · {formatDate(row.created_at)}</small></article>)}
-  </section>;
+  const [review, setReview] = useState(false);
+  const changed = enabled !== (value.enabled===true) || Number(limit) !== value.accounts_max;
+  const valid = changed && /^\d+$/.test(limit) && Number(limit)<=50 && reason.trim().length>=1 && reason.trim().length<=200 && typeof value.revision==='string';
+  const change = setter => e => { setter(e.target.value); setReview(false); };
+  return <div className="bb-wm-ads">
+    <section className="bb-wm-card">
+      <div className="bb-wm-card-head"><div><h3>Ad Manager access</h3><p>Enable access and configure how many Meta ad accounts this workspace can connect.</p></div><span className={'bb-wm-badge '+(value.enabled?'is-on':'is-off')}>{value.enabled?'Enabled':'Disabled'}</span></div>
+      <div className="bb-wm-metrics">
+        <div><small>Connected accounts</small><strong>{value.accounts_connected ?? '—'}</strong></div>
+        <div><small>Current account limit</small><strong>{value.accounts_max ?? '—'}</strong></div>
+        <div><small>Server availability</small><span className={'bb-wm-badge '+(value.available_on_server?'is-on':'is-off')}>{value.available_on_server?'Available':'Off'}</span></div>
+        <div><small>Account onboarding</small><span className={'bb-wm-badge '+(value.onboarding_available_on_server?'is-on':'is-off')}>{value.onboarding_available_on_server?'Available':'Off'}</span></div>
+      </div>
+      {!value.available_on_server || !value.onboarding_available_on_server ? <div className="bb-wm-alert"><AlertCircle size={19}/><div><strong>Server setup is not ready</strong><p>You can save workspace access and the account limit, but customers cannot start a new connection until the required backend switches and configuration are enabled.</p></div></div> : <div className="bb-wm-note"><CheckCircle2 size={16}/> Server and onboarding are available.</div>}
+      <form onSubmit={async e=>{e.preventDefault();if(!valid||disabled)return;if(!review){setReview(true);return;}const saved=await onSave({enabled,accounts_max:Number(limit),reason:reason.trim(),expected_revision:value.revision});if(saved){setReason('');setReview(false);}}}>
+        <label className="bb-wm-switch-row"><span className="bb-wm-switch-text"><Megaphone size={20}/><span><strong>Enable Ad Manager</strong><small>Allow authorized users to access the module when the server is ready.</small></span></span><input className="bb-wm-switch" type="checkbox" checked={enabled} onChange={e=>{setEnabled(e.target.checked);setReview(false);}} disabled={disabled||review}/></label>
+        <div className="bb-wm-form"><label>Maximum connected accounts<input type="number" min="0" max="50" step="1" value={limit} onChange={change(setLimit)} disabled={disabled||review}/><small>0–50 accounts. Zero provides no new connection slots.</small></label>
+        <label>Reason <span className="bb-wm-required">Required</span><textarea rows={2} value={reason} maxLength={200} onChange={change(setReason)} disabled={disabled||review} placeholder="Example: Approve a two-account pilot."/><small>{reason.length}/200</small></label></div>
+        {review && <div className="bb-wm-review"><strong>Review advertising change</strong><p>Access: {value.enabled?'Enabled':'Disabled'} → {enabled?'Enabled':'Disabled'} · Limit: {value.accounts_max} → {limit}</p><p>Existing connections and ads running at Meta are not removed.</p></div>}
+        <div className="bb-wm-actions">{review&&<button type="button" className="bb-wm-secondary" disabled={disabled} onClick={()=>setReview(false)}>Back</button>}<button type="submit" className="bb-wm-primary" disabled={disabled||!valid}>{disabled?'Saving…':review?'Confirm & save':'Review advertising settings'}</button></div>
+      </form>
+    </section>
+    <section className="bb-wm-card"><h3>Advertising history</h3>{(value.history||[]).length?(value.history||[]).map((row,i)=><article key={i} className="bb-wm-history"><strong>{settingLabel(row.key)}: {display(row.previous)} → {display(row.value)}</strong><p>{row.reason}</p><small>{row.actor_name||row.actor_type} · {formatDate(row.created_at)}</small></article>):<p className="bb-wm-empty">No advertising changes recorded.</p>}</section>
+  </div>;
 }

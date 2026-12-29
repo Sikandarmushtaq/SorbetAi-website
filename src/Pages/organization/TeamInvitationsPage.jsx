@@ -45,7 +45,7 @@ export default function TeamInvitationsPage(){
           ? 'Invitation accepted. Open Dashboard to reload your workspace access.'
           : 'Invitation accepted. Open Dashboard to access your workspaces.');
       }else setNotice('Invitation declined.');
-    });
+    },undefined,{success:action==='accept'?'Invitation accepted':'Invitation declined'});
   }
 
   const missing=Boolean(invitationId&&items!==null&&!error&&!items.some(i=>i.id===invitationId));

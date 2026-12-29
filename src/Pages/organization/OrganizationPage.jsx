@@ -184,6 +184,7 @@ function MemberEditor({
           setPassword("");
           changed(r.member);
         },
+        { success: "Team member invitation processed" },
       );
     } else if (role !== member.role) {
       mut.run(
@@ -196,6 +197,7 @@ function MemberEditor({
             }),
           ),
         (r) => changed(r.member),
+        { success: "Team member access updated" },
       );
     } else if (role === "member") {
       mut.run(
@@ -207,6 +209,7 @@ function MemberEditor({
             }),
           ),
         (r) => changed(r.member),
+        { success: "Team member access updated" },
       );
     }
   }
@@ -428,7 +431,7 @@ function Team({ org, workspaces }) {
             conflict(e.message);
           } else if (a === "resend-invitation" && e.code === "INVITATION_400") {
             openReinvite(m);
-            return null;
+            throw e;
           }
           throw e;
         }
@@ -436,6 +439,7 @@ function Team({ org, workspaces }) {
       (r) => {
         if (r !== null) update();
       },
+      { success: workspaceId ? "Workspace access updated" : ({ enable: "Team member enabled", disable: "Team member disabled", remove: "Team member removed", "resend-invitation": "Invitation resend requested", "password-reset": "Password reset requested" }[a] || "Team member updated") },
     );
 
   function action(m, a, workspaceId) {
@@ -757,6 +761,7 @@ function OrganizationDetail({ id, workspaces }) {
                     expected_version: org.version,
                   }),
                 setOrg,
+                { success: "Organization details updated" },
               );
             }}
           >

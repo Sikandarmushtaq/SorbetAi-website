@@ -3,6 +3,7 @@ import { advertisingApi as api } from '../../../services/dashboard/advertising.a
 import { currentWorkspaceId, isWorkspaceId } from '../../../services/workspaceScope';
 import { useAuth } from '../../../context/AuthContext';
 import './AdvertisingPage.css';
+import { useOptionalDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
 import { takeAdvertisingReturn } from '../../../services/dashboard/advertisingReturn';
 
 // Only non-secret metadata is retained across the same-tab Meta redirect.
@@ -20,6 +21,7 @@ export default function AdvertisingPage({ restricted = false }) {
   return <AdvertisingContent restricted={reduced} />;
 }
 function AdvertisingContent({ restricted }) {
+  const toast = useOptionalDashboardToast();
   const { user } = useAuth();
   const workspaceId = currentWorkspaceId();
   const [summary, setSummary] = useState(null);
@@ -58,9 +60,12 @@ function AdvertisingContent({ restricted }) {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError('');
     try { await action(); }
-    catch (e) { setError(e.message || 'Advertising request failed.'); }
+    catch (e) { setError(e.message || 'Advertising request failed.'); toast?.error('Advertising request failed', e.message); }
     finally { lock.current = false; setBusy(false); }
-  }, []);
+  }, [toast]);
+  const refreshAfter = async () => {
+    try { await load(); } catch (e) { setError(e.message); toast?.warning('Changes saved; refresh the accounts list', e.message); }
+  };
   useEffect(() => {
     if (restricted || handled.current || !summary) return;
     handled.current = true;
@@ -68,24 +73,32 @@ function AdvertisingContent({ restricted }) {
     const saved = readAttempt();
     // The callback is bound to the originating workspace and user. Never
     // submit its completion code under a different workspace.
-    if (callback?.result) { clearAttempt(); setNotice('Meta login: ' + readable(callback.result)); }
+    if (callback?.result) { clearAttempt(); setNotice('Meta login: ' + readable(callback.result)); if (callback.result === 'failed' || callback.result === 'invalid') toast?.error('Meta login unsuccessful', readable(callback.result)); else toast?.info('Meta login', readable(callback.result)); }
     if (callback?.attemptId || callback?.code) {
       if (!isWorkspaceId(callback.attemptId) || !callback.code || saved?.id !== callback.attemptId ||
           saved?.workspaceId !== workspaceId || saved?.userId !== user?.id) {
         setError('This Meta login does not match the selected workspace and session. Return to the original workspace or start a new login.');
+        toast?.error('Meta login does not match the selected workspace');
         return;
       }
       execute(async () => {
         const value = await api.complete(callback.attemptId, callback.code);
         setAttempt(value);
+        if (!ended.includes(value?.status)) toast?.info('Meta login response received', 'Checking account discovery.');
       });
     } else if (summary.resumable_attempt?.attempt_id) {
       setAttempt({ ...summary.resumable_attempt, status: 'awaiting_selection' });
     }
-  }, [summary, restricted, workspaceId, user?.id, execute]);
+  }, [summary, restricted, workspaceId, user?.id, execute, toast]);
   const attemptId = attempt?.attempt_id;
   const attemptStatus = attempt?.status;
   const discovery = found?.discovery;
+  useEffect(() => {
+    if (!attemptId) return;
+    if (attemptStatus === 'failed') toast?.error('Meta login failed', readable(attempt?.error_code));
+    else if (attemptStatus === 'expired') toast?.warning('Meta login expired', 'Start a new connection.');
+    else if (attemptStatus === 'cancelled') toast?.info('Meta login cancelled');
+  }, [attemptId, attemptStatus, attempt?.error_code, toast]);
   useEffect(() => {
     if (!attemptId || ended.includes(attemptStatus) || restricted || discovery === 'ready') return;
     const abort = new AbortController();
@@ -121,16 +134,18 @@ function AdvertisingContent({ restricted }) {
   const cancel = () => execute(async () => {
     await api.cancel(attemptId);
     clearAttempt(); setAttempt(null); setFound(null); setChosen([]); setConsent(false);
-    await load();
+    toast?.success('Login cancelled');
+    await refreshAfter();
   });
   const submit = () => execute(async () => {
     const body = { asset_ids: chosen };
     if (found.lost_accounts_confirmation) body.lost_accounts_confirmation = found.lost_accounts_confirmation;
     try {
       const result = await api.select(attemptId, body);
-      setNotice(result.replayed ? 'Selection already completed.' : 'Ad account connection updated.');
+      const message = result.replayed ? 'Selection already completed.' : 'Ad account connection updated.';
+      setNotice(message); toast?.success(message);
       clearAttempt(); setAttempt(null); setFound(null); setChosen([]); setConsent(false);
-      await load();
+      await refreshAfter();
     } catch (e) {
       if (['ADVERTISING_409_ACCOUNTS_LOST','ADVERTISING_409_ACCOUNT_UNAVAILABLE','ADVERTISING_409_LIMIT_REACHED'].includes(e.code)) {
         const fresh = await api.found(attemptId);
@@ -145,11 +160,10 @@ function AdvertisingContent({ restricted }) {
     const accounts = whole ? listing.items.filter(x => x.connection?.id === account.connection.id) : [account];
     if (whole && accounts.length !== account.connection.account_count) { await load(); throw new Error('Connection account list changed. Review the refreshed list.'); }
     if (!window.confirm('Disconnect '+accounts.map(x => x.name || x.external_account_id).join(', ')+' from Bellbee? Ads already running at Meta will continue and may still cost money.')) return;
-    try {
-      if (whole) await api.disconnectConnection(account.connection.id, accounts.map(x => x.id));
-      else await api.disconnectAccount(account.id);
-      setNotice('Disconnected from Bellbee.');
-    } finally { await load(); }
+    if (whole) await api.disconnectConnection(account.connection.id, accounts.map(x => x.id));
+    else await api.disconnectAccount(account.id);
+    setNotice('Disconnected from Bellbee.'); toast?.success('Disconnected from Bellbee');
+    await refreshAfter();
   });
   const rows = (listing?.items || []).filter(x =>
     [x.name, x.external_account_id, x.connection?.business_name].some(v => String(v || '').toLowerCase().includes(search.toLowerCase())) &&
@@ -174,7 +188,7 @@ function AdvertisingContent({ restricted }) {
         <button className="dp-secondary-button" disabled={busy} onClick={cancel}>Cancel login</button>
       </div>}
       {attempt && ended.includes(attempt.status) && <p role="status">Login {readable(attempt.status)}{attempt.error_code ? ': '+readable(attempt.error_code) : ''}</p>}
-      <div className="bb-ads-panel"><div className="bb-ads-header"><h2>Connected accounts</h2><button className="dp-secondary-button" disabled={busy} onClick={() => execute(() => load())}>Refresh</button></div>
+      <div className="bb-ads-panel"><div className="bb-ads-header"><h2>Connected accounts</h2><button className="dp-secondary-button" disabled={busy} onClick={() => execute(async () => { await load(); toast?.success('Ad accounts refreshed'); })}>Refresh</button></div>
         <div className="bb-ads-filters"><input aria-label="Search accounts" placeholder="Search ad accounts" value={search} onChange={e => setSearch(e.target.value)}/><select aria-label="Connection health" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All connection states</option><option value="connected">Connected</option><option value="reauthorization_required">Reauthorization required</option><option value="access_lost">Access lost</option></select></div>
         {!rows.length && <p>No matching connected ad accounts.</p>}
         {rows.map(row => <article key={row.id} className="bb-ads-account"><div><strong>{row.name || row.external_account_id}</strong><small>{row.external_account_id} · {row.currency || '—'} · {row.timezone_name || '—'}</small><small>{row.connection?.business_name || 'Meta business'}</small><small>Connection: {readable(row.health)}{row.health_reason ? ' · '+readable(row.health_reason) : ''}</small><small>Meta status: {readable(row.meta_status)}{row.is_stale ? ' (last known)' : ''} · Access: {readable(row.meta_access)}</small><small>Last check: {row.last_checked_at ? new Date(row.last_checked_at).toLocaleString() : '—'}</small></div><div className="bb-ads-actions">

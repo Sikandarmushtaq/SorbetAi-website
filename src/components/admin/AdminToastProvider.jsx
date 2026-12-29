@@ -234,3 +234,7 @@ export function useAdminToast() {
 
   return toast;
 }
+
+export function useOptionalAdminToast() {
+  return useContext(ToastContext);
+}

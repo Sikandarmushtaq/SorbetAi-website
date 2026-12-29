@@ -13,7 +13,6 @@ import { useAuth } from "../../../context/AuthContext";
 
 import { NotificationProvider } from "../../../context/NotificationContext";
 
-import { DashboardToastProvider } from "../common/DashboardToastProvider";
 
 import { FreePlanProvider } from "../common/FreePlanContext";
 
@@ -81,7 +80,6 @@ function ActiveDashboardLayout() {
   }, [location.pathname]);
 
   return (
-    <DashboardToastProvider>
       <FreePlanProvider>
         <NotificationProvider>
           <div className="bellbee-dashboard bb-user-premium">
@@ -121,6 +119,5 @@ function ActiveDashboardLayout() {
           </div>
         </NotificationProvider>
       </FreePlanProvider>
-    </DashboardToastProvider>
   );
 }

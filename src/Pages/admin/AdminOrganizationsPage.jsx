@@ -1,8 +1,8 @@
-import AdminAdvertisingSettings from '../../components/admin/AdminAdvertisingSettings';
+import AdminWorkspaceManager from '../../components/admin/AdminWorkspaceManager';
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Modal } from "../../components/dashboard/common/DashboardUI";
 import { organizationsApi as api } from "../../services/dashboard/organizations.api";
-import { adminWorkspacesApi } from "../../services/admin/adminWorkspaces.api";
 import {
   Button,
   ErrorText,
@@ -22,19 +22,14 @@ function OrganizationSection({ id, section }) {
     ),
     page = usePage(load, { limit: 50 });
   const [workspace, setWorkspace] = useState(null);
-  async function workspaceStatus(w) {
-    mut.run(
-      () => adminWorkspacesApi.get(w.id),
-      (d) => setWorkspace(d.workspace || d),
-    );
-  }
+  const [memberAction, setMemberAction] = useState(null);
+  const [reason, setReason] = useState("");
   function changeMember(m) {
-    const reason = window.prompt(
-      "Reason for " +
-        (m.status === "disabled" ? "enabling" : "disabling") +
-        " this organization member",
-    );
-    if (!reason?.trim() || reason.length > 500) return;
+    mut.setError(""); setReason(""); setMemberAction(m);
+  }
+  function confirmMember() {
+    const m = memberAction;
+    if (!m || mut.busy || !reason.trim() || reason.trim().length > 500) return;
     mut.run(
       () =>
         api.adminMemberStatus(id, m.id, {
@@ -42,7 +37,8 @@ function OrganizationSection({ id, section }) {
           expected_version: m.version,
           reason: reason.trim(),
         }),
-      page.reload,
+      () => { setMemberAction(null); page.reload(); },
+      { success: m.status === "disabled" ? "Team member enabled" : "Team member disabled" },
     );
   }
   return (
@@ -50,7 +46,7 @@ function OrganizationSection({ id, section }) {
       <h2>{section}</h2>
       <ErrorText value={mut.error} />
       {page.items.map((r) => (
-        <div className="cr-row" key={r.id}>
+        <div className={section === "workspaces" ? "bb-wm-list-row" : "cr-row"} key={r.id}>
           {section === "workspaces" ? (
             <>
               <div>
@@ -59,9 +55,7 @@ function OrganizationSection({ id, section }) {
               </div>
               <Pill value={r.status} />
               <div className="cr-actions">
-                <Button disabled={mut.busy} onClick={() => workspaceStatus(r)}>
-                  Manage workspace
-                </Button>
+                <button type="button" className="bb-wm-primary" disabled={mut.busy} onClick={() => setWorkspace(r.id)}>Manage workspace</button>
                 <Link className="cr-button" to={"/admin/businesses/" + r.id}>
                   Business details
                 </Link>
@@ -97,65 +91,8 @@ function OrganizationSection({ id, section }) {
         </div>
       ))}
       <PageEnd page={page} />
-      {workspace && (
-        <Panel>
-          <h3>{workspace.name}</h3>
-          <Pill value={workspace.status} />
-          {workspace.advertising && <AdminAdvertisingSettings key={workspace.advertising.revision} workspaceId={workspace.id} value={workspace.advertising} disabled={mut.busy} onReload={async () => { const data = await adminWorkspacesApi.get(workspace.id); setWorkspace(data.workspace || data); }} />}
-          <div className="cr-actions">
-            {["active", "inactive", "suspended"]
-              .filter((s) => s !== workspace.status)
-              .map((status) => (
-                <Button
-                  key={status}
-                  disabled={mut.busy}
-                  onClick={() => {
-                    const reason = window.prompt(
-                      "Reason for changing this workspace status",
-                    );
-                    if (!reason?.trim() || reason.length > 500) return;
-                    mut.run(
-                      () =>
-                        adminWorkspacesApi.status(workspace.id, {
-                          status,
-                          expected_status_version: workspace.status_version,
-                          reason: reason.trim(),
-                        }),
-                      () => {
-                        setWorkspace(null);
-                        page.reload();
-                      },
-                    );
-                  }}
-                >
-                  {status}
-                </Button>
-              ))}
-            {typeof workspace.campaigns_enabled === "boolean" && (
-              <Button
-                disabled={mut.busy}
-                onClick={() => {
-                  const reason = window.prompt(
-                    "Reason for changing campaigns feature",
-                  );
-                  if (!reason?.trim() || reason.length > 500) return;
-                  mut.run(
-                    () =>
-                      adminWorkspacesApi.campaignsFeature(workspace.id, {
-                        enabled: !workspace.campaigns_enabled,
-                        reason: reason.trim(),
-                      }),
-                    () => setWorkspace(null),
-                  );
-                }}
-              >
-                {workspace.campaigns_enabled ? "Disable" : "Enable"} campaigns
-              </Button>
-            )}
-            <Button onClick={() => setWorkspace(null)}>Close</Button>
-          </div>
-        </Panel>
-      )}
+      {memberAction && <Modal className="bb-admin-phone-modal" title={memberAction.status === "disabled" ? "Enable team member" : "Disable team member"} description={memberAction.full_name || memberAction.name || memberAction.email} onClose={() => !mut.busy && setMemberAction(null)} error={mut.error} footer={<><button type="button" className="dp-secondary-button" disabled={mut.busy} onClick={()=>setMemberAction(null)}>Cancel</button><button type="button" className="bb-wm-primary" disabled={mut.busy || !reason.trim() || reason.trim().length > 500} onClick={confirmMember}>{mut.busy?"Saving…":"Confirm change"}</button></>}><div className="bb-phone-form"><label>Reason<textarea maxLength={500} rows={3} value={reason} disabled={mut.busy} onChange={e=>setReason(e.target.value)} placeholder="Explain why this member’s access is changing."/><small>{reason.trim().length}/500</small></label></div></Modal>}
+      {workspace && <AdminWorkspaceManager key={workspace} workspaceId={workspace} onClose={() => setWorkspace(null)} onChanged={page.reload} />}
     </Panel>
   );
 }

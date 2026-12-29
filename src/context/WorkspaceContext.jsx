@@ -1,3 +1,4 @@
+import { useOptionalDashboardToast } from "../components/dashboard/common/DashboardToastProvider";
 import BlockedWorkspaceActions from '../components/dashboard/layout/BlockedWorkspaceActions';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth, WorkspaceAuthScope } from './AuthContext';
@@ -24,6 +25,7 @@ export function WorkspaceGate({ children }) {
 }
 function WorkspaceSession({ children }) {
   const { signOut, user, syncUser } = useAuth();
+  const toast = useOptionalDashboardToast();
   const userId = user?.id;
   const [directory, setDirectory] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -278,7 +280,21 @@ function WorkspaceSession({ children }) {
     return () => { abort.abort(); clearInterval(timer); window.removeEventListener('focus', check); };
   }, [activeId]);
 
-  async function switchTo(id) {
+  useEffect(() => {
+    if (loading || !directory || !selected) return;
+    try {
+      const key = "bellbee:workspace-selection-feedback";
+      const pending = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (!pending) return;
+      sessionStorage.removeItem(key);
+      if (pending.userId !== user?.id || pending.id !== selected.id || Date.now() > pending.expires) return;
+      if (pending.created) toast?.success("Workspace created", selected.name);
+      else if (blocked(selected)) toast?.info("Workspace preference saved", "This workspace is currently unavailable.");
+      else toast?.success("Workspace selected", selected.name);
+    } catch { /* Session storage is optional. */ }
+  }, [directory, selected, loading, user?.id, toast]);
+
+  async function switchTo(id, created = false) {
     if (!isWorkspaceId(id)) throw new Error('Invalid workspace ID.');
     if (switchLock.current) return;
     switchLock.current = true;
@@ -293,6 +309,7 @@ function WorkspaceSession({ children }) {
       read.current?.abort();
       stopWorkspace();
       // Reload the directory from the server; never trust a stale local preference.
+      try { sessionStorage.setItem("bellbee:workspace-selection-feedback", JSON.stringify({ id, userId: user?.id, created, expires: Date.now()+60000 })); } catch { /* Preference is already saved on the server. */ }
       window.location.replace('/dashboard');
     } finally {
       switchLock.current = false;

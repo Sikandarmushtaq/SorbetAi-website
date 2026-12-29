@@ -219,6 +219,7 @@ export default function AdminUserDetailsPage() {
               <small>User ID: {valueOrDash(user.id || user.user_id)}</small>
             </div>
           </section>
+          {!isAdminPreviewEnabled && <AdminPhoneVerification key={userId} user={user} userId={userId} onRefresh={profile.reload} />}
           <div
             className="bb-admin-detail-tabs"
             role="tablist"
@@ -266,7 +267,6 @@ export default function AdminUserDetailsPage() {
                       ] : []),
                     ]}
                   />
-                  {!isAdminPreviewEnabled && <AdminPhoneVerification key={userId} user={user} userId={userId} onRefresh={profile.reload} />}
                 </Section>
                 <Section title="Workspaces" caption="View the authoritative workspace directory and manage individual workspace status.">
                   <button className="bb-admin-btn bb-admin-btn-light" onClick={() => setTab("Workspaces")}>View workspaces</button>

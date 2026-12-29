@@ -75,6 +75,7 @@ export default function TeamActivationPage() {
         setConfirm("");
         navigate("/signin", { replace: true });
       },
+      { success: "Team account activated" },
     );
   }
   return (

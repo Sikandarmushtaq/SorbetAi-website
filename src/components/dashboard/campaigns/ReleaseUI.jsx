@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "../../../context/WorkspaceContext";
 import { campaignReleaseApi } from "../../../services/dashboard/campaignRelease.api";
 import "./ReleaseUI.css";
+import { useOptionalDashboardToast } from "../common/DashboardToastProvider";
+import { useOptionalAdminToast } from "../../admin/AdminToastProvider";
 
 export function usePermission(key) {
   const { selected } = useWorkspace() || {};
@@ -108,6 +110,9 @@ export function usePage(load, query) {
   return { items, cursor, error, loading, reload, more };
 }
 export function useMutation() {
+  const adminToast = useOptionalAdminToast();
+  const dashboardToast = useOptionalDashboardToast();
+  const toast = adminToast || dashboardToast;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const lock = useRef(false),
@@ -120,18 +125,26 @@ export function useMutation() {
   };
   const done = (name, body) =>
     keys.current.delete(JSON.stringify([name, body]));
-  async function run(fn, after) {
+  async function run(fn, after, feedback = {}) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
       const result = await fn();
-      await after?.(result);
+      // An accepted request is not necessarily a completed import or delivered message.
+      const resultNotice = feedback.result?.(result);
+      if (resultNotice) {
+        const type = ["success", "error", "warning", "info"].includes(resultNotice.type) ? resultNotice.type : "info";
+        toast?.[type]?.(resultNotice.title, resultNotice.detail);
+      } else if (feedback.success !== false) toast?.success(feedback.success || "Request completed");
+      try { await after?.(result); } catch (refreshError) {
+        setError(refreshError.message);
+        toast?.warning("Request completed, but the view could not refresh", refreshError.message);
+      }
       return result;
     } catch (e) {
-      setError(
-        [
+      const message = [
           e.message,
           ...(Array.isArray(e.errors)
             ? e.errors.map((x) =>
@@ -141,8 +154,9 @@ export function useMutation() {
           ...(e.data?.campaigns || []).map((x) => x.name),
         ]
           .filter(Boolean)
-          .join(" · "),
-      );
+          .join(" · ") || "Please try again.";
+      setError(message);
+      toast?.error(feedback.error || "Request failed", message);
     } finally {
       lock.current = false;
       setBusy(false);

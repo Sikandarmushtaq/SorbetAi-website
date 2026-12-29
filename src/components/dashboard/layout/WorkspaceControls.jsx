@@ -3,11 +3,13 @@ import { Building2, Plus, Settings2 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useWorkspace } from '../../../context/WorkspaceContext';
 import { workspacesApi } from '../../../services/dashboard/workspaces.api';
+import { useOptionalDashboardToast } from "../common/DashboardToastProvider";
 import { Modal } from '../common/DashboardUI';
 import './WorkspaceControls.css';
 
 export default function WorkspaceControls() {
   const state = useWorkspace();
+  const toast = useOptionalDashboardToast();
   const { user } = useAuth();
   const [mode, setMode] = useState('');
   const [name, setName] = useState('');
@@ -44,10 +46,11 @@ export default function WorkspaceControls() {
         // The next document always reloads the authoritative list.
         if (!data?.workspace?.id) throw new Error('Workspace creation was not confirmed.');
         setMode('');
-        try { await switchTo(data.workspace.id); }
+        try { await switchTo(data.workspace.id, true); }
         catch (failure) {
+          toast?.warning('Workspace created; selection not saved', failure.message);
           await reload('Workspace created, but the last selection could not be saved. Select it again.');
-          throw failure;
+          return;
         }
       } else {
         const body = {};
@@ -56,11 +59,15 @@ export default function WorkspaceControls() {
           if (!country.trim()) throw new Error('Enter a two-letter country code.');
           body.country = country.trim().toUpperCase();
         }
-        if (Object.keys(body).length) await workspacesApi.update(body);
+        if (Object.keys(body).length) {
+          await workspacesApi.update(body);
+          toast?.success("Workspace updated");
+        }
         setMode(''); await reload();
       }
     } catch (failure) {
       setError(failure.message || 'Operation failed.');
+      toast?.error('Workspace request failed', failure.message);
       if (['WORKSPACE_LIMIT_REACHED','WORKSPACE_503_CREATE_DISABLED','WORKSPACE_403_CREATE'].includes(failure.code)) {
         setMode(''); await reload(failure.message);
       }
@@ -71,7 +78,7 @@ export default function WorkspaceControls() {
     <div className="bb-workspace-picker">
       <Building2 size={17} aria-hidden="true"/>
       <select aria-label="Select workspace" value={selected?.id || ''} disabled={loading || busy || switching || !directory?.items?.length}
-        onChange={async event => { const id=event.target.value; if (id) { setError(''); try { await switchTo(id); } catch (failure) { setError(failure.message || 'Unable to save selected workspace.'); } } }}>
+        onChange={async event => { const id=event.target.value; if (id) { setError(''); try { await switchTo(id); } catch (failure) { setError(failure.message || 'Unable to save selected workspace.'); toast?.error('Unable to select workspace', failure.message); } } }}>
         <option value="" disabled>Select workspace</option>
         {directory?.items?.map(item => <option key={item.id} value={item.id}>{item.name}{item.status !== 'active' ? ' · ' + item.status : item.can_access !== true ? ' · Blocked' : ''}</option>)}
       </select>

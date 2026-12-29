@@ -108,6 +108,7 @@ export function Modal({
   children,
   footer,
   error,
+  className = "",
 }) {
   const titleId = useId();
   const overlayRef = useRef(null);
@@ -185,7 +186,7 @@ export function Modal({
       }}
     >
       <section
-        className="dp-modal"
+        className={`dp-modal ${className}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
