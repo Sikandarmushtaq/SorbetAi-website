@@ -7,6 +7,7 @@ import { whatsappConnectionApi, terminalAttempt, activeAttempt } from '../../../
 import { prepareMetaSdk, launchEmbeddedSignup } from '../../../services/dashboard/meta-sdk';
 import { getCurrentWorkspace } from '../../../services/apiClient';
 import { useAuth } from '../../../context/AuthContext';
+import { useDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
 
 const statusText = value => String(value || 'unknown').replaceAll('_', ' ');
 const live = item => item.status !== 'disconnected';
@@ -40,6 +41,8 @@ const validRecoveryItem = item => validId(item?.id) && activeAttempt(item.status
 export default function WhatsAppConnectionPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast = useDashboardToast();
+  const terminalNotices = useRef(new Map());
   const [role, setRole] = useState('');
   const [channel, setChannel] = useState(null);
   const [attempts, setAttempts] = useState([]);
@@ -150,8 +153,15 @@ export default function WhatsAppConnectionPage() {
     if (!active.current) return;
     setRetryAttempt(result.status === 'failed' ? result : null);
     setRetryPin('');
-    setNotice(result.status === 'completed' ? 'WhatsApp setup completed.' : `Setup ${statusText(result.status)}${result.error_code ? ` (${result.error_code})` : ''}.`);
-  }, []);
+    const message = result.status === 'completed' ? 'WhatsApp setup completed.' : `Setup ${statusText(result.status)}${result.error_code ? ` (${result.error_code})` : ''}.`;
+    setNotice(message);
+    const key = `${result.status}:${result.error_code || ''}`;
+    if (terminalNotices.current.get(result.id) === key) return;
+    terminalNotices.current.set(result.id, key);
+    if (result.status === 'completed' || result.status === 'cancelled') toast.success(message);
+    else if (result.status === 'failed') toast.error(message);
+    else toast.warning(message);
+  }, [toast]);
 
   // Only poll accepted backend processing; created attempts wait for Facebook or expiry.
   const attemptKey = attempts.map(item => item.id).join(',');
@@ -232,7 +242,10 @@ export default function WhatsAppConnectionPage() {
       if (result?.id !== item.id || !terminalAttempt(result.status)) throw new Error('The backend did not confirm cancellation.');
       showTerminal(result);
     } catch (failure) {
-      if (active.current) setError(`${reason ? `${reason} ` : ''}Unable to confirm cancellation: ${failure.message || 'Request failed.'}`);
+      if (active.current) {
+        const message = `${reason ? `${reason} ` : ''}Unable to confirm cancellation: ${failure.message || 'Request failed.'}`;
+        setError(message); toast.error('Cancellation failed', message);
+      }
     } finally {
       if (active.current) { await refresh(true); connectionChanged(); }
       lock.current = false;
@@ -259,12 +272,13 @@ export default function WhatsAppConnectionPage() {
       if (!active.current || session.current !== pending) return;
       pending.FB = FB;
       setStage('ready');
+      toast.success('WhatsApp setup prepared', 'Continue with Meta to authorize your account.');
     } catch (failure) {
-      if (active.current) setError(failure.message || 'Unable to prepare Meta authorization.');
+      if (active.current) { const message = failure.message || 'Unable to prepare Meta authorization.'; setError(message); toast.error('WhatsApp setup failed', message); }
       if (active.current && validId(pending?.attempt_id) && pending.status === 'created') {
         clearLocalSession();
         try { showTerminal(await whatsappConnectionApi.cancel(pending.attempt_id)); }
-        catch (cancelError) { if (active.current) setError(`${failure.message} Cancellation failed: ${cancelError.message}`); }
+        catch (cancelError) { if (active.current) { const message = `${failure.message} Cancellation failed: ${cancelError.message}`; setError(message); toast.error('Setup cleanup failed', message); } }
       }
     } finally {
       if (active.current) { await refresh(true); connectionChanged(); }
@@ -292,8 +306,9 @@ export default function WhatsAppConnectionPage() {
         try {
           const result = await whatsappConnectionApi.complete(pending.attempt_id, { nonce, ...payload });
           if (terminalAttempt(result.status)) showTerminal(result);
+          else if (active.current) toast.success('Authorization submitted', 'Waiting for backend provisioning.');
         } catch (failure) {
-          if (active.current) setError(`${failure.message || 'Unable to confirm authorization.'} The one-time authorization will not be replayed. Check the backend status before starting again.`);
+          if (active.current) { const message = `${failure.message || 'Unable to confirm authorization.'} The one-time authorization will not be replayed. Check the backend status before starting again.`; setError(message); toast.error('Authorization failed', message); }
         } finally {
           clearLocalSession();
           if (active.current) { await refresh(true); connectionChanged(); }
@@ -306,20 +321,21 @@ export default function WhatsAppConnectionPage() {
         if (active.current && session.current === pending) setNotice(message);
       });
     } catch (failure) {
+      toast.error('Unable to launch Facebook', failure.message || 'Unknown SDK error.');
       cancelAttempt(item, `Unable to launch Facebook: ${failure.message || 'Unknown SDK error.'}`, true);
     }
   }
 
-  async function mutate(action, confirmText) {
+  async function mutate(action, confirmText, success = 'WhatsApp settings updated') {
     if (disabled || lock.current) return;
     if (confirmText && !window.confirm(confirmText)) return;
     lock.current = true; generation.current += 1;
     setBusy('mutation'); setError(''); setNotice('');
     try {
       await action();
-      if (active.current) setNotice('Request accepted. Refreshing status…');
+      if (active.current) { setNotice('Request accepted. Refreshing status…'); toast.success(success, 'Request accepted. Refreshing status…'); }
     } catch (failure) {
-      if (active.current) setError(failure.code === 'CHANNEL_409_VERSION' ? 'Status changed on the server. Review the refreshed data before trying again.' : failure.message);
+      if (active.current) { const message = failure.code === 'CHANNEL_409_VERSION' ? 'Status changed on the server. Review the refreshed data before trying again.' : failure.message || 'Request failed.'; setError(message); toast.error('WhatsApp update failed', message); }
     } finally {
       if (active.current) { await refresh(true); connectionChanged(); }
       lock.current = false;
@@ -331,8 +347,8 @@ export default function WhatsAppConnectionPage() {
     lock.current = true; generation.current += 1; setBusy('details'); setError('');
     try {
       const item = await (key === 'connections' ? channelsApi.connection(id) : channelsApi.endpoint(id));
-      if (active.current) setChannel(previous => previous ? { ...previous, [key]: (previous[key] || []).map(record => record.id === id ? item : record) } : previous);
-    } catch (failure) { if (active.current) setError(failure.message); }
+      if (active.current) { setChannel(previous => previous ? { ...previous, [key]: (previous[key] || []).map(record => record.id === id ? item : record) } : previous); toast.success('WhatsApp details refreshed'); }
+    } catch (failure) { if (active.current) { setError(failure.message); toast.error('Unable to refresh details', failure.message); } }
     finally { lock.current = false; if (active.current) setBusy(''); }
   }
   const connections = (channel?.connections || []).filter(live);
@@ -363,18 +379,20 @@ export default function WhatsAppConnectionPage() {
       if (!active.current) return;
       if (next?.id !== item.id) throw new Error("Refresh setup status before retrying.");
       setRetryAttempt(null);
+      terminalNotices.current.delete(item.id);
       if (terminalAttempt(next.status)) showTerminal(next);
-      else setNotice("Retry accepted. Waiting for backend provisioning.");
-    } catch (e) { if (active.current) setError(e.message); }
+      else { setNotice("Retry accepted. Waiting for backend provisioning."); toast.success('Retry accepted', 'Waiting for backend provisioning.'); }
+    } catch (e) { if (active.current) { setError(e.message); toast.error('Retry failed', e.message); } }
     finally {
       lock.current = false;
       if (active.current) { setRetryPin(""); await refresh(true); setBusy(""); connectionChanged(); }
     }
   }
-  const manualRefresh = () => {
+  const manualRefresh = async () => {
     if (lock.current || busy || loading) return;
     setError(''); setPollError('');
-    refresh(false, true);
+    const ok = await refresh(false, true);
+    if (active.current) { if (ok) toast.success('WhatsApp status refreshed'); else toast.error('Unable to refresh WhatsApp status', 'Review the connection details and try again.'); }
   };
   return (
     <div className="wac-page">
@@ -441,7 +459,7 @@ export default function WhatsAppConnectionPage() {
         <div className="wac-control-row">
           <button type="button" className="wac-secondary-button" disabled={Boolean(busy || stage || loading)} onClick={() => refreshRecord('connections', conn.id)}>Refresh account</button>
           <button type="button" className="wac-secondary-button" disabled={disabled || conn.status === 'disconnecting'} onClick={() => start('reauthorize', conn.id)}>Reauthorize</button>
-          <button type="button" className="wac-secondary-button" disabled={disabled || conn.status === 'disconnecting'} onClick={() => mutate(() => channelsApi.disconnectConnection(conn.id, conn.connection_version), 'Disconnect this WhatsApp Business account and its numbers?')}>Disconnect account</button>
+          <button type="button" className="wac-secondary-button" disabled={disabled || conn.status === 'disconnecting'} onClick={() => mutate(() => channelsApi.disconnectConnection(conn.id, conn.connection_version), 'Disconnect this WhatsApp Business account and its numbers?', 'Account disconnection requested')}>Disconnect account</button>
         </div>
         {endpoints.filter(item => item.connection_id === conn.id).map(item => <div className="wac-endpoint" key={item.id}>
           <h3>{item.display_name || item.address_e164 || 'WhatsApp number'}</h3><p>{item.address_e164} · {statusText(item.status)}</p>
@@ -452,7 +470,7 @@ export default function WhatsAppConnectionPage() {
           </div>
           <div className="wac-control-row">
             <button type="button" className="wac-primary-button" disabled={disabled || item.status !== 'active' || conn.status !== 'connected'} onClick={() => mutate(() => channelsApi.ai(item.id, item.endpoint_version, !item.ai_enabled), `${item.ai_enabled ? 'Deactivate' : 'Activate'} AI for this number?`)}>{item.ai_enabled ? 'Deactivate AI' : 'Activate AI'}</button>
-            <button type="button" className="wac-secondary-button" disabled={disabled || conn.status === 'disconnecting'} onClick={() => mutate(() => channelsApi.disconnectEndpoint(item.id, item.endpoint_version), 'Disconnect this WhatsApp number?')}>Disconnect number</button>
+            <button type="button" className="wac-secondary-button" disabled={disabled || conn.status === 'disconnecting'} onClick={() => mutate(() => channelsApi.disconnectEndpoint(item.id, item.endpoint_version), 'Disconnect this WhatsApp number?', 'Number disconnection requested')}>Disconnect number</button>
             <button type="button" className="wac-secondary-button" disabled={Boolean(busy || stage || loading)} onClick={() => refreshRecord('endpoints', item.id)}>Refresh number</button>
             <button type="button" className="wac-secondary-button" onClick={() => navigate(`/dashboard/templates?endpoint_id=${encodeURIComponent(item.id)}`)}>View templates</button>
           </div>

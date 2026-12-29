@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useAdminToast } from "../../components/admin/AdminToastProvider";
 import { MessageCircle, Phone } from "lucide-react";
 import { FiInstagram as Instagram } from "react-icons/fi";
 import { makePlatformOnboardingApi } from "../../services/admin/platformCommunication/api";
@@ -53,6 +54,23 @@ export default function AdminChannelOnboarding({
 }) {
   const api = useMemo(() => makePlatformOnboardingApi(type), [type]);
   const Icon = icons[type];
+  const toast = useAdminToast();
+  const terminalNotices = useRef(new Map());
+  const notifyResult = useCallback((next) => {
+    if (!next?.id || !terminal(next.status)) return false;
+    const key = `${next.status}:${next.error_code || ""}`;
+    if (terminalNotices.current.get(next.id) === key) return true;
+    terminalNotices.current.set(next.id, key);
+    const message = `${names[type]} setup ${label(next.status)}`;
+    const detail = next.error_code ? label(next.error_code) : undefined;
+    if (["completed", "cancelled"].includes(next.status)) toast.success(message, detail);
+    else if (next.status === "failed") toast.error(message, detail);
+    else toast.warning(message, detail);
+    return true;
+  }, [type, toast]);
+  useEffect(() => {
+    if (denial) toast.error(`${names[type]} authorization failed`, denial);
+  }, [denial, type, toast]);
   const [attempts, setAttempts] = useState([]);
   const [attempt, setAttempt] = useState(null);
   const [assets, setAssets] = useState([]);
@@ -130,7 +148,7 @@ export default function AdminChannelOnboarding({
         );
         setPollError("");
         if (next.status !== "created") clearSession();
-        if (!terminal(next.status)) timer = setTimeout(tick, 2500);
+        if (!notifyResult(next)) timer = setTimeout(tick, 2500);
       } catch (e) {
         if (controller.signal.aborted) return;
         setPollError(socialError(e));
@@ -143,7 +161,7 @@ export default function AdminChannelOnboarding({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [api, attemptId, status, busy, revision, clearSession]);
+  }, [api, attemptId, status, busy, revision, clearSession, notifyResult]);
 
   useEffect(() => {
     if (!attemptId || !terminal(status)) return;
@@ -186,7 +204,7 @@ export default function AdminChannelOnboarding({
     try {
       await action();
     } catch (e) {
-      if (live.current) setError(socialError(e));
+      if (live.current) { setError(socialError(e)); toast.error(`${names[type]} setup failed`, socialError(e)); }
     } finally {
       lock.current = false;
       if (live.current) {
@@ -245,6 +263,7 @@ export default function AdminChannelOnboarding({
         };
       }
       setPrepared(true);
+      toast.success(`${names[type]} setup prepared`, "Continue with Meta to authorize your account.");
       refreshSummary();
     });
   function launch() {
@@ -259,6 +278,7 @@ export default function AdminChannelOnboarding({
     if (Date.parse(attempt.expires_at) <= Date.now()) {
       clearSession();
       setError("Authorization expired. Refresh status.");
+      toast.warning("Authorization expired", "Refresh status.");
       return;
     }
     if (type === "instagram") {
@@ -277,16 +297,15 @@ export default function AdminChannelOnboarding({
       setBusy("Completing");
       clearSession(); // nonce and code never persisted or replayed
       try {
-        apply(
-          await api.complete(pending.id, pending.nonce, payload),
-          pending.id,
-        );
+        const next = await api.complete(pending.id, pending.nonce, payload);
+        apply(next, pending.id);
+        if (live.current && !notifyResult(next)) toast.success("Authorization submitted", "Waiting for backend status.");
       } catch (e) {
-        if (live.current)
-          setError(
-            socialError(e) +
-              " Refresh before restarting; the authorization code cannot be replayed.",
-          );
+        if (live.current) {
+          const message = socialError(e) + " Refresh before restarting; the authorization code cannot be replayed.";
+          setError(message);
+          toast.error("Authorization failed", message);
+        }
       } finally {
         lock.current = false;
         if (live.current) {
@@ -301,6 +320,7 @@ export default function AdminChannelOnboarding({
       lock.current = false;
       setBusy("");
       setError(reason);
+      toast.warning("Authorization did not complete", reason);
       setRevision((v) => v + 1);
     };
     try {
@@ -349,6 +369,9 @@ export default function AdminChannelOnboarding({
       clearSession();
       const next = await fn();
       apply(next, attemptId);
+      if (!live.current) return;
+      if (name === "Retrying") terminalNotices.current.delete(attemptId);
+      if (!notifyResult(next)) toast.success(name === "Selecting" ? "Account selection submitted" : name === "Retrying" ? "Retry accepted" : "Cancellation requested", "Waiting for backend status.");
       setPin("");
       await loadActive();
       refreshSummary();

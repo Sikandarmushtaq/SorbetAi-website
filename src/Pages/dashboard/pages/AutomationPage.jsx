@@ -628,13 +628,12 @@ export default function AutomationPage() {
       setSavedSnapshot(JSON.stringify(settings));
 
       showNotice(
-        'Automation settings saved successfully.'
+        'Automation settings saved successfully.', 'success'
       );
     } catch (requestError) {
-      setError(
-        requestError.message ||
-          'Unable to save automation settings.'
-      );
+      const message = requestError.message || 'Unable to save automation settings.';
+      setError(message);
+      showNotice(message, 'error');
     } finally {
       setIsSaving(false);
     }

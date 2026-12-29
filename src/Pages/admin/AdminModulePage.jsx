@@ -495,6 +495,7 @@ const PREVIEW_STATUS_OPTIONS = {
 };
 
 function AssetClaimRelease() {
+  const toast = useAdminToast();
   const [claimId, setClaimId] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -504,8 +505,8 @@ function AssetClaimRelease() {
     event.preventDefault();
     if (busy || !window.confirm(`Release the verified asset claim ${claimId.trim()}?`)) return;
     setBusy(true); setError(''); setResult(null);
-    try { setResult(await channelClaimsApi.release(claimId.trim(), reason)); }
-    catch (failure) { setError(failure.message || 'Claim release failed.'); }
+    try { setResult(await channelClaimsApi.release(claimId.trim(), reason)); toast.success('Asset claim released'); }
+    catch (failure) { const message = failure.message || 'Claim release failed.'; setError(message); toast.error('Asset claim release failed', message); }
     finally { setBusy(false); }
   }
   return <section className="dp-panel bb-admin-panel">

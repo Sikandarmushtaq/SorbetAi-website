@@ -33,9 +33,22 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
   const [reloadKey, setReloadKey] = useState(0);
   const alive = useRef(false);
   const lock = useRef(false);
+  const terminalNotices = useRef(new Map());
   const memory = useRef(null); // OAuth nonce and authorization URL stay in memory only.
   const currentId = attempt?.id;
   const currentStatus = attempt?.status;
+  const notifyResult = useCallback(next => {
+    if (!next?.id || !terminalSocialAttempt(next.status)) return false;
+    const key = `${next.status}:${next.error_code || ''}`;
+    if (terminalNotices.current.get(next.id) === key) return true;
+    terminalNotices.current.set(next.id, key);
+    const message = `${title} setup ${label(next.status)}`;
+    const detail = next.error_code ? label(next.error_code) : undefined;
+    if (['completed', 'cancelled'].includes(next.status)) toast.success(message, detail);
+    else if (next.status === 'failed') toast.error(message, detail);
+    else toast.warning(message, detail);
+    return true;
+  }, [title, toast]);
   const clearPrepared = useCallback(() => { memory.current = null; if (alive.current) setPrepared(null); }, []);
   const loadActive = useCallback(async signal => {
     try {
@@ -70,9 +83,7 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
         if (next?.id !== currentId || typeof next.status !== 'string') throw new Error('Unexpected onboarding response.');
         setAttempt(next); setPollError('');
         if (next.status !== 'created') clearPrepared();
-        if (terminalSocialAttempt(next.status)) {
-          return;
-        }
+        if (notifyResult(next)) return;
         timer = window.setTimeout(poll, 2500);
       } catch (failure) {
         if (controller.signal.aborted) return;
@@ -82,12 +93,16 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
     }
     poll();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [api, currentId, currentStatus, reloadKey, clearPrepared, busy]);
+  }, [api, currentId, currentStatus, reloadKey, clearPrepared, busy, notifyResult]);
 
   useEffect(() => {
     if (!currentId || !terminalSocialAttempt(currentStatus)) return;
     clearPrepared(); loadActive(); refreshSummary(); notifyChange();
   }, [currentId, currentStatus, clearPrepared, loadActive, refreshSummary]);
+
+  useEffect(() => {
+    if (denial) toast.error(`${title} authorization failed`, denial);
+  }, [denial, title, toast]);
 
   useEffect(() => {
     setAssets([]); setSelected(''); setAssetError('');
@@ -125,6 +140,7 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
       } else {
         setPrepared({ id: result.attempt_id, type, url: validateInstagramAuthorization(result.authorization_url) });
       }
+      toast.success(`${title} setup prepared`, 'Continue with Meta to authorize your account.');
       refreshSummary();
     });
   }
@@ -133,7 +149,7 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
     if (!canManage || !session || session.id !== currentId || currentStatus !== 'created' || lock.current) return;
     lock.current = true; setBusy('login'); setError('');
     const timeout = window.setTimeout(() => {
-      if (alive.current && lock.current && memory.current === session) { clearPrepared(); lock.current = false; setBusy(''); setError('No authorization response yet. Cancel this attempt before restarting.'); }
+      if (alive.current && lock.current && memory.current === session) { clearPrepared(); lock.current = false; setBusy(''); setError('No authorization response yet. Cancel this attempt before restarting.'); toast.warning('Authorization timed out', 'Cancel this attempt before restarting.'); }
     }, 120000);
     try {
       // The Meta SDK requires a regular function callback, not an AsyncFunction.
@@ -147,16 +163,16 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
           // Never persist or log the nonce/code; do not replay complete on failure.
           clearPrepared();
           const next = await api.complete(session.id, session.nonce, code);
-          if (alive.current && next?.id === session.id) setAttempt(next);
+          if (alive.current && next?.id === session.id) { setAttempt(next); if (!notifyResult(next)) toast.success('Authorization submitted', 'Waiting for backend status.'); }
           if (alive.current) setReloadKey(value => value + 1);
-        } catch (failure) { if (alive.current) { setError(socialError(failure)); setReloadKey(value => value + 1); } }
+        } catch (failure) { if (alive.current) { setError(socialError(failure)); toast.error(`${title} authorization failed`, socialError(failure)); setReloadKey(value => value + 1); } }
         finally { lock.current = false; if (alive.current) setBusy(''); }
       };
       // Open synchronously inside the click. The handler owns its async error handling.
       session.FB.login(function (response) {
         void handleAuthorization(response);
       }, session.options);
-    } catch (failure) { window.clearTimeout(timeout); lock.current = false; setBusy(''); setError(socialError(failure)); }
+    } catch (failure) { window.clearTimeout(timeout); lock.current = false; setBusy(''); setError(socialError(failure)); toast.error(`${title} authorization failed`, socialError(failure)); }
   }
   function chooseAttempt(item) {
     clearPrepared(); setError(''); setPollError(''); setAttempt(item); setReloadKey(value => value + 1);
@@ -167,8 +183,12 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
       if (action === 'retry' && (next?.id !== currentId || !next.status)) next = await api.get(currentId);
       if (!alive.current) return;
       clearPrepared();
-      if (next?.id === currentId && typeof next.status === 'string') setAttempt(next);
-      else if (action === 'cancel') setAttempt(previous => ({ ...previous, status: 'cancelled' }));
+      if (action === 'retry') terminalNotices.current.delete(currentId);
+      if (next?.id === currentId && typeof next.status === 'string') {
+        setAttempt(next);
+        if (!notifyResult(next)) toast.success(action === 'select' ? 'Account selection submitted' : action === 'retry' ? 'Retry accepted' : 'Cancellation requested', 'Waiting for backend status.');
+      } else if (action === 'cancel') { setAttempt(previous => ({ ...previous, status: 'cancelled' })); toast.success('Setup cancellation accepted'); }
+      else toast.success('Setup request accepted', 'Waiting for backend status.');
       // Otherwise poll the authoritative attempt; do not invent a provisioning status.
       setReloadKey(value => value + 1); await loadActive(); refreshSummary(); notifyChange();
     });
@@ -188,6 +208,7 @@ function SocialCard({ type, workspaceId, canManage, channel, refreshSummary, sum
       try {
         if (field === 'ai_enabled') await channelsApi.ai(item.id, item.endpoint_version, !item.ai_enabled, workspaceId);
         else await channelsApi.update(item.id, item.endpoint_version, { [field]: !item[field] }, workspaceId);
+        if (alive.current) toast.success(`${field === 'ai_enabled' ? 'AI' : field.replace('_enabled', '')} setting updated`);
       } finally { await refreshSummary(); notifyChange(); }
     });
   }
@@ -233,6 +254,8 @@ export default function FacebookInstagramPage() {
   const generation = useRef(0);
   const returnedId = params.get('attempt_id');
   const denial = params.get('oauth') === 'denied' ? denialText[params.get('reason')] || 'Meta authorization was denied.' : '';
+  const toast = useDashboardToast();
+  useEffect(() => { if (denial && !returnedId) toast.error('Meta authorization failed', denial); }, [denial, returnedId, toast]);
   useEffect(() => {
     let active = true;
     setWorkspace(null); setSummary(null); setWorkspaceError('');

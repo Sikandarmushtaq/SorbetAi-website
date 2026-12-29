@@ -1597,6 +1597,7 @@ function ConversationPanel({
         updateUndoMessage(result);
         if (result.deleted_at) undoState.finish(message.id);
         saved = true;
+        showNotice(actionName === 'edit' ? 'Message edited.' : 'Message deleted for everyone.', 'success');
         onRefreshList();
       } catch (error) {
         if (Number(error?.status) === 401) throw error;
@@ -1607,7 +1608,7 @@ function ConversationPanel({
         failure = error;
       }
     });
-    if (failure) throw new Error(revisionError(failure));
+    if (failure) { const message = revisionError(failure); if (mountedRef.current) showNotice(message, 'error'); throw new Error(message); }
     return saved;
   }
   function chooseFile(next) {

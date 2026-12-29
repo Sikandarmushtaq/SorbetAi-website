@@ -1006,12 +1006,13 @@ function Thread({ id, userId, assignees, onChanged, onDeleted, onBack, visitorTy
         updateUndoMessage(result);
         if (result.deleted_at) undoState.finish(message.id);
         saved = true;
+        toast.success(actionName === 'edit' ? 'Message edited.' : 'Message deleted for everyone.');
       } catch (error) {
         if (Number(error?.status) === 401) throw error;
         failure = error;
       }
     });
-    if (failure) throw new Error(revisionError(failure));
+    if (failure) { const message = revisionError(failure); if (mounted.current) toast.error(message); throw new Error(message); }
     return saved;
   }
   function chooseFile(next) {

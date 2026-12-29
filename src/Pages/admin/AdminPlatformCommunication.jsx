@@ -661,6 +661,8 @@ export function AdminPlatformChannelsPage() {
   const [params, setParams] = useSearchParams();
   const returnedId = params.get("attempt_id");
   const denial = params.get("oauth") === "denied" ? denialMessage(params.get("reason")) : "";
+  const toast = useAdminToast();
+  useEffect(() => { if (denial && !returnedId) toast.error("Meta authorization failed", denial); }, [denial, returnedId, toast]);
   const dismissReturn = () => setParams({}, { replace: true });
   const [summary, setSummary] = useState(null),
     [data, setData] = useState(null),
