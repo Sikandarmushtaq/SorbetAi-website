@@ -45,6 +45,7 @@ import HowItWorksPage from "./Pages/howitworks/HowItWorksPage";
 import SignIn from "./Pages/verifyemail/signin/SignIn";
 import SignUp from "./Pages/verifyemail/signin/SignUp";
 import VerifyEmail from "./Pages/verifyemail/signin/VerifyEmail";
+import VerifyPhone from "./Pages/verifyemail/signin/VerifyPhone";
 import Onboarding from "./Pages/verifyemail/signin/Onboarding";
 import ResetPassword from "./Pages/verifyemail/signin/ResetPassword";
 
@@ -264,6 +265,15 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <Onboarding />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/verify-phone"
+            element={
+              <ProtectedRoute>
+                <VerifyPhone />
               </ProtectedRoute>
             }
           />

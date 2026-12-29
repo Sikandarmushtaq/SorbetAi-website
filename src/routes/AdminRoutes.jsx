@@ -29,6 +29,7 @@ import {
 import AdminAiUsagePage from "../Pages/admin/AdminAiUsagePage";
 import AdminReferralsPage from "../Pages/admin/AdminReferralsPage";
 import AdminDeletionRequestsPage from "../Pages/admin/AdminDeletionRequestsPage";
+import AdminPhoneVerificationQueuePage from "../Pages/admin/AdminPhoneVerificationQueuePage";
 import AdminSuggestionsPage from "../Pages/admin/AdminSuggestionsPage";
 import AdminSupportTicketsPage from "../Pages/admin/AdminSupportTicketsPage";
 
@@ -104,6 +105,11 @@ export default function AdminRoutes() {
         <Route
           path="deletion-requests"
           element={<AdminDeletionRequestsPage />}
+        />
+
+        <Route
+          path="phone-verification"
+          element={<AdminPhoneVerificationQueuePage />}
         />
 
         <Route path="suggestions" element={<AdminSuggestionsPage />} />

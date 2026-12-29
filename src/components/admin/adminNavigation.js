@@ -21,6 +21,7 @@ import {
   Workflow,
   UserRound,
   UserRoundX,
+  Phone,
 } from "lucide-react";
 
 const item = (id, label, icon) => ({
@@ -40,6 +41,8 @@ export const adminNavGroups = [
       item("users", "Users Management", Users),
 
       item("deletion-requests", "Account Deletion Requests", UserRoundX),
+
+      item("phone-verification", "Phone Verification", Phone),
 
       item("billing", "Plans & Billing", CreditCard),
 

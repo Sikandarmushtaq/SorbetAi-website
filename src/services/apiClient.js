@@ -580,6 +580,23 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
 
   if (
     response.status === 403 &&
+    payload?.code === "PHONE_403_VERIFICATION_REQUIRED" &&
+    !isPublicAuthEndpoint(endpoint) &&
+    !usesCustomAuthorization &&
+    token &&
+    getStoredToken("access") === token &&
+    typeof window !== "undefined"
+  ) {
+    // Mandatory owner phone verification: redirect to verify screen without logging out.
+    window.dispatchEvent(
+      new CustomEvent("bellbee:phone-verification-required", {
+        detail: { message: payload?.message || "" },
+      }),
+    );
+  }
+
+  if (
+    response.status === 403 &&
     isAccountRestrictionCode(payload?.code) &&
     !isPublicAuthEndpoint(endpoint) &&
     !usesCustomAuthorization &&
@@ -956,6 +973,20 @@ async function streamRequest(
     }
 
     /* Account restrictions */
+
+    if (
+      response.status === 403 &&
+      json?.code === "PHONE_403_VERIFICATION_REQUIRED" &&
+      token &&
+      getStoredToken("access") === token &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(
+        new CustomEvent("bellbee:phone-verification-required", {
+          detail: { message: json?.message || "" },
+        }),
+      );
+    }
 
     if (
       response.status === 403 &&

@@ -1154,6 +1154,23 @@ export default function ProfilePage() {
             </Field>
 
             <div className="dp-profile-photo-field">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
+                <small>
+                  <strong>Email:</strong> {user?.is_verified ? 'Verified' : 'Unverified'}
+                </small>
+                <small>
+                  <strong>Phone on file:</strong> {account.mobile || 'Not set'}
+                </small>
+                <small>
+                  <strong>Phone verified:</strong>{' '}
+                  {user?.phone_verified === true
+                    ? user?.phone_verified_at
+                      ? `Verified (${new Date(user.phone_verified_at).toLocaleDateString()})`
+                      : 'Verified'
+                    : 'Not verified'}
+                </small>
+              </div>
+
               {user?.account_state !== "team" && user?.workspaces?.some(w => w.is_owner === true || w.role === "owner") && <button
                 type="button"
                 className="dp-secondary-button"
@@ -1163,10 +1180,6 @@ export default function ProfilePage() {
               >
                 {user?.phone_verified ? "Change phone number" : "Verify phone number"}
               </button>}
-
-              {user?.phone_verified === true && (
-                <small> Verified phone</small>
-              )}
             </div>
 
             <div className="dp-profile-photo-field">

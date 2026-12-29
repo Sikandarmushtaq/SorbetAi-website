@@ -259,7 +259,30 @@ export function AuthProvider({ children }) {
       storageTimer = setTimeout(() => refreshUser(true), 80);
     };
 
+    const handlePhoneVerificationRequired = () => {
+      setSession((current) => {
+        if (
+          !current.user?.id ||
+          isPlatformSuperadmin(current.user) ||
+          current.user.phone_verification_required === true
+        ) {
+          return current;
+        }
+        const updated = {
+          ...current.user,
+          phone_verified: false,
+          phone_verification_required: true,
+        };
+        window.localStorage.setItem("bellbee_user", JSON.stringify(updated));
+        return { ...current, user: updated };
+      });
+    };
+
     window.addEventListener("bellbee:session-updated", handleSessionUpdate);
+    window.addEventListener(
+      "bellbee:phone-verification-required",
+      handlePhoneVerificationRequired,
+    );
 
     window.addEventListener("storage", handleStorage);
 
@@ -275,6 +298,10 @@ export function AuthProvider({ children }) {
       window.removeEventListener(
         "bellbee:session-updated",
         handleSessionUpdate,
+      );
+      window.removeEventListener(
+        "bellbee:phone-verification-required",
+        handlePhoneVerificationRequired,
       );
 
       window.removeEventListener("storage", handleStorage);
@@ -341,6 +368,12 @@ export function AuthProvider({ children }) {
         user?.phone === null &&
         user?.workspaces?.length === 0));
 
+  // Mandatory owner phone verification flag from backend GET /auth/me or 403 handler
+  const needsPhoneVerification =
+    !isPlatformSuperadmin(user) &&
+    user?.account_state !== "team" &&
+    user?.phone_verification_required === true;
+
   return (
     <AuthContext.Provider
       value={{
@@ -362,6 +395,7 @@ export function AuthProvider({ children }) {
         ),
 
         needsOnboarding,
+        needsPhoneVerification,
 
         refreshUser,
         syncUser,

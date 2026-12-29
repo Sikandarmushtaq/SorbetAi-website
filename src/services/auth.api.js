@@ -115,6 +115,13 @@ export function dashboardDestination(state, user = null, goto = "") {
     const from = state?.from;
     return /^\/admin(?:\/|$)/.test(from?.pathname || "") ? from : "/admin";
   }
+  if (
+    !isPlatformSuperadmin(user) &&
+    user?.account_state !== "team" &&
+    user?.phone_verification_required === true
+  ) {
+    return "/verify-phone";
+  }
   const target = state?.from;
   if (target?.pathname === "/team-invitations") return { pathname: target.pathname, search: target.search || "", hash: target.hash || "" };
   return /^\/dashboard(?:\/|$)/.test(target?.pathname || "")

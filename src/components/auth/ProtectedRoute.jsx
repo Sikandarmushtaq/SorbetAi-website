@@ -8,6 +8,7 @@ export default function ProtectedRoute({ children }) {
     isAuthenticated,
     isLoading,
     needsOnboarding,
+    needsPhoneVerification,
     sessionError,
     refreshUser,
   } = useAuth();
@@ -43,6 +44,18 @@ export default function ProtectedRoute({ children }) {
 
   if (needsOnboarding && location.pathname !== "/onboarding") {
     return <Navigate to="/onboarding" replace state={{ from: location }} />;
+  }
+
+  if (
+    !needsOnboarding &&
+    needsPhoneVerification &&
+    location.pathname !== "/verify-phone"
+  ) {
+    return <Navigate to="/verify-phone" replace state={{ from: location }} />;
+  }
+
+  if (!needsPhoneVerification && location.pathname === "/verify-phone") {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return children;
