@@ -1,3 +1,4 @@
+import AdminAdvertisingSettings from '../../components/admin/AdminAdvertisingSettings';
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { organizationsApi as api } from "../../services/dashboard/organizations.api";
@@ -100,6 +101,7 @@ function OrganizationSection({ id, section }) {
         <Panel>
           <h3>{workspace.name}</h3>
           <Pill value={workspace.status} />
+          {workspace.advertising && <AdminAdvertisingSettings key={workspace.advertising.revision} workspaceId={workspace.id} value={workspace.advertising} disabled={mut.busy} onReload={async () => { const data = await adminWorkspacesApi.get(workspace.id); setWorkspace(data.workspace || data); }} />}
           <div className="cr-actions">
             {["active", "inactive", "suspended"]
               .filter((s) => s !== workspace.status)

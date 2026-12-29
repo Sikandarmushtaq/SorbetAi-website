@@ -1,3 +1,4 @@
+import AdminAdvertisingSettings from './AdminAdvertisingSettings';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminWorkspacesApi } from '../../services/admin/adminWorkspaces.api';
@@ -83,6 +84,7 @@ export default function AdminWorkspacePanel({ userId }) {
         <strong>{detail.name}</strong><small className="bb-ws-id">ID: {detail.id}</small>
         <p>Owner: {ownerLabel(detail.owner)}</p><p>Members: {valueOrDash(detail.member_count)}</p><p>Current status: <AdminStatus value={detail.status}/></p>
         {typeof detail.campaigns_enabled === 'boolean' && <div className="cr-row"><span>Campaigns: {detail.campaigns_enabled ? 'Enabled' : 'Disabled'}</span><button className="bb-admin-btn bb-admin-btn-light" disabled={busy || confirm} onClick={async () => { const reason = window.prompt('Reason for changing this workspace campaign feature'); if (!reason?.trim() || reason.length > 500 || lock.current) return; lock.current=true;setBusy(true);try { await adminWorkspacesApi.campaignsFeature(detail.id,{enabled:!detail.campaigns_enabled,reason:reason.trim()});refresh(n=>n+1); }catch(e){setDetailError(e.message);}finally{lock.current=false;setBusy(false);} }}>{detail.campaigns_enabled?'Disable campaigns':'Enable campaigns'}</button></div>}
+        {!confirm && detail.advertising && <AdminAdvertisingSettings key={detail.advertising.revision} workspaceId={detail.id} value={detail.advertising} disabled={busy} onReload={() => refresh(n=>n+1)} />}
         <label>New status<select value={target} onChange={event => setTarget(event.target.value)} disabled={busy || confirm}><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select></label>
         <label>Reason<textarea maxLength={500} rows={3} required value={reason} onChange={event => setReason(event.target.value)} disabled={busy || confirm}/></label><small>{reason.length}/500</small>
         {!confirm && <><Link className="bb-admin-deep-link" to={'/admin/businesses/' + encodeURIComponent(detail.id)}>View business details</Link>

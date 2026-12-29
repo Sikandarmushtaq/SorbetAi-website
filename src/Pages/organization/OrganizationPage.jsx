@@ -165,7 +165,7 @@ function MemberEditor({
   }
   function save(e) {
     e.preventDefault();
-    const workspace_grants = role === "admin" ? [] : grants;
+    const workspace_grants = role === "admin" ? [] : grants.map(({ workspace_id, role, permissions }) => ({ workspace_id, role, permissions }));
     if (missingWorkspace) {
       mut.setError("Select at least one workspace");
       return;

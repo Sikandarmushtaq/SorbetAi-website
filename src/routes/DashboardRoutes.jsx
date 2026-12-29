@@ -1,3 +1,4 @@
+import AdvertisingPage from '../Pages/dashboard/pages/AdvertisingPage';
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import ProtectedRoute from "../components/auth/ProtectedRoute";
@@ -59,6 +60,9 @@ export default function DashboardRoutes() {
         <Route path="customers" element={<CustomersPage />} />
         <Route path="templates" element={<TemplatesPage />} />
         <Route path="campaigns" element={<CampaignsPage />} />
+        <Route path="ad-connections" element={<AdvertisingPage restricted />} />
+        <Route path="advertising" element={<AdvertisingPage />} />
+        <Route path="advertising/onboarding" element={<AdvertisingPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="services" element={<ServicesPage />} />

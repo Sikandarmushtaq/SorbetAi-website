@@ -1,3 +1,4 @@
+import './services/dashboard/advertisingReturn';
 import OrganizationPage from './Pages/organization/OrganizationPage';
 import TeamInvitationsPage from './Pages/organization/TeamInvitationsPage';
 import TeamActivationPage from './Pages/organization/TeamActivationPage';
@@ -252,6 +253,7 @@ export default function App() {
 
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/team-activation" element={<TeamActivationPage/>}/>
+          <Route path="/advertising/onboarding" element={<ProtectedRoute><Navigate to="/dashboard/advertising/onboarding" replace /></ProtectedRoute>}/>
           <Route path="/organizations" element={<ProtectedRoute><OrganizationPage/></ProtectedRoute>}/>
           <Route path="/team-invitations" element={<ProtectedRoute><TeamInvitationsPage/></ProtectedRoute>}/>
 

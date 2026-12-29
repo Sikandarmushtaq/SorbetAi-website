@@ -1,3 +1,4 @@
+import AdminPhoneVerification from '../../components/admin/AdminPhoneVerification';
 import AdminWorkspacePanel from "../../components/admin/AdminWorkspacePanel";
 import AdminManageStatusButton from '../../components/admin/AdminManageStatusButton';
 import AdminDirectDeleteButton from '../../components/admin/AdminDirectDeleteButton';
@@ -265,6 +266,7 @@ export default function AdminUserDetailsPage() {
                       ] : []),
                     ]}
                   />
+                  {!isAdminPreviewEnabled && <AdminPhoneVerification key={userId} user={user} userId={userId} onRefresh={profile.reload} />}
                 </Section>
                 <Section title="Workspaces" caption="View the authoritative workspace directory and manage individual workspace status.">
                   <button className="bb-admin-btn bb-admin-btn-light" onClick={() => setTab("Workspaces")}>View workspaces</button>

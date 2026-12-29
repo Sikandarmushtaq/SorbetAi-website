@@ -102,6 +102,16 @@ export const navigationGroups = [
 
     items: [
       {
+        id: "advertising",
+        label: "Ad Manager",
+        icon: Megaphone,
+      },
+      {
+        id: "ad-connections",
+        label: "Ad connections",
+        icon: Megaphone,
+      },
+      {
         id: "analytics",
         label: "Analytics",
         icon: BarChart3,

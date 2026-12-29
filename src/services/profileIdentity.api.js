@@ -3,8 +3,6 @@ import { AUTH_PATHS, requiredApiPath } from "./apiConfig";
 
 const paths = {
   avatar: process.env.REACT_APP_API_PROFILE_AVATAR_PATH,
-  phoneRequest: process.env.REACT_APP_API_PHONE_CHANGE_REQUEST_PATH,
-  phoneVerify: process.env.REACT_APP_API_PHONE_CHANGE_VERIFY_PATH,
   business: process.env.REACT_APP_API_BUSINESS_PROFILE_PATH,
   options: process.env.REACT_APP_API_PROFILE_OPTIONS_PATH,
   sessions: process.env.REACT_APP_API_DEVICES_PATH,
@@ -76,14 +74,6 @@ export const identityApi = {
   removeAvatar: () =>
     request("avatar", {
       method: "DELETE",
-    }),
-
-  requestPhone: (phone) => post("phoneRequest", { phone }),
-
-  verifyPhone: (challenge_id, otp) =>
-    post("phoneVerify", {
-      challenge_id,
-      otp,
     }),
 
   getBusiness: () => request("business"),

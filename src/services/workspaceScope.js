@@ -11,6 +11,7 @@ const storageKey = userId => 'bellbee:workspace:' + userId;
 let activeId = '';
 let controller = new AbortController();
 let closed = false;
+let restricted = false;
 let livePermissions = null;
 export function updateWorkspacePermissions(permissions){livePermissions = Array.isArray(permissions)?new Set(permissions):null;}
 
@@ -24,20 +25,23 @@ export function rememberWorkspace(userId, id) {
   if (id) sessionStorage.setItem(storageKey(userId), id);
   else sessionStorage.removeItem(storageKey(userId));
 }
-export function activateWorkspace(id) {
+export function activateWorkspace(id, restrictedMode = false) {
   if (!isWorkspaceId(id)) throw new Error('Invalid workspace ID.');
   controller.abort();
   controller = new AbortController();
   activeId = id;
-  closed = false; livePermissions = null;
+  closed = false; restricted = restrictedMode; livePermissions = null;
 }
 export function stopWorkspace() {
   closed = true;
   controller.abort();
 }
+export function stopRestrictedWorkspace(id) {
+  if (restricted && activeId === id) stopWorkspace();
+}
 export function resetWorkspace() {
   stopWorkspace();
-  activeId = ''; livePermissions=null;
+  activeId = ''; restricted=false; livePermissions=null;
 }
 export const currentWorkspaceId = () => activeId;
 
@@ -99,7 +103,18 @@ export function bindWorkspace(path, options = {}) {
     error.code = 'WORKSPACE_SCOPE_UNAVAILABLE';
     throw error;
   }
-  checkAction(path, options);
+  if (restricted) {
+    const route = path.split('?')[0];
+    const method = String(options.method || 'GET').toUpperCase();
+    const suffix = route.slice(CURRENT_WORKSPACE_PATH.length);
+    const support = process.env.REACT_APP_API_SUPPORT_TICKETS_PATH?.trim().replace(/\/+$/, '');
+    const supportSuffix = support && route.startsWith(support + '/') ? route.slice(support.length) : '';
+    const allowed = (method === 'GET' && ['', '/access', '/advertising/accounts'].includes(suffix)) ||
+      (method === 'POST' && /^\/advertising\/(accounts|connections)\/[^/]+\/disconnect$/.test(suffix)) ||
+      (route === support && ['GET','POST'].includes(method)) ||
+      (method === 'GET' && /^\/[^/]+(?:\/attachments\/[^/]+\/download)?$/.test(supportSuffix));
+    if (!allowed) throw new Error('This operation is unavailable while the workspace is blocked.');
+  } else checkAction(path, options);
   const id = activeId;
   const scopeSignal = controller.signal;
   const callerSignal = options.signal;

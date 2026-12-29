@@ -1,3 +1,4 @@
+import PhoneVerificationModal from '../../../components/dashboard/common/PhoneVerificationModal';
 import {
   getCurrentUser,
   getCurrentWorkspace,
@@ -280,15 +281,6 @@ export default function ProfilePage() {
   const [phoneOpen, setPhoneOpen] =
     useState(false);
 
-  const [dial, setDial] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-
-  const [challenge, setChallenge] =
-    useState(null);
-
-  const [otp, setOtp] = useState('');
-  const [phoneError, setPhoneError] = useState('');
-  const [cooldown, setCooldown] = useState(0);
   const [actionError, setActionError] = useState({});
 
   const [confirmation, setConfirmation] =
@@ -328,7 +320,6 @@ export default function ProfilePage() {
     devices: false,
     deletion: false,
     avatar: false,
-    phone: false,
   });
 
   const [passwordOpen, setPasswordOpen] =
@@ -504,22 +495,6 @@ export default function ProfilePage() {
   useEffect(() => {
     setAvatar(user?.avatar_url || '');
   }, [user?.avatar_url]);
-
-  useEffect(() => {
-    if (!phoneOpen || cooldown <= 0) {
-      return undefined;
-    }
-
-    const timer = setTimeout(
-      () =>
-        setCooldown(value =>
-          Math.max(0, value - 1)
-        ),
-      1000
-    );
-
-    return () => clearTimeout(timer);
-  }, [phoneOpen, cooldown]);
 
   useEffect(() => {
     if (
@@ -808,88 +783,6 @@ export default function ProfilePage() {
         clearStoredSession();
       }
     );
-
-  const sendPhoneOtp = () => {
-    const local = newPhone
-      .trim()
-      .replace(/[\s()-]/g, '');
-
-    const phone = countries.some(c => c.dial)
-      ? `${dial}${local}`
-      : local;
-
-    if (!/^\+[1-9]\d{6,14}$/.test(phone)) {
-      setPhoneError(
-        'Enter a valid international phone number, including the country code.'
-      );
-
-      return;
-    }
-
-    setPhoneError('');
-
-    run('phone', async () => {
-      const value =
-        await identityApi.requestPhone(phone);
-
-      const id =
-        value?.challenge_id ??
-        value?.challenge?.id;
-
-      if (!id) {
-        throw new Error(
-          'The server did not return a challenge ID.'
-        );
-      }
-
-      setChallenge({ id, phone });
-      setOtp('');
-      setCooldown(60);
-
-      showNotice(
-        'Verification code requested.',
-        'success'
-      );
-    });
-  };
-
-  const verifyPhoneOtp = () => {
-    if (
-      !challenge ||
-      !/^\d{6}$/.test(otp)
-    ) {
-      setPhoneError(
-        'Enter the six-digit verification code.'
-      );
-
-      return;
-    }
-
-    setPhoneError('');
-
-    run('phone', async () => {
-      await identityApi.verifyPhone(
-        challenge.id,
-        otp
-      );
-
-      const fresh = await syncUser();
-
-      setAccount(old => ({
-        ...old,
-        mobile: fresh.phone || '',
-      }));
-
-      setPhoneOpen(false);
-      setChallenge(null);
-      setOtp('');
-
-      showNotice(
-        'Phone number verified.',
-        'success'
-      );
-    });
-  };
 
   const validateDeletion = () => {
     const email =
@@ -1261,19 +1154,15 @@ export default function ProfilePage() {
             </Field>
 
             <div className="dp-profile-photo-field">
-              <button
+              {user?.account_state !== "team" && user?.workspaces?.some(w => w.is_owner === true || w.role === "owner") && <button
                 type="button"
                 className="dp-secondary-button"
                 onClick={() => {
                   setPhoneOpen(true);
-                  setChallenge(null);
-                  setOtp('');
-                  setNewPhone('');
-                  setPhoneError('');
                 }}
               >
-                Change phone number
-              </button>
+                {user?.phone_verified ? "Change phone number" : "Verify phone number"}
+              </button>}
 
               {user?.phone_verified === true && (
                 <small> Verified phone</small>
@@ -1851,148 +1740,12 @@ export default function ProfilePage() {
 
       {/* PHONE VERIFICATION */}
 
-      {phoneOpen && (
-        <Modal
-          title="Change phone number"
-          onClose={() => {
-            if (!saving.phone) {
-              setPhoneOpen(false);
-            }
-          }}
-          error={phoneError || actionError.phone}
-          footer={
-            <>
-              <button
-                type="button"
-                className="dp-secondary-button"
-                disabled={saving.phone}
-                onClick={() =>
-                  setPhoneOpen(false)
-                }
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                className="dp-primary-button"
-                disabled={
-                  saving.phone ||
-                  (!challenge && cooldown > 0)
-                }
-                onClick={
-                  challenge
-                    ? verifyPhoneOtp
-                    : sendPhoneOtp
-                }
-              >
-                {saving.phone
-                  ? 'Please wait…'
-                  : challenge
-                    ? 'Verify number'
-                    : 'Send OTP'}
-              </button>
-            </>
-          }
-        >
-          <Field full label="Country code">
-            <select
-              value={dial}
-              disabled={
-                Boolean(challenge) ||
-                saving.phone
-              }
-              onChange={e =>
-                setDial(e.target.value)
-              }
-            >
-              <option value="">
-                Select country code
-              </option>
-
-              {countries
-                .filter(c => c.dial)
-                .map(c => (
-                  <option
-                    key={c.value}
-                    value={
-                      String(c.dial).startsWith('+')
-                        ? c.dial
-                        : `+${c.dial}`
-                    }
-                  >
-                    {c.label} ({c.dial})
-                  </option>
-                ))}
-            </select>
-          </Field>
-
-          <Field
-            full
-            label="Mobile number"
-            hint="Enter local number without the country code or domestic trunk prefix. If country options are unavailable, enter your full international number."
-          >
-            <input
-              type="tel"
-              value={newPhone}
-              disabled={
-                Boolean(challenge) ||
-                saving.phone
-              }
-              onChange={e =>
-                setNewPhone(e.target.value)
-              }
-            />
-          </Field>
-
-          {challenge && (
-            <>
-              <Field
-                full
-                label="Verification code"
-              >
-                <input
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={otp}
-                  onChange={e =>
-                    setOtp(
-                      e.target.value.replace(/\D/g, '')
-                    )
-                  }
-                />
-              </Field>
-
-              <button
-                type="button"
-                className="dp-profile-text-action"
-                disabled={
-                  saving.phone ||
-                  cooldown > 0
-                }
-                onClick={sendPhoneOtp}
-              >
-                {cooldown > 0
-                  ? `Resend in ${cooldown}s`
-                  : 'Resend OTP'}
-              </button>
-
-              <button
-                type="button"
-                className="dp-profile-text-action"
-                disabled={saving.phone}
-                onClick={() => {
-                  setChallenge(null);
-                  setOtp('');
-                }}
-              >
-                Change number
-              </button>
-            </>
-          )}
-        </Modal>
-      )}
+      {phoneOpen && <PhoneVerificationModal savedPhone={account.mobile} onClose={() => setPhoneOpen(false)} onVerified={async () => {
+        const fresh = await syncUser();
+        setAccount(old => ({ ...old, mobile: fresh.phone || '' }));
+        setPhoneOpen(false);
+        showNotice('Phone number verified.', 'success');
+      }} />}
 
       {/* ACCOUNT DELETION CONFIRMATION */}
 

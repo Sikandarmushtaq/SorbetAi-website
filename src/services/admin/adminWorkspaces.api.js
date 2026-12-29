@@ -16,5 +16,6 @@ export const adminWorkspacesApi = {
   listForUser: (userId, signal) => apiRequest(users() + '/' + id(userId) + '/workspaces', { signal, requireSuccess: true }),
   get: (workspaceId, signal) => apiRequest(base() + '/' + id(workspaceId), { signal, requireSuccess: true }),
   campaignsFeature: (workspaceId, body) => apiRequest(base() + "/" + id(workspaceId) + "/campaigns-feature", { method: "PUT", body, requireSuccess: true }),
+  advertising: (workspaceId, body) => apiRequest(base() + "/" + id(workspaceId) + "/advertising", { method: "PUT", body, requireSuccess: true }),
   status: (workspaceId, body) => apiRequest(base() + '/' + id(workspaceId) + '/status', { method: 'PATCH', body, expectedStatus: 200, requireSuccess: true }),
 };

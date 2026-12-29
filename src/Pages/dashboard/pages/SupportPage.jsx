@@ -116,7 +116,7 @@ function validFile(file) {
    SUPPORT PAGE
 ========================================= */
 
-export default function SupportPage() {
+export default function SupportPage({ restricted = false }) {
   const { showNotice, Notice } = useNotice();
 
   const [page, setPage] = useState(1);
@@ -149,8 +149,8 @@ export default function SupportPage() {
   ========================================= */
 
   const debounced = useDebounce(search);
-  const { rows: tickets, total, loading: isLoading, error: loadError } = useModuleList(supportTicketsApi, 'tickets', {search: debounced, status: status === 'All statuses' ? '' : normalizedStatus(status).replace(/ /g, '_'), category: categoryFilter, page, page_size: PAGE_SIZE}, revision, true);
-  const {detail: selectedTicket, loading: detailLoading, error: detailError} = useModuleDetail(supportTicketsApi, 'ticket', selectedId, revision, true);
+  const { rows: tickets, total, loading: isLoading, error: loadError } = useModuleList(supportTicketsApi, 'tickets', {search: debounced, status: status === 'All statuses' ? '' : normalizedStatus(status).replace(/ /g, '_'), category: categoryFilter, page, page_size: PAGE_SIZE}, revision, !restricted);
+  const {detail: selectedTicket, loading: detailLoading, error: detailError} = useModuleDetail(supportTicketsApi, 'ticket', selectedId, revision, !restricted);
   const visibleTickets = tickets;
   const loadTickets = () => setRevision(v => v + 1);
 
@@ -394,6 +394,7 @@ export default function SupportPage() {
         <button
           type="button"
           className="sp-primary-button sp-header-new"
+          disabled={restricted && (isLoading || Boolean(loadError))}
           onClick={openModal}
         >
           <Plus size={16} />
@@ -626,7 +627,7 @@ export default function SupportPage() {
                   </article>
                 ))}
               </div>
-              <ReplyComposer key={selectedId} api={supportTicketsApi} ticketId={selectedId} status={selectedTicket.status} notify={showNotice} refresh={loadTickets} />
+              {!restricted && <ReplyComposer key={selectedId} api={supportTicketsApi} ticketId={selectedId} status={selectedTicket.status} notify={showNotice} refresh={loadTickets} />}
             </div>
           ) : (
             <div className="sp-empty-preview">

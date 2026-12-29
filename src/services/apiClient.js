@@ -634,7 +634,7 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
      ========================================== */
 
   if (response.status < 200 || response.status >= 300) {
-    throw new DashboardApiError(
+    const error = new DashboardApiError(
       payload?.message || `Request failed (${response.status}).`,
       payload?.code || "HTTP_ERROR",
       response.status,
@@ -642,6 +642,12 @@ async function performRequest(path, options, tokenOverride, hasRetried) {
       payload?.errors,
       payload?.data,
     );
+    const retry = response.headers?.['retry-after'];
+    if (retry != null) {
+      const seconds = /^\d+$/.test(String(retry)) ? Number(retry) : Math.ceil((Date.parse(retry) - Date.now()) / 1000);
+      if (Number.isFinite(seconds)) error.retryAfter = Math.max(0, seconds);
+    }
+    throw error;
   }
 
   /* ==========================================

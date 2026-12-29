@@ -1,3 +1,4 @@
+import BlockedWorkspaceActions from '../components/dashboard/layout/BlockedWorkspaceActions';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth, WorkspaceAuthScope } from './AuthContext';
 import { workspacesApi } from '../services/dashboard/workspaces.api';
@@ -301,7 +302,7 @@ function WorkspaceSession({ children }) {
   const value = { directory, selected, loading, switching, error, notice, reload, switchTo, subscribeSocket, socketStatus, recoveryRevision, accessRevision };
   const ready = !loading && !error && detail && !blocked(selected);
   return <WorkspaceContext.Provider value={value}>
-    {ready ? <WorkspaceAuthScope key={JSON.stringify([selected.id,selected.role,selected.access_manifest?.membership_version,selected.access_manifest?.permissions,selected.access_manifest?.modules])} workspace={selected} workspaces={directory.items}>
+    {ready ? <WorkspaceAuthScope key={JSON.stringify([selected.id,selected.role,selected.access_manifest?.membership_version,selected.access_manifest?.permissions,selected.access_manifest?.modules,selected.access_manifest?.features])} workspace={selected} workspaces={directory.items}>
       {children}
     </WorkspaceAuthScope> : <main className="bb-workspace-gate">
       <section className="bb-workspace-gate-card">
@@ -311,6 +312,7 @@ function WorkspaceSession({ children }) {
           {selected && blocked(selected) && <p>{selected.name} is unavailable. Your account remains signed in. You can switch to another workspace.</p>}
           {!directory?.items?.length && !error && <p>No workspaces are available for your account.</p>}
           <WorkspaceControls />
+          {selected && ['inactive','suspended'].includes(selected.status) && <BlockedWorkspaceActions key={selected.id + selected.status} workspace={selected} />}
           <p><a href="/organizations">Organization & team</a> · <a href="/team-invitations">Invitations</a></p>
           <div className="bb-workspace-gate-actions">
             <button className="dp-secondary-button" disabled={switching} onClick={reload}>Refresh workspaces</button>

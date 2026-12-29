@@ -1,0 +1,105 @@
+.bb-ads {
+    color: #173e32;
+    display: grid;
+    gap: 18px;
+    max-width: 1200px;
+    margin: auto;
+    width: 100%
+}
+
+.bb-ads h1 {
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: 800;
+    margin: 0
+}
+
+.bb-ads h2 {
+    font-size: 18px;
+    font-weight: 750;
+    margin: 0
+}
+
+.bb-ads p {
+    margin: 6px 0;
+    color: #51675f
+}
+
+.bb-ads-header, .bb-ads-account {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap
+}
+
+.bb-ads-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px
+}
+
+.bb-ads-stats>div, .bb-ads-panel {
+    padding: 18px;
+    border: 1px solid #dedfd3;
+    border-radius: 16px;
+    background: rgba(255, 253, 245, .88)
+}
+
+.bb-ads-stats strong {
+    display: block;
+    font-size: 28px;
+    margin-top: 8px
+}
+
+.bb-ads-panel {
+    display: grid;
+    gap: 12px
+}
+
+.bb-ads-account, .bb-ads-choice {
+    border-top: 1px solid #dedfd3;
+    padding: 14px 0
+}
+
+.bb-ads small {
+    display: block;
+    color: #52695f;
+    margin-top: 4px;
+    overflow-wrap: anywhere
+}
+
+.bb-ads-actions, .bb-ads-filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap
+}
+
+.bb-ads input:not([type=checkbox]), .bb-ads select {
+    border: 1px solid #d9dacd;
+    border-radius: 9px;
+    padding: 10px;
+    background: #fffdf6;
+    min-width: 0
+}
+
+.bb-ads-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px
+}
+
+.bb-ads-banner, .bb-ads-error {
+    padding: 12px;
+    border-radius: 10px;
+    background: #fff0d5
+}
+
+.bb-ads-error {
+    background: #fce5dd;
+    color: #9a3527 !important
+}
+
+.bb-ads button:disabled {
+    opacity: .5;
+    cursor: not-allowed
+}
