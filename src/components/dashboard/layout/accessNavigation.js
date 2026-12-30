@@ -7,6 +7,7 @@ export function useAccessNavigation(){
   const a=user?.current_workspace?.access_manifest;
   return useCallback(id=>{
     if(!a?.can_access)return false;
+    if(id==='social-comments')return a.permissions.includes('social:read') || a.modules.includes('social') || a.modules.includes('social_comments');
     if(id==='advertising')return a.modules.includes('advertising');
     if(id==='ad-connections')return a.features?.advertising_restricted_management === true && !a.modules.includes('advertising');
     if(id==='profile'||id==='settings/notifications')return true;

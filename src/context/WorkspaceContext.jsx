@@ -164,6 +164,7 @@ function WorkspaceSession({ children }) {
       onNotification: notification => emitSocket('notification', notification),
       onTyping: message => emitSocket('typing', message),
       onAdsSyncUpdated: message => emitSocket('ads-sync', message),
+      onSocialEvent: message => emitSocket('social', message),
       onReconnect: reconnected => {
         if (reconnected) { synchronize(true); syncUser().catch(() => {}); }
       },

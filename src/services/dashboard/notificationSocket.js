@@ -15,6 +15,7 @@ export function connectNotificationSocket({
   onTyping,
   onMembershipAccessChanged,
   onAdsSyncUpdated,
+  onSocialEvent,
 }) {
   let socket = null;
   let stopped = false;
@@ -123,6 +124,10 @@ export function connectNotificationSocket({
         if (message?.type === "conversation.typing") { onTyping?.(message); return; }
         if (message?.type === "advertising.insights.sync_updated") {
           onAdsSyncUpdated?.(message);
+          return;
+        }
+        if (typeof message?.type === "string" && message.type.startsWith("social.")) {
+          onSocialEvent?.(message);
           return;
         }
         if (!message || typeof message !== "object") return;

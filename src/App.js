@@ -61,6 +61,8 @@ import { isPlatformSuperadmin } from "./services/auth.api";
 import NotFoundPage from "./Pages/notfound/NotFoundPage";
 import TermsOfService from "./Pages/terms/TermsOfService";
 import PrivacyPolicy from "./Pages/privacy/PrivacyPolicy";
+import SocialDataDeletionPage from "./Pages/social/SocialDataDeletionPage";
+import SocialOnboardingPage from "./Pages/social/SocialOnboardingPage";
 
 function ScrollToHash() {
   const { pathname, hash } = useLocation();
@@ -299,6 +301,17 @@ export default function App() {
 
           {/* Exact backend OAuth return path; forward query to protected dashboard. */}
           <Route path="/channels/onboarding" element={<SocialOnboardingReturn />} />
+
+          {/* Social Comments: Public Meta data deletion status & exact OAuth return path */}
+          <Route path="/social/data-deletion" element={<SocialDataDeletionPage />} />
+          <Route
+            path="/social/onboarding"
+            element={
+              <ProtectedRoute>
+                <SocialOnboardingPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Protected business dashboard */}
 

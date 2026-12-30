@@ -123,7 +123,7 @@ export function dashboardDestination(state, user = null, goto = "") {
     return "/verify-phone";
   }
   const target = state?.from;
-  if (target?.pathname === "/team-invitations") return { pathname: target.pathname, search: target.search || "", hash: target.hash || "" };
+  if (target?.pathname === "/team-invitations" || target?.pathname === "/social/onboarding") return { pathname: target.pathname, search: target.search || "", hash: target.hash || "" };
   return /^\/dashboard(?:\/|$)/.test(target?.pathname || "")
     ? target
     : "/dashboard";

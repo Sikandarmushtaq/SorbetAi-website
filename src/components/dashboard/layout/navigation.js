@@ -33,6 +33,11 @@ export const navigationGroups = [
         icon: MessageSquare,
       },
       {
+        id: "social-comments",
+        label: "Social Comments",
+        icon: MessageSquare,
+      },
+      {
         id: "leads",
         label: "Leads",
         icon: UserRound,

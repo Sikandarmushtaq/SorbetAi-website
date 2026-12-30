@@ -36,6 +36,7 @@ import PaymentCollectionPage from "../Pages/dashboard/pages/PaymentCollectionPag
 import WhatsAppConnectionPage from "../Pages/dashboard/pages/WhatsAppConnectionPage";
 import WebsiteChatPage from "../Pages/dashboard/pages/WebsiteChatPage";
 import FacebookInstagramPage from "../Pages/dashboard/pages/FacebookInstagramPage";
+import SocialCommentsPage from "../Pages/dashboard/pages/SocialCommentsPage";
 
 function LegacyWebsiteInbox() {
   const location = useLocation();
@@ -56,6 +57,7 @@ export default function DashboardRoutes() {
         <Route index element={<DashboardHome />} />
 
         <Route path="chats" element={<ChatsPage />} />
+        <Route path="social-comments" element={<SocialCommentsPage />} />
         <Route path="leads" element={<LeadsPage />} />
         <Route path="customers" element={<CustomersPage />} />
         <Route path="templates" element={<TemplatesPage />} />
