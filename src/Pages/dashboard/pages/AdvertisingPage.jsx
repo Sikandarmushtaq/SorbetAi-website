@@ -17,14 +17,15 @@ function readAttempt() {
 function clearAttempt() { sessionStorage.removeItem(attemptKey); }
 const readable = value => String(value || 'unknown').replace(/_/g, ' ');
 
-function resolveInsightsView(pathname) {
+function resolveInsightsView(pathname, defaultToOverview = false) {
   const clean = pathname.replace(/\/+$/, '');
+  if (clean.endsWith('/advertising/accounts') || clean.endsWith('/advertising/onboarding')) return 'accounts';
   if (clean.endsWith('/advertising/overview')) return 'overview';
   if (clean.endsWith('/advertising/campaigns')) return 'campaigns';
   if (/\/advertising\/campaigns\/[^/]+$/.test(clean)) return 'campaign';
   if (/\/advertising\/ad-sets\/[^/]+$/.test(clean)) return 'ad-set';
   if (/\/advertising\/ads\/[^/]+$/.test(clean)) return 'ad';
-  return 'accounts';
+  return defaultToOverview ? 'overview' : 'accounts';
 }
 
 export default function AdvertisingPage({ restricted = false }) {
@@ -143,7 +144,10 @@ function AdvertisingContent({ restricted }) {
 
   // Show Overview & Ad Campaigns only when capabilities.insights is true AND at least one account exists
   const insightsAllowed = !restricted && capabilities.insights === true && allAccounts.length > 0;
-  const activeView = insightsAllowed ? resolveInsightsView(location.pathname) : 'accounts';
+  const hasActiveAttempt = Boolean(attempt && !ended.includes(attempt.status));
+  const activeView = insightsAllowed
+    ? resolveInsightsView(location.pathname, !hasActiveAttempt)
+    : 'accounts';
 
   // Keep selected account valid for switcher (prefer first connected account)
   useEffect(() => {
@@ -159,7 +163,7 @@ function AdvertisingContent({ restricted }) {
   const selectedAccount = allAccounts.find(a => a.id === selectedAccountId) || null;
 
   const navigateInsights = useCallback((targetView, id) => {
-    if (targetView === 'accounts') navigate('/dashboard/advertising');
+    if (targetView === 'accounts') navigate('/dashboard/advertising/accounts');
     else if (targetView === 'overview') navigate('/dashboard/advertising/overview');
     else if (targetView === 'campaigns') navigate('/dashboard/advertising/campaigns');
     else if (targetView === 'campaign' && id) navigate(`/dashboard/advertising/campaigns/${id}`);
@@ -222,15 +226,6 @@ function AdvertisingContent({ restricted }) {
           <button
             type="button"
             role="tab"
-            aria-selected={activeView === 'accounts'}
-            className={`bb-ads-tab ${activeView === 'accounts' ? 'is-active' : ''}`}
-            onClick={() => navigateInsights('accounts')}
-          >
-            Accounts
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={activeView === 'overview'}
             className={`bb-ads-tab ${activeView === 'overview' ? 'is-active' : ''}`}
             onClick={() => navigateInsights('overview')}
@@ -244,7 +239,16 @@ function AdvertisingContent({ restricted }) {
             className={`bb-ads-tab ${['campaigns', 'campaign', 'ad-set', 'ad'].includes(activeView) ? 'is-active' : ''}`}
             onClick={() => navigateInsights('campaigns')}
           >
-            Ad campaigns
+            Ad Campaigns
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'accounts'}
+            className={`bb-ads-tab ${activeView === 'accounts' ? 'is-active' : ''}`}
+            onClick={() => navigateInsights('accounts')}
+          >
+            Ad Accounts
           </button>
         </div>
 
