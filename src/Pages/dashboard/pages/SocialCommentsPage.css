@@ -154,9 +154,52 @@
 /* Posts & Comments Split Layout */
 .sc-workspace {
   display: grid;
-  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  grid-template-columns: minmax(290px, 370px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+.sc-posts-pane,
+.sc-comments-pane {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+  height: calc(100vh - 210px);
+  min-height: 460px;
+  overflow: hidden;
+}
+
+.sc-comments-pane {
+  position: sticky;
+  top: 84px;
+}
+
+.sc-pane-header {
+  flex: none;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--db-border);
+}
+
+.sc-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sc-filter-bar > select:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.sc-posts-scroll,
+.sc-comments-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(16, 55, 42, 0.22) transparent;
 }
 
 .sc-posts-list {
@@ -378,6 +421,18 @@
 @media (max-width: 960px) {
   .sc-workspace {
     grid-template-columns: 1fr;
+  }
+  .sc-posts-pane,
+  .sc-comments-pane {
+    height: auto;
+    min-height: 0;
+    position: static;
+    overflow: visible;
+  }
+  .sc-posts-scroll,
+  .sc-comments-scroll {
+    overflow-y: visible;
+    padding-right: 0;
   }
   .sc-settings-grid {
     grid-template-columns: 1fr;

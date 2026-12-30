@@ -762,6 +762,9 @@ export default function SocialCommentsPage() {
 
   // Posts & Comments
   const [selectedConnectionFilter, setSelectedConnectionFilter] = useState("");
+  const [postChannelFilter, setPostChannelFilter] = useState("");
+  const [postSortBy, setPostSortBy] = useState("newest");
+  const [commentSortBy, setCommentSortBy] = useState("newest");
   const [posts, setPosts] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
   const [loadingPosts, setLoadingPosts] = useState(false);
@@ -827,10 +830,13 @@ export default function SocialCommentsPage() {
   const loadPosts = useCallback(
     async ({ append = false, cursor = null } = {}, signal) => {
       setLoadingPosts(true);
+      if (!append) setNextCursor(null);
       try {
         const res = await socialCommentsApi.listPosts(
           {
             connection_id: selectedConnectionFilter || undefined,
+            channel: postChannelFilter || undefined,
+            sort_by: postSortBy || "newest",
             cursor: append ? cursor : undefined,
           },
           signal,
@@ -847,7 +853,7 @@ export default function SocialCommentsPage() {
         if (!signal?.aborted) setLoadingPosts(false);
       }
     },
-    [selectedConnectionFilter, toast],
+    [selectedConnectionFilter, postChannelFilter, postSortBy, toast],
   );
 
   const loadComments = useCallback(
@@ -855,7 +861,11 @@ export default function SocialCommentsPage() {
       if (!postId) return;
       setLoadingComments(true);
       try {
-        const res = await socialCommentsApi.listPostComments(postId, signal);
+        const res = await socialCommentsApi.listPostComments(
+          postId,
+          { sort_by: commentSortBy || "newest" },
+          signal,
+        );
         if (signal?.aborted) return;
         const list = Array.isArray(res?.data) ? res.data : [];
         setComments(list);
@@ -867,7 +877,7 @@ export default function SocialCommentsPage() {
         if (!signal?.aborted) setLoadingComments(false);
       }
     },
-    [toast],
+    [commentSortBy, toast],
   );
 
   useEffect(() => {
@@ -1315,79 +1325,113 @@ export default function SocialCommentsPage() {
         </Panel>
       ) : tab === "Posts & Comments" ? (
         <div className="sc-workspace">
-          <Panel>
-            <div className="dp-panel-heading">
-              <h2>Posts</h2>
-              {connections.length > 0 && (
+          <Panel className="sc-posts-pane">
+            <div className="sc-pane-header">
+              <div className="dp-panel-heading" style={{ marginBottom: 10 }}>
+                <h2>Posts</h2>
+              </div>
+              <div className="sc-filter-bar">
                 <FieldSelect
-                  aria-label="Filter by account"
-                  value={selectedConnectionFilter}
+                  aria-label="Filter by channel"
+                  value={postChannelFilter}
                   onChange={(e) => {
-                    setSelectedConnectionFilter(e.target.value);
+                    setPostChannelFilter(e.target.value);
+                    setNextCursor(null);
                     setSelectedPost(null);
                   }}
                 >
-                  <option value="">All accounts</option>
-                  {connections.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name || c.username || c.platform}
-                    </option>
-                  ))}
+                  <option value="">All channels</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="instagram">Instagram</option>
                 </FieldSelect>
-              )}
-            </div>
 
-            {loadingPosts && posts.length === 0 ? (
-              <p role="status">Loading posts…</p>
-            ) : posts.length === 0 ? (
-              <EmptyState
-                icon={MessageSquare}
-                title="No posts yet"
-                description="Posts will appear here after your connected account finishes syncing."
-              />
-            ) : (
-              <div className="sc-posts-list">
-                {posts.map((post) => (
-                  <button
-                    key={post.id}
-                    type="button"
-                    className={`sc-post-item ${
-                      selectedPost?.id === post.id ? "is-active" : ""
-                    }`}
-                    onClick={() => setSelectedPost(post)}
-                  >
-                    <PostMediaThumb url={post.thumbnail_url || post.media_url} />
-                    <div className="sc-post-body">
-                      {/* Plain text only */}
-                      <p className="sc-post-caption">
-                        {post.caption || "(No caption)"}
-                      </p>
-                      <div className="sc-post-meta">
-                        <span>{post.comment_count ?? 0} comments</span>
-                        {post.effective_reply_mode && (
-                          <span>· mode: {post.effective_reply_mode}</span>
-                        )}
-                        {post.published_at && <span>· {formatDate(post.published_at)}</span>}
-                      </div>
-                    </div>
-                  </button>
-                ))}
+                <FieldSelect
+                  aria-label="Sort posts"
+                  value={postSortBy}
+                  onChange={(e) => {
+                    setPostSortBy(e.target.value);
+                    setNextCursor(null);
+                  }}
+                >
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="most_comments">Most comments</option>
+                </FieldSelect>
 
-                {nextCursor && (
-                  <button
-                    type="button"
-                    className="dp-secondary-button"
-                    disabled={loadingPosts}
-                    onClick={() => loadPosts({ append: true, cursor: nextCursor })}
+                {connections.length > 0 && (
+                  <FieldSelect
+                    aria-label="Filter by account"
+                    value={selectedConnectionFilter}
+                    onChange={(e) => {
+                      setSelectedConnectionFilter(e.target.value);
+                      setNextCursor(null);
+                      setSelectedPost(null);
+                    }}
                   >
-                    {loadingPosts ? "Loading…" : "Load more posts"}
-                  </button>
+                    <option value="">All accounts</option>
+                    {connections.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name || c.username || c.platform}
+                      </option>
+                    ))}
+                  </FieldSelect>
                 )}
               </div>
-            )}
+            </div>
+
+            <div className="sc-posts-scroll">
+              {loadingPosts && posts.length === 0 ? (
+                <p role="status">Loading posts…</p>
+              ) : posts.length === 0 ? (
+                <EmptyState
+                  icon={MessageSquare}
+                  title="No posts yet"
+                  description="Posts will appear here after your connected account finishes syncing."
+                />
+              ) : (
+                <div className="sc-posts-list">
+                  {posts.map((post) => (
+                    <button
+                      key={post.id}
+                      type="button"
+                      className={`sc-post-item ${
+                        selectedPost?.id === post.id ? "is-active" : ""
+                      }`}
+                      onClick={() => setSelectedPost(post)}
+                    >
+                      <PostMediaThumb url={post.thumbnail_url || post.media_url} />
+                      <div className="sc-post-body">
+                        {/* Plain text only */}
+                        <p className="sc-post-caption">
+                          {post.caption || "(No caption)"}
+                        </p>
+                        <div className="sc-post-meta">
+                          <span>{post.comment_count ?? 0} comments</span>
+                          {post.effective_reply_mode && (
+                            <span>· mode: {post.effective_reply_mode}</span>
+                          )}
+                          {post.published_at && <span>· {formatDate(post.published_at)}</span>}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+
+                  {nextCursor && (
+                    <button
+                      type="button"
+                      className="dp-secondary-button"
+                      disabled={loadingPosts}
+                      onClick={() => loadPosts({ append: true, cursor: nextCursor })}
+                    >
+                      {loadingPosts ? "Loading…" : "Load more posts"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </Panel>
 
-          <Panel>
+          <Panel className="sc-comments-pane">
             {!selectedPost ? (
               <EmptyState
                 icon={MessageSquare}
@@ -1409,7 +1453,16 @@ export default function SocialCommentsPage() {
                     </p>
                   </div>
 
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <FieldSelect
+                      aria-label="Sort comments"
+                      value={commentSortBy}
+                      onChange={(e) => setCommentSortBy(e.target.value)}
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first</option>
+                    </FieldSelect>
+
                     {selectedPost.permalink && (
                       <a
                         href={selectedPost.permalink}
@@ -1449,33 +1502,35 @@ export default function SocialCommentsPage() {
                   </div>
                 </div>
 
-                {loadingComments && comments.length === 0 ? (
-                  <p role="status">Loading comments…</p>
-                ) : comments.length === 0 ? (
-                  <EmptyState
-                    icon={MessageSquare}
-                    title="No comments on this post"
-                    description="New comments will show up here automatically."
-                  />
-                ) : (
-                  <div className="sc-comments-list">
-                    {comments.map((comment) => (
-                      <CommentItem
-                        key={comment.id}
-                        comment={comment}
-                        post={selectedPost}
-                        connection={connectionById.get(selectedPost.connection_id)}
-                        canReply={canReply}
-                        onReloadComments={() => loadComments(selectedPost.id)}
-                        onReloadConnections={() => loadConnections()}
-                        onRemoveComment={(id) =>
-                          setComments((old) => old.filter((c) => c.id !== id))
-                        }
-                        onGoToAccounts={() => setTab("Accounts")}
-                      />
-                    ))}
-                  </div>
-                )}
+                <div className="sc-comments-scroll">
+                  {loadingComments && comments.length === 0 ? (
+                    <p role="status">Loading comments…</p>
+                  ) : comments.length === 0 ? (
+                    <EmptyState
+                      icon={MessageSquare}
+                      title="No comments on this post"
+                      description="New comments will show up here automatically."
+                    />
+                  ) : (
+                    <div className="sc-comments-list">
+                      {comments.map((comment) => (
+                        <CommentItem
+                          key={comment.id}
+                          comment={comment}
+                          post={selectedPost}
+                          connection={connectionById.get(selectedPost.connection_id)}
+                          canReply={canReply}
+                          onReloadComments={() => loadComments(selectedPost.id)}
+                          onReloadConnections={() => loadConnections()}
+                          onRemoveComment={(id) =>
+                            setComments((old) => old.filter((c) => c.id !== id))
+                          }
+                          onGoToAccounts={() => setTab("Accounts")}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               </>
             )}
           </Panel>

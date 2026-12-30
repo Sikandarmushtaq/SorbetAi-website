@@ -134,16 +134,27 @@ export const socialCommentsApi = {
     }),
 
   // 6. Posts & Comments
-  listPosts: ({ connection_id, cursor } = {}, signal) =>
-    apiRequest(withQuery(`${SOCIAL_BASE_PATH()}/posts`, { connection_id, cursor }), {
-      signal,
-    }),
+  listPosts: ({ connection_id, channel, sort_by, cursor } = {}, signal) =>
+    apiRequest(
+      withQuery(`${SOCIAL_BASE_PATH()}/posts`, {
+        connection_id,
+        channel,
+        sort_by,
+        cursor,
+      }),
+      { signal },
+    ),
 
   getPost: (postId, signal) =>
     apiRequest(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}`, { signal }),
 
-  listPostComments: (postId, signal) =>
-    apiRequest(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}/comments`, { signal }),
+  listPostComments: (postId, { sort_by } = {}, signal) =>
+    apiRequest(
+      withQuery(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}/comments`, {
+        sort_by,
+      }),
+      { signal },
+    ),
 
   // 7. Suggestions & Idempotent Reply
   suggestReplies: (commentId) =>
