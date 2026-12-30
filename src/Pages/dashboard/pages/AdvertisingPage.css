@@ -103,3 +103,164 @@
     opacity: .5;
     cursor: not-allowed
 }
+
+.bb-ads-subnav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap
+}
+
+.bb-ads-tabs {
+    display: inline-flex;
+    gap: 6px;
+    padding: 5px;
+    border: 1px solid #dedfd3;
+    border-radius: 12px;
+    background: rgba(255, 253, 245, .88)
+}
+
+.bb-ads-tab {
+    border: 0;
+    background: transparent;
+    color: #51675f;
+    font: inherit;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer
+}
+
+.bb-ads-tab.is-active {
+    background: #10372a;
+    color: #fffaf0
+}
+
+.bb-ads-switcher {
+    display: flex;
+    align-items: center;
+    gap: 8px
+}
+
+.bb-ads-switcher small {
+    margin: 0;
+    white-space: nowrap
+}
+
+.bb-ads-kpi-val {
+    font-size: 22px !important;
+    word-break: break-word
+}
+
+.bb-ads-kpi-note {
+    color: #9a3527 !important
+}
+
+.bb-ads-kpi-delta {
+    color: #51675f !important
+}
+
+.bb-ads-chart-wrap {
+    display: grid;
+    gap: 6px
+}
+
+.bb-ads-chart {
+    width: 100%;
+    height: auto;
+    max-height: 200px
+}
+
+.bb-ads-chart-axis {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px
+}
+
+.bb-ads-table-wrap {
+    overflow-x: auto
+}
+
+.bb-ads-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px
+}
+
+.bb-ads-table th,
+.bb-ads-table td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e6e7dc;
+    vertical-align: top
+}
+
+.bb-ads-table th {
+    color: #52695f;
+    font-weight: 700;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .04em
+}
+
+.bb-ads-creative-grid {
+    display: grid;
+    grid-template-columns: minmax(160px, 240px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start
+}
+
+.bb-ads-creative-media img {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid #dedfd3;
+    display: block
+}
+
+.bb-ads-creative-placeholder {
+    display: grid;
+    place-items: center;
+    gap: 6px;
+    min-height: 160px;
+    padding: 16px;
+    text-align: center;
+    border-radius: 12px;
+    background: #f3ede1;
+    color: #52695f
+}
+
+.bb-ads-creative-copy {
+    display: grid;
+    gap: 8px
+}
+
+.bb-ads-ext-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #10372a;
+    font-weight: 700;
+    text-decoration: underline
+}
+
+.bb-ads-carousel-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px
+}
+
+.bb-ads-carousel-card {
+    padding: 12px;
+    border: 1px solid #dedfd3;
+    border-radius: 12px;
+    background: #fffaf0;
+    display: grid;
+    gap: 6px
+}
+
+@media (max-width: 680px) {
+    .bb-ads-creative-grid {
+        grid-template-columns: 1fr
+    }
+}

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { advertisingApi as api } from '../../../services/dashboard/advertising.api';
 import { currentWorkspaceId, isWorkspaceId } from '../../../services/workspaceScope';
 import { useAuth } from '../../../context/AuthContext';
 import './AdvertisingPage.css';
 import { useOptionalDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
 import { takeAdvertisingReturn } from '../../../services/dashboard/advertisingReturn';
+import AdvertisingInsights from './AdvertisingInsights';
 
 // Only non-secret metadata is retained across the same-tab Meta redirect.
 const attemptKey = 'bellbee:ads-attempt';
@@ -15,6 +17,16 @@ function readAttempt() {
 function clearAttempt() { sessionStorage.removeItem(attemptKey); }
 const readable = value => String(value || 'unknown').replace(/_/g, ' ');
 
+function resolveInsightsView(pathname) {
+  const clean = pathname.replace(/\/+$/, '');
+  if (clean.endsWith('/advertising/overview')) return 'overview';
+  if (clean.endsWith('/advertising/campaigns')) return 'campaigns';
+  if (/\/advertising\/campaigns\/[^/]+$/.test(clean)) return 'campaign';
+  if (/\/advertising\/ad-sets\/[^/]+$/.test(clean)) return 'ad-set';
+  if (/\/advertising\/ads\/[^/]+$/.test(clean)) return 'ad';
+  return 'accounts';
+}
+
 export default function AdvertisingPage({ restricted = false }) {
   const { user } = useAuth();
   const reduced = restricted || (user?.current_workspace?.access_manifest?.features?.advertising_restricted_management === true && !user?.current_workspace?.access_manifest?.modules?.includes('advertising'));
@@ -23,9 +35,13 @@ export default function AdvertisingPage({ restricted = false }) {
 function AdvertisingContent({ restricted }) {
   const toast = useOptionalDashboardToast();
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { entityId } = useParams();
   const workspaceId = currentWorkspaceId();
   const [summary, setSummary] = useState(null);
   const [listing, setListing] = useState(null);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
   const [attempt, setAttempt] = useState(null);
   const [found, setFound] = useState(null);
   const [chosen, setChosen] = useState([]);
@@ -121,8 +137,36 @@ function AdvertisingContent({ restricted }) {
     poll();
     return () => { abort.abort(); clearTimeout(timer); };
   }, [attemptId, attemptStatus, discovery, restricted, pollRevision]);
-  const capabilities = listing?.capabilities || summary?.capabilities || {};
+  const capabilities = summary?.capabilities || listing?.capabilities || {};
   const counts = listing?.accounts || summary?.accounts || {};
+  const allAccounts = useMemo(() => listing?.items || [], [listing]);
+
+  // Show Overview & Ad Campaigns only when capabilities.insights is true AND at least one account exists
+  const insightsAllowed = !restricted && capabilities.insights === true && allAccounts.length > 0;
+  const activeView = insightsAllowed ? resolveInsightsView(location.pathname) : 'accounts';
+
+  // Keep selected account valid for switcher (prefer first connected account)
+  useEffect(() => {
+    if (!allAccounts.length) {
+      setSelectedAccountId('');
+      return;
+    }
+    if (selectedAccountId && allAccounts.some(a => a.id === selectedAccountId)) return;
+    const preferred = allAccounts.find(a => a.health === 'connected') || allAccounts[0];
+    setSelectedAccountId(preferred?.id || '');
+  }, [allAccounts, selectedAccountId]);
+
+  const selectedAccount = allAccounts.find(a => a.id === selectedAccountId) || null;
+
+  const navigateInsights = useCallback((targetView, id) => {
+    if (targetView === 'accounts') navigate('/dashboard/advertising');
+    else if (targetView === 'overview') navigate('/dashboard/advertising/overview');
+    else if (targetView === 'campaigns') navigate('/dashboard/advertising/campaigns');
+    else if (targetView === 'campaign' && id) navigate(`/dashboard/advertising/campaigns/${id}`);
+    else if (targetView === 'ad-set' && id) navigate(`/dashboard/advertising/ad-sets/${id}`);
+    else if (targetView === 'ad' && id) navigate(`/dashboard/advertising/ads/${id}`);
+  }, [navigate]);
+
   const begin = connection => execute(async () => {
     const value = await (connection ? api.reauthorize(connection) : api.start());
     const url = new URL(value.authorization_url);
@@ -165,15 +209,95 @@ function AdvertisingContent({ restricted }) {
     setNotice('Disconnected from Bellbee.'); toast?.success('Disconnected from Bellbee');
     await refreshAfter();
   });
-  const rows = (listing?.items || []).filter(x =>
+  const rows = allAccounts.filter(x =>
     [x.name, x.external_account_id, x.connection?.business_name].some(v => String(v || '').toLowerCase().includes(search.toLowerCase())) &&
     (!filter || x.health === filter));
   return <section className="bb-ads">
-    <header className="bb-ads-header"><div><h1>{restricted ? "Ad connections" : "Ad Manager"}</h1><p>Connect and manage access to Meta ad accounts.</p></div>
+    <header className="bb-ads-header"><div><h1>{restricted ? "Ad connections" : "Ad Manager"}</h1><p>Connect and manage access to Meta ad accounts{insightsAllowed ? ' and review read-only Meta Ads insights' : ''}.</p></div>
       {!restricted && capabilities.connect && counts.remaining > 0 && (!attempt || ended.includes(attempt.status)) && <button className="dp-primary-button" disabled={busy || loading} onClick={() => begin()}>Connect Meta account</button>}</header>
+
+    {insightsAllowed && (
+      <div className="bb-ads-subnav">
+        <div className="bb-ads-tabs" role="tablist" aria-label="Ad Manager sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'accounts'}
+            className={`bb-ads-tab ${activeView === 'accounts' ? 'is-active' : ''}`}
+            onClick={() => navigateInsights('accounts')}
+          >
+            Accounts
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === 'overview'}
+            className={`bb-ads-tab ${activeView === 'overview' ? 'is-active' : ''}`}
+            onClick={() => navigateInsights('overview')}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={['campaigns', 'campaign', 'ad-set', 'ad'].includes(activeView)}
+            className={`bb-ads-tab ${['campaigns', 'campaign', 'ad-set', 'ad'].includes(activeView) ? 'is-active' : ''}`}
+            onClick={() => navigateInsights('campaigns')}
+          >
+            Ad campaigns
+          </button>
+        </div>
+
+        {activeView !== 'accounts' && (
+          <label className="bb-ads-switcher">
+            <small>Ad account</small>
+            <select
+              aria-label="Select Meta ad account"
+              value={selectedAccountId}
+              onChange={e => setSelectedAccountId(e.target.value)}
+            >
+              {allAccounts.map(acc => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.name || acc.external_account_id}{acc.health !== 'connected' ? ` (${readable(acc.health)})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    )}
+
     {error && <p className="bb-ads-error" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {loading ? <p role="status">Loading ad accounts…</p> : <>
+    {loading ? <p role="status">Loading ad accounts…</p> : activeView !== 'accounts' ? (
+      selectedAccount?.health !== 'connected' ? (
+        <div className="bb-ads-panel">
+          <div className="bb-ads-banner">
+            Reports are only available for connected ad accounts. Current status: <strong>{readable(selectedAccount?.health)}</strong>.
+          </div>
+          {capabilities.reauthorize && selectedAccount?.actions?.reauthorize && selectedAccount?.connection?.id && (
+            <div className="bb-ads-actions">
+              <button
+                type="button"
+                className="dp-primary-button"
+                disabled={busy}
+                onClick={() => begin(selectedAccount.connection.id)}
+              >
+                Reauthorize connection
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <AdvertisingInsights
+          account={selectedAccount}
+          view={activeView}
+          entityId={entityId}
+          onNavigate={navigateInsights}
+          onReauthorize={connectionId => begin(connectionId)}
+        />
+      )
+    ) : <>
       {(restricted || summary?.enabled === false) && <p className="bb-ads-banner">Ad Manager is unavailable. Existing connections can be removed where permitted.</p>}
       <div className="bb-ads-stats">{[['Connected',counts.connected],['Account limit',counts.limit],['Available slots',counts.remaining],['Connection issues',counts.connection_issues]].map(([k,v]) => <div key={k}><small>{k}</small><strong>{v ?? '—'}</strong></div>)}</div>
       {attempt && !ended.includes(attempt.status) && <div className="bb-ads-panel"><h2>{found?.kind === 'reauthorize' ? 'Renew connection' : 'Choose ad accounts'}</h2>
@@ -192,6 +316,7 @@ function AdvertisingContent({ restricted }) {
         <div className="bb-ads-filters"><input aria-label="Search accounts" placeholder="Search ad accounts" value={search} onChange={e => setSearch(e.target.value)}/><select aria-label="Connection health" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All connection states</option><option value="connected">Connected</option><option value="reauthorization_required">Reauthorization required</option><option value="access_lost">Access lost</option></select></div>
         {!rows.length && <p>No matching connected ad accounts.</p>}
         {rows.map(row => <article key={row.id} className="bb-ads-account"><div><strong>{row.name || row.external_account_id}</strong><small>{row.external_account_id} · {row.currency || '—'} · {row.timezone_name || '—'}</small><small>{row.connection?.business_name || 'Meta business'}</small><small>Connection: {readable(row.health)}{row.health_reason ? ' · '+readable(row.health_reason) : ''}</small><small>Meta status: {readable(row.meta_status)}{row.is_stale ? ' (last known)' : ''} · Access: {readable(row.meta_access)}</small><small>Last check: {row.last_checked_at ? new Date(row.last_checked_at).toLocaleString() : '—'}</small></div><div className="bb-ads-actions">
+          {insightsAllowed && row.health === 'connected' && <button className="dp-secondary-button" disabled={busy} onClick={() => { setSelectedAccountId(row.id); navigateInsights('overview'); }}>View insights</button>}
           {!restricted && capabilities.reauthorize && row.actions?.reauthorize && <button className="dp-secondary-button" disabled={busy} onClick={() => begin(row.connection.id)}>Reauthorize connection</button>}
           {capabilities.disconnect_account && row.actions?.disconnect && <button className="dp-secondary-button" disabled={busy} onClick={() => disconnect(row,false)}>Disconnect account</button>}
           {capabilities.disconnect_connection && row.actions?.disconnect && row.connection?.id && <button className="dp-secondary-button" disabled={busy} onClick={() => disconnect(row,true)}>Disconnect connection</button>}

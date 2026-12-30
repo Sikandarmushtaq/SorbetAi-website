@@ -63,6 +63,11 @@ export default function DashboardRoutes() {
         <Route path="ad-connections" element={<AdvertisingPage restricted />} />
         <Route path="advertising" element={<AdvertisingPage />} />
         <Route path="advertising/onboarding" element={<AdvertisingPage />} />
+        <Route path="advertising/overview" element={<AdvertisingPage />} />
+        <Route path="advertising/campaigns" element={<AdvertisingPage />} />
+        <Route path="advertising/campaigns/:entityId" element={<AdvertisingPage />} />
+        <Route path="advertising/ad-sets/:entityId" element={<AdvertisingPage />} />
+        <Route path="advertising/ads/:entityId" element={<AdvertisingPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="services" element={<ServicesPage />} />
