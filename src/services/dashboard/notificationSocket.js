@@ -14,6 +14,7 @@ export function connectNotificationSocket({
   onReconnect,
   onTyping,
   onMembershipAccessChanged,
+  onAdsSyncUpdated,
 }) {
   let socket = null;
   let stopped = false;
@@ -120,6 +121,10 @@ export function connectNotificationSocket({
           return;
         }
         if (message?.type === "conversation.typing") { onTyping?.(message); return; }
+        if (message?.type === "advertising.insights.sync_updated") {
+          onAdsSyncUpdated?.(message);
+          return;
+        }
         if (!message || typeof message !== "object") return;
         if (message.type === "notification_badge_update") {
           refreshedAfterRejection = false;

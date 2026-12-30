@@ -8,6 +8,8 @@ export const PERIOD_PRESETS = [
   { value: 'last_7d', label: 'Last 7 days' },
   { value: 'last_14d', label: 'Last 14 days' },
   { value: 'last_30d', label: 'Last 30 days' },
+  { value: 'last_60d', label: 'Last 60 days' },
+  { value: 'last_90d', label: 'Last 90 days' },
   { value: 'custom', label: 'Custom range' },
 ];
 
@@ -206,16 +208,79 @@ export function formatComparisonDelta(entry) {
   return null;
 }
 
-export function buildPeriodQuery(period, includeCompare = false) {
-  const query = { preset: period.preset || 'last_30d' };
-  if (query.preset === 'custom') {
-    if (period.since) query.since = period.since;
-    if (period.until) query.until = period.until;
+// Resolve YYYY-MM-DD in the ad account's IANA timezone (never browser local or UTC).
+function accountTodayParts(timeZone) {
+  try {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timeZone || undefined,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const parts = fmt.formatToParts(new Date());
+    const y = Number(parts.find((p) => p.type === 'year')?.value);
+    const m = Number(parts.find((p) => p.type === 'month')?.value);
+    const d = Number(parts.find((p) => p.type === 'day')?.value);
+    if (y && m && d) return { y, m, d };
+  } catch {
+    // Fallback below if timezone is invalid
   }
+  const now = new Date();
+  return { y: now.getUTCFullYear(), m: now.getUTCMonth() + 1, d: now.getUTCDate() };
+}
+
+function shiftCalendarDate({ y, m, d }, offsetDays) {
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+// Map frontend-only presets (last_60d, last_90d) to inclusive preset=custom in account timezone.
+export function resolvePeriodParams(period, timeZone) {
+  const preset = period.preset || 'last_30d';
+  if (preset === 'last_60d' || preset === 'last_90d') {
+    const days = preset === 'last_60d' ? 60 : 90;
+    const today = accountTodayParts(timeZone);
+    return {
+      preset: 'custom',
+      since: shiftCalendarDate(today, -days),
+      until: shiftCalendarDate(today, -1),
+    };
+  }
+  if (preset === 'custom') {
+    return {
+      preset: 'custom',
+      since: period.since || undefined,
+      until: period.until || undefined,
+    };
+  }
+  return { preset };
+}
+
+export function buildPeriodQuery(period, includeCompare = false, timeZone = '') {
+  const query = resolvePeriodParams(period, timeZone);
   if (includeCompare) {
     query.compare = period.compare || 'previous_period';
   }
   return query;
+}
+
+export function isZeroDeliveryReport(reporting, metrics) {
+  if (reporting?.state !== 'complete' || reporting?.snapshot_state !== 'fresh') {
+    return false;
+  }
+  if (!metrics || typeof metrics !== 'object') return false;
+  const entries = Object.values(metrics).filter(Boolean);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      (m) =>
+        m.state === 'unavailable' &&
+        (m.reason === 'no_provider_rows' || m.reason === 'zero_denominator' || m.reason === 'missing_operand'),
+    )
+  );
 }
 
 export function isCursorResetError(err) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, ImageOff, RefreshCw } from 'lucide-react';
 import { advertisingApi as api } from '../../../services/dashboard/advertising.api';
 import { useOptionalDashboardToast } from '../../../components/dashboard/common/DashboardToastProvider';
+import { useWorkspace } from '../../../context/WorkspaceContext';
 import {
   buildPeriodQuery,
   describeInsightsError,
@@ -12,11 +13,13 @@ import {
   formatMetricValue,
   INVENTORY_STATES,
   isCursorResetError,
+  isZeroDeliveryReport,
   METRIC_LABELS,
   metricStateNote,
   PERIOD_PRESETS,
   PRIMARY_KPI_KEYS,
   readable,
+  resolvePeriodParams,
   SORT_FIELDS,
   TREND_METRIC_KEYS,
 } from './advertisingInsights.helpers';
@@ -196,12 +199,16 @@ function ConversionsPanel({ conversions, currency, limitations = [] }) {
   );
 }
 
-function ReportingBanners({ reporting, comparison, syncStatus }) {
+function ReportingBanners({ reporting, comparison, syncStatus, isSyncing, metrics }) {
   const notices = [];
-  if (syncStatus?.initial_sync?.state === 'in_progress') {
-    notices.push(`Initial synchronization in progress${syncStatus.initial_sync.stage ? ` (${readable(syncStatus.initial_sync.stage)})` : ''}.`);
-  } else if ((syncStatus?.pending_reports || 0) > 0 || syncStatus?.refresh_active) {
-    notices.push(`Background synchronization active (${syncStatus.pending_reports || 0} pending report(s)).`);
+  if (isSyncing) {
+    if (syncStatus?.initial_sync?.state === 'in_progress') {
+      notices.push(`Initial synchronization in progress${syncStatus.initial_sync.stage ? ` (${readable(syncStatus.initial_sync.stage)})` : ''}.`);
+    } else {
+      notices.push(
+        `Syncing Meta Ads reports${(syncStatus?.pending_reports || 0) > 0 ? ` (${syncStatus.pending_reports} pending)` : '…'}`,
+      );
+    }
   }
   if (syncStatus?.provider?.state && syncStatus.provider.state !== 'ok') {
     notices.push(
@@ -214,6 +221,16 @@ function ReportingBanners({ reporting, comparison, syncStatus }) {
         ? `Partial reporting (${reporting.covered_days}/${reporting.requested_days} days covered). Totals appear once complete.`
         : 'Report data is not synchronized for this period yet.',
     );
+  }
+  if (reporting?.snapshot_state === 'pending') {
+    notices.push('Exact-range reach and frequency snapshot is syncing in the background.');
+  } else if (reporting?.snapshot_state === 'failed') {
+    notices.push('Latest exact-range snapshot failed. You can retry using Refresh reports.');
+  } else if (reporting?.snapshot_state === 'not_synchronized') {
+    notices.push('Exact-range reach and frequency snapshot has not been synchronized yet.');
+  }
+  if (isZeroDeliveryReport(reporting, metrics)) {
+    notices.push('No ad delivery was recorded for this period.');
   }
   if (reporting?.is_stale) {
     notices.push(`Data is older than 12 hours (last synced ${formatDateTime(reporting.last_synced_at)}).`);
@@ -324,8 +341,12 @@ export default function AdvertisingInsights({
   onReauthorize,
 }) {
   const toast = useOptionalDashboardToast();
+  const workspace = useWorkspace();
+  const subscribeSocket = workspace?.subscribeSocket;
+  const socketStatus = workspace?.socketStatus || 'disconnected';
   const accountId = account?.id;
   const currency = account?.currency || '';
+  const timeZone = account?.timezone_name || '';
 
   const [period, setPeriod] = useState({
     preset: 'last_30d',
@@ -335,8 +356,9 @@ export default function AdvertisingInsights({
   });
   const [trendMetric, setTrendMetric] = useState('spend');
 
-  // Sync status (ONLY endpoint polled)
+  // Syncing indicator and 5-minute Refresh button cooldown are kept strictly separate
   const [syncStatus, setSyncStatus] = useState(null);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [refreshBusy, setRefreshBusy] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -359,7 +381,7 @@ export default function AdvertisingInsights({
   const [inventoryFilter, setInventoryFilter] = useState('');
   const [sortBy, setSortBy] = useState('spend');
   const [direction, setDirection] = useState('desc');
-  const [reloadTick, setReloadTick] = useState(0);
+  const [reportReloadTick, setReportReloadTick] = useState(0);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -374,44 +396,78 @@ export default function AdvertisingInsights({
   const customIncomplete = period.preset === 'custom' && (!period.since || !period.until);
   const cooldownSeconds = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
 
-  // Poll ONLY /sync-status while initial sync or background reports are active
+  // Real-time WebSocket handler for advertising.insights.sync_updated (PR #74)
+  useEffect(() => {
+    if (!subscribeSocket || !accountId) return undefined;
+    return subscribeSocket((type, event) => {
+      if (type !== 'ads-sync' || !event || event.account_id !== accountId) return;
+
+      if (event.cooldown_cleared === true) {
+        setCooldownUntil(0);
+      }
+
+      if (event.status === 'failed') {
+        toast?.error(
+          'Ad insights sync failed',
+          event.cooldown_cleared ? 'You can retry now.' : 'Please try refreshing again.',
+        );
+      }
+
+      setSyncStatus((prev) => ({
+        ...(prev || {}),
+        pending_reports: Number.isInteger(event.pending_reports)
+          ? event.pending_reports
+          : prev?.pending_reports || 0,
+        refresh_active: Boolean(event.refresh_active),
+      }));
+
+      if (!event.refresh_active && (event.pending_reports === 0 || event.pending_reports == null)) {
+        setIsSyncing(false);
+        setReportReloadTick((n) => n + 1);
+      }
+    });
+  }, [subscribeSocket, accountId, toast]);
+
+  // Initial sync-status check (and reconnect truth check). Fallback polling runs ONLY when WebSocket is disconnected.
   useEffect(() => {
     if (!accountId) return undefined;
     const abort = new AbortController();
     let timer;
     let wasActive = false;
 
-    const pollSync = async () => {
+    const checkSync = async () => {
       try {
         const data = await api.syncStatus(accountId, abort.signal);
         if (abort.signal.aborted) return;
         setSyncStatus(data);
         if (data?.refresh?.retry_after_seconds > 0) {
           setCooldownUntil(Date.now() + data.refresh.retry_after_seconds * 1000);
+        } else if (data?.refresh?.permitted === true) {
+          setCooldownUntil(0);
         }
         const active =
           data?.initial_sync?.state === 'in_progress' ||
           (data?.pending_reports || 0) > 0 ||
           data?.refresh_active === true;
+        setIsSyncing(active);
         if (wasActive && !active) {
-          // Sync finished — reload current screen once from saved data
-          setReloadTick((n) => n + 1);
+          setReportReloadTick((n) => n + 1);
         }
         wasActive = active;
-        if (active && data?.sync_available !== false) {
-          timer = setTimeout(pollSync, 5000);
+        if (active && data?.sync_available !== false && socketStatus !== 'connected') {
+          timer = setTimeout(checkSync, 5000);
         }
       } catch {
-        // Keep silent on background sync poll failures
+        // Keep silent on background sync status check failures
       }
     };
 
-    pollSync();
+    checkSync();
     return () => {
       abort.abort();
       clearTimeout(timer);
     };
-  }, [accountId, reloadTick]);
+  }, [accountId, socketStatus]);
 
   // Load main view (K: overview, M: campaign, N: ad-set, O: ad)
   useEffect(() => {
@@ -422,8 +478,8 @@ export default function AdvertisingInsights({
 
     const run = async () => {
       try {
-        const periodParams = buildPeriodQuery(period, true);
-        const trendParams = buildPeriodQuery(period, false);
+        const periodParams = buildPeriodQuery(period, true, timeZone);
+        const trendParams = buildPeriodQuery(period, false, timeZone);
 
         if (view === 'overview') {
           const [ov, tr] = await Promise.all([
@@ -468,7 +524,7 @@ export default function AdvertisingInsights({
 
     run();
     return () => abort.abort();
-  }, [accountId, view, entityId, period, customIncomplete, reloadTick]);
+  }, [accountId, view, entityId, period, timeZone, customIncomplete, reportReloadTick]);
 
   // Load entity lists (L: campaigns, M children: ad-sets, N children: ads)
   const fetchList = useCallback(
@@ -479,7 +535,7 @@ export default function AdvertisingInsights({
       if (!append) setError(null);
 
       const query = {
-        ...buildPeriodQuery(period, false),
+        ...buildPeriodQuery(period, false, timeZone),
         search: debouncedSearch || undefined,
         effective_status: statusFilter || undefined,
         inventory_state: inventoryFilter || undefined,
@@ -524,7 +580,7 @@ export default function AdvertisingInsights({
         }
       }
     },
-    [accountId, customIncomplete, view, entityId, period, debouncedSearch, statusFilter, inventoryFilter, sortBy, direction, toast],
+    [accountId, customIncomplete, view, entityId, period, timeZone, debouncedSearch, statusFilter, inventoryFilter, sortBy, direction, toast],
   );
 
   useEffect(() => {
@@ -532,7 +588,7 @@ export default function AdvertisingInsights({
     const abort = new AbortController();
     fetchList(null, false, abort.signal);
     return () => abort.abort();
-  }, [view, fetchList, reloadTick]);
+  }, [view, fetchList, reportReloadTick]);
 
   const handleRefresh = async () => {
     if (refreshLock.current || !accountId || cooldownSeconds > 0) return;
@@ -547,12 +603,12 @@ export default function AdvertisingInsights({
             ? 'campaign'
             : 'account';
     try {
+      const resolvedPeriod = resolvePeriodParams(period, timeZone);
       const res = await api.refresh(accountId, {
-        preset: period.preset,
-        since: period.preset === 'custom' ? period.since : undefined,
-        until: period.preset === 'custom' ? period.until : undefined,
+        ...resolvedPeriod,
         level,
       });
+      setIsSyncing(true);
       if (res?.retry_after_seconds > 0) {
         setCooldownUntil(Date.now() + res.retry_after_seconds * 1000);
       }
@@ -563,7 +619,6 @@ export default function AdvertisingInsights({
       } else {
         toast?.success('Refresh queued', 'New reports are being fetched in the background.');
       }
-      setReloadTick((n) => n + 1);
     } catch (err) {
       if (err?.data?.retry_after_seconds || err?.retryAfter) {
         setCooldownUntil(Date.now() + Number(err.data?.retry_after_seconds || err.retryAfter) * 1000);
@@ -579,9 +634,10 @@ export default function AdvertisingInsights({
 
   const activeReporting = overview?.reporting || detail?.reporting || listMeta.reporting;
   const activeComparison = overview?.comparison || detail?.comparison;
+  const activeMetrics = overview?.metrics || detail?.metrics;
   const refreshPermitted =
     syncStatus?.sync_available !== false &&
-    activeReporting?.refresh?.permitted !== false &&
+    (activeReporting?.refresh?.permitted !== false || cooldownSeconds === 0) &&
     cooldownSeconds === 0;
 
   if (!accountId) {
@@ -694,6 +750,8 @@ export default function AdvertisingInsights({
         reporting={activeReporting}
         comparison={activeComparison}
         syncStatus={syncStatus}
+        isSyncing={isSyncing}
+        metrics={activeMetrics}
       />
 
       {loading && !error && <p role="status">Loading Meta Ads insights…</p>}
