@@ -20,9 +20,16 @@ const PUBLIC_DELETION_BASE_PATH = () =>
 const seg = encodeURIComponent;
 
 const ONBOARDING_STORAGE_KEY = "bellbee:social-onboarding";
+const WIZARD_STORAGE_KEY = "bellbee:social-wizard-id";
 const REPLY_PENDING_PREFIX = "bellbee:social-reply-pending:";
 
-export function saveSocialOnboardingContext({ workspaceId, platform, connectionId }) {
+export function saveSocialOnboardingContext({
+  workspaceId,
+  platform,
+  connectionId,
+  wizardId,
+  wizardConfiguration,
+}) {
   try {
     window.sessionStorage.setItem(
       ONBOARDING_STORAGE_KEY,
@@ -30,6 +37,8 @@ export function saveSocialOnboardingContext({ workspaceId, platform, connectionI
         workspaceId: workspaceId || "",
         platform: platform || "",
         connectionId: connectionId || "",
+        wizardId: wizardId || "",
+        wizardConfiguration: wizardConfiguration || "",
         savedAt: Date.now(),
       }),
     );
@@ -52,6 +61,23 @@ export function clearSocialOnboardingContext() {
     window.sessionStorage.removeItem(ONBOARDING_STORAGE_KEY);
   } catch {
     /* sessionStorage unavailable */
+  }
+}
+
+export function saveSocialWizardId(wizardId) {
+  try {
+    if (wizardId) window.sessionStorage.setItem(WIZARD_STORAGE_KEY, String(wizardId));
+    else window.sessionStorage.removeItem(WIZARD_STORAGE_KEY);
+  } catch {
+    /* sessionStorage unavailable */
+  }
+}
+
+export function readSocialWizardId() {
+  try {
+    return window.sessionStorage.getItem(WIZARD_STORAGE_KEY) || "";
+  } catch {
+    return "";
   }
 }
 
@@ -95,9 +121,15 @@ function withQuery(path, params) {
 }
 
 export const socialCommentsApi = {
-  // 3 & 5. Connections
+  // 3, 5 & 6. Connections, Status & Assets
   listConnections: (signal) =>
     apiRequest(`${SOCIAL_BASE_PATH()}/connections`, { signal }),
+
+  getConnectStatus: (signal) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/connect/status`, { signal }),
+
+  listAssets: (signal) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/assets`, { signal }),
 
   syncConnection: (connectionId) =>
     apiRequest(`${SOCIAL_BASE_PATH()}/connections/${seg(connectionId)}/sync`, {
@@ -133,7 +165,38 @@ export const socialCommentsApi = {
       body: { external_id: externalId },
     }),
 
-  // 6. Posts & Comments
+  // 5. Connect Wizard
+  startWizard: (capabilities) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/connect/wizard`, {
+      method: "POST",
+      body: { capabilities },
+    }),
+
+  getWizard: (wizardId, signal) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/connect/wizard/${seg(wizardId)}`, { signal }),
+
+  skipWizardStep: (wizardId, configuration) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/connect/wizard/${seg(wizardId)}/skip`, {
+      method: "POST",
+      body: { configuration },
+    }),
+
+  retryWizardStep: (wizardId, configuration) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/connect/wizard/${seg(wizardId)}/retry`, {
+      method: "POST",
+      body: { configuration },
+    }),
+
+  failWizardStep: (wizardId, configuration, error) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/connect/wizard/${seg(wizardId)}/fail`, {
+      method: "POST",
+      body: {
+        configuration,
+        error: String(error || "Login failed").slice(0, 300),
+      },
+    }),
+
+  // 7. Posts & Comments (including All-Comments Inbox + Moderation)
   listPosts: ({ connection_id, channel, sort_by, cursor } = {}, signal) =>
     apiRequest(
       withQuery(`${SOCIAL_BASE_PATH()}/posts`, {
@@ -148,17 +211,61 @@ export const socialCommentsApi = {
   getPost: (postId, signal) =>
     apiRequest(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}`, { signal }),
 
-  listPostComments: (postId, { sort_by } = {}, signal) =>
+  listPostComments: (postId, { status, sort_by } = {}, signal) =>
     apiRequest(
       withQuery(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}/comments`, {
+        status,
         sort_by,
       }),
       { signal },
     ),
 
-  // 7. Suggestions & Idempotent Reply
+  listAllComments: (
+    { status, channel, connection_id, sort_by, limit, cursor } = {},
+    signal,
+  ) =>
+    apiRequest(
+      withQuery(`${SOCIAL_BASE_PATH()}/comments`, {
+        status,
+        channel,
+        connection_id,
+        sort_by,
+        limit,
+        cursor,
+      }),
+      { signal },
+    ),
+
+  hideComment: (commentId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/comments/${seg(commentId)}/hide`, {
+      method: "POST",
+    }),
+
+  unhideComment: (commentId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/comments/${seg(commentId)}/unhide`, {
+      method: "POST",
+    }),
+
+  ignoreComment: (commentId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/comments/${seg(commentId)}/ignore`, {
+      method: "POST",
+    }),
+
+  // 8. Suggestions & Idempotent Reply
   suggestReplies: (commentId) =>
     apiRequest(`${SOCIAL_BASE_PATH()}/comments/${seg(commentId)}/suggestions`, {
+      method: "POST",
+    }),
+
+  acceptSuggestion: (suggestionId, body, idempotencyKey) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/suggestions/${seg(suggestionId)}/accept`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body,
+    }),
+
+  rejectSuggestion: (suggestionId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/suggestions/${seg(suggestionId)}/reject`, {
       method: "POST",
     }),
 
@@ -169,7 +276,90 @@ export const socialCommentsApi = {
       body,
     }),
 
-  // 8. Settings & Scheduled Replies
+  // 9. Create, Publish & Schedule Posts (Drafts & Publications)
+  listDrafts: ({ status, limit } = {}, signal) =>
+    apiRequest(withQuery(`${SOCIAL_BASE_PATH()}/drafts`, { status, limit }), {
+      signal,
+    }),
+
+  getDraft: (draftId, signal) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}`, { signal }),
+
+  createDraft: (body) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts`, {
+      method: "POST",
+      body,
+    }),
+
+  updateDraft: (draftId, body) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}`, {
+      method: "PATCH",
+      body,
+    }),
+
+  deleteDraft: (draftId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}`, {
+      method: "DELETE",
+    }),
+
+  uploadDraftMedia: (draftId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/media`, {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  generateDraftCaptions: (draftId, body) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/captions`, {
+      method: "POST",
+      body,
+    }),
+
+  chooseDraftCaption: (draftId, generationId, chosenIndex) =>
+    apiRequest(
+      `${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/captions/${seg(generationId)}/choose`,
+      {
+        method: "POST",
+        body: { chosen_index: chosenIndex },
+      },
+    ),
+
+  approveDraft: (draftId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/approve`, {
+      method: "POST",
+    }),
+
+  publishDraft: (draftId, idempotencyKey) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/publish`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+    }),
+
+  scheduleDraft: (draftId, body, idempotencyKey) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/schedule`, {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body,
+    }),
+
+  unscheduleDraft: (draftId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/drafts/${seg(draftId)}/unschedule`, {
+      method: "POST",
+    }),
+
+  listPublications: ({ draft_id } = {}, signal) =>
+    apiRequest(withQuery(`${SOCIAL_BASE_PATH()}/publications`, { draft_id }), {
+      signal,
+    }),
+
+  retryPublication: (publicationId) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/publications/${seg(publicationId)}/retry`, {
+      method: "POST",
+    }),
+
+  // 10. Settings & Scheduled Replies
   getSettings: (connectionId, signal) =>
     apiRequest(
       withQuery(`${SOCIAL_BASE_PATH()}/settings`, { connection_id: connectionId }),
@@ -186,6 +376,12 @@ export const socialCommentsApi = {
     apiRequest(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}/settings`, {
       method: "PUT",
       body,
+    }),
+
+  patchPostReplyMode: (postId, { mode, apply_to_pending = false }) =>
+    apiRequest(`${SOCIAL_BASE_PATH()}/posts/${seg(postId)}/reply-mode`, {
+      method: "PATCH",
+      body: { mode, apply_to_pending },
     }),
 
   resetPostSettings: (postId) =>
@@ -215,7 +411,7 @@ export const socialCommentsApi = {
     }),
 };
 
-// 10. Public Data Deletion Status — MUST NOT send Authorization or X-Workspace-Id, MUST NOT cache.
+// 12. Public Data Deletion Status — MUST NOT send Authorization or X-Workspace-Id, MUST NOT cache.
 export async function fetchPublicDataDeletionStatus(code, signal) {
   const cleanCode = String(code || "").trim();
   if (!cleanCode) {
@@ -252,7 +448,12 @@ export async function fetchPublicDataDeletionStatus(code, signal) {
   if (!response.ok || payload?.success === false) {
     throw new DashboardApiError(
       payload?.message || "Request failed.",
-      payload?.code || (response.status === 404 ? "SOCIAL_404" : response.status === 429 ? "RATE_LIMIT_429" : "REQUEST_FAILED"),
+      payload?.code ||
+        (response.status === 404
+          ? "SOCIAL_404"
+          : response.status === 429
+            ? "RATE_LIMIT_429"
+            : "REQUEST_FAILED"),
       response.status,
       url,
       payload?.errors || null,

@@ -138,8 +138,23 @@ export default function SocialOnboardingPage() {
       return;
     }
 
+    const message = RETURN_ERROR_TEXT[socialResult] || RETURN_ERROR_TEXT.failed;
     setLoading(false);
-    setError(RETURN_ERROR_TEXT[socialResult] || RETURN_ERROR_TEXT.failed);
+    setError(message);
+
+    // If returning from a Connect Wizard step failure/cancel, report it to the wizard
+    if (savedContext?.wizardId && savedContext?.wizardConfiguration) {
+      if (savedContext.workspaceId && isWorkspaceId(savedContext.workspaceId)) {
+        activateWorkspace(savedContext.workspaceId);
+      }
+      socialCommentsApi
+        .failWizardStep(
+          savedContext.wizardId,
+          savedContext.wizardConfiguration,
+          message,
+        )
+        .catch(() => {});
+    }
   }, [loadSession]);
 
   async function handleConfirm() {

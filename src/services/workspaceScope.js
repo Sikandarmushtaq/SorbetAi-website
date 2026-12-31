@@ -75,8 +75,9 @@ function checkAction(path, options) {
   else if (/^\/requests(?:\/|$)/.test(suffix))key='requests:update';
   else if (/^\/message-templates(?:\/|$)/.test(suffix))key='templates:manage';
   else if (/^\/(?:campaigns|contacts|contact-lists)(?:\/|$)/.test(suffix))key='campaigns:manage';
-  else if (/^\/social\/(?:connect|connections|settings)(?:\/|$)/.test(suffix) || /^\/social\/posts\/[^/]+\/settings(?:\/|$)/.test(suffix))key='social:manage';
-  else if (/^\/social\/(?:comments\/[^/]+\/(?:suggestions|reply)|scheduled-replies)(?:\/|$)/.test(suffix))key='social:reply';
+  else if (/^\/social\/(?:connect|connections|settings)(?:\/|$)/.test(suffix) || /^\/social\/posts\/[^/]+\/(?:settings|reply-mode)(?:\/|$)/.test(suffix))key='social:manage';
+  else if (/^\/social\/(?:comments\/[^/]+\/(?:suggestions|reply|hide|unhide|ignore)|suggestions\/[^/]+\/(?:accept|reject)|scheduled-replies)(?:\/|$)/.test(suffix))key='social:reply';
+  else if (/^\/social\/(?:drafts|publications)(?:\/|$)/.test(suffix))key='social:publish';
   else if (/^\/conversations\/[^/]+/.test(suffix)) {
     const last=suffix.split('/').pop();
     const actions={read:'conversations:read_receipt',typing:'conversations:typing',takeover:'conversations:takeover',accept:'conversations:takeover','return-to-ai':'conversations:return_to_ai',close:'conversations:close',reopen:'conversations:reopen',attachments:'attachments:send',resend:'conversations:resend','opt-out':'conversations:reply'};
